@@ -4,9 +4,15 @@ import type { Note, NotesUi } from '../../../src/notes'
 import type { Project } from '../../../src/projects'
 import type { Todo } from '../../../src/model'
 
-type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string }
+type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string; fresh?: boolean; access?: 'missing' | 'signed-out' }
 const seed: Seed = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {}
 document.documentElement.classList.add(seed.theme === 'dark' ? 'dark' : 'light')
+
+// Orca hands each frame its theme as variables; a warm one, so the Orca look is told apart from Captain.
+const ORCA = seed.theme === 'dark'
+  ? { background: '#1f1d2e', foreground: '#e0def4', card: '#26233a', border: '#322f49', input: '#403d5c', primary: '#c4a7e7', 'primary-foreground': '#191724', 'muted-foreground': '#a5a1c2', ring: '#c4a7e7', destructive: '#eb6f92', radius: '10px' }
+  : { background: '#fffaf3', foreground: '#464261', card: '#fffdf9', border: '#eee4da', input: '#dfd5cb', primary: '#56447a', 'primary-foreground': '#ffffff', 'muted-foreground': '#6e6a86', ring: '#907aa9', destructive: '#b4637a', radius: '10px' }
+for (const [name, value] of Object.entries(ORCA)) document.documentElement.style.setProperty(`--orca-${name}`, value)
 
 const now = Date.now()
 const min = 60_000
@@ -37,17 +43,17 @@ function todo(ref: string, title: string, status: Todo['status'], fields: Partia
 }
 
 const todos: Todo[] = [
-  todo('WEB-1', 'Work around router.push after Back', 'backlog', { priority: 'high', tags: ['bug'], links: ['https://github.com/vercel/next.js/issues/102645'] }),
+  todo('WEB-1', 'Work around router.push after Back', 'backlog', { priority: 'high', tags: ['bug'], links: ['https://github.com/acme/web/issues/41'], assignees: ['sam'] }),
   todo('WEB-2', 'Ship dark mode', 'doing', {
     priority: 'high',
     tags: ['ui'],
     description: 'Follow the Orca theme in every view.\n\n- [x] Check contrast in light mode\n- [ ] Screenshot both themes',
     sessions: [{ workspaceId: 'ws-web', workspace: 'web', branch: 'feat/login', agent: 'claude', terminalId: 'term-claude', sessionId: 'session-claude', state: 'working', at: now - 4 * min }]
   }),
-  todo('WEB-3', 'Fix flaky integration tests', 'ready', { priority: 'med', tags: ['ci'], links: ['https://github.com/tailwindlabs/tailwindcss/pull/20752'] }),
-  todo('WEB-4', 'Set up preview deploys', 'done', { tags: ['ci'] }),
-  todo('API-1', 'Rate-limit public endpoints', 'review', { priority: 'med', tags: ['security'] }),
-  todo('API-2', 'Pin Vitest until the spy fix lands', 'ready', { priority: 'low', tags: ['ci'], links: ['https://github.com/vitest-dev/vitest/issues/12188'] }),
+  todo('WEB-3', 'Fix flaky integration tests', 'ready', { priority: 'med', tags: ['ci'], links: ['https://github.com/acme/web/issues/38'], assignees: ['ana', 'sam'] }),
+  todo('WEB-4', 'Set up preview deploys', 'done', { tags: ['ci'], links: ['https://github.com/acme/web/issues/30'], assignees: ['sam'] }),
+  todo('API-1', 'Rate-limit public endpoints', 'review', { priority: 'med', tags: ['security'], assignees: ['ana'] }),
+  todo('API-2', 'Pin Vitest until the spy fix lands', 'ready', { priority: 'low', tags: ['ci'], links: ['https://gitlab.com/acme/api/-/issues/7'], assignees: ['ana'] }),
   todo('API-3', 'Retry webhooks with backoff', 'backlog', { priority: 'med', tags: ['backend'] }),
   todo('API-4', 'Migrate to Postgres 17', 'done', { tags: ['backend'] }),
   todo('DOC-1', 'Write the getting-started guide', 'ready', { priority: 'med', tags: ['docs'] }),
@@ -76,9 +82,21 @@ const notes: Note[] = [
   note('meeting', 'Meeting notes', '# Meeting notes\n\n- Docs search before the next release', day + 3 * 60 * min)
 ]
 
+const ok = { at: now - 2 * min, error: null, truncated: false }
+const sources = [
+  { id: 's-web', project: 'Web', repo: 'web', provider: 'github', host: 'github.com', path: 'acme/web', open: 2, ...ok },
+  { id: 's-api', project: 'API', repo: 'api', provider: 'gitlab', host: 'gitlab.com', path: 'acme/api', open: 1, ...ok }
+]
+const item = (number: number, assignees: string[]) => ({ number, state: 'open', title: '', body: '', assignees })
+const people = { me: 'Sam Reed', logins: ['sam'], list: [{ login: 'ana', name: 'Ana Costa' }, { login: 'kofi', name: 'Kofi Boateng' }] }
+
 const storage: Record<string, unknown> = {
-  todos,
-  projects,
+  todos: seed.fresh ? [] : todos,
+  projects: seed.fresh ? [] : projects,
+  people,
+  'issues.sources': seed.fresh ? [] : sources,
+  'issues.items.s-web': { items: { 'web-1': item(41, ['sam']), 'web-3': item(38, ['ana']), 'web-4': item(30, ['sam']) }, ignored: [] },
+  'issues.items.s-api': { items: { 'api-2': item(7, ['ana']) }, ignored: [] },
   notes,
   tagColors: {},
   refs: { prefixes: { web: 'WEB', api: 'API', docs: 'DOC', mobile: 'MOB' }, next: { WEB: 8, API: 3, DOC: 2 } },
@@ -200,6 +218,15 @@ const replies: Record<string, (input: Record<string, unknown>) => unknown> = {
   'folders.dismissOffer': ({ repo }) => void (offers = offers.filter((o) => o.repo !== repo)),
   'folders.default': () => ({ folder: defaultFolder }),
   'folders.setDefault': ({ folder }) => ({ folder: (defaultFolder = typeof folder === 'string' ? folder : null) }),
+  'guide.firstRun': () => ({ show: seed.fresh === true }),
+  'issues.repos': () => ({
+    repos: [
+      { repo: 'web', provider: 'github', host: 'github.com', path: 'acme/web', access: 'ok', source: seed.fresh ? null : sources[0] },
+      { repo: 'api', provider: 'gitlab', host: 'gitlab.com', path: 'acme/api', access: seed.access ?? 'ok', source: seed.fresh ? null : sources[1] },
+      { repo: 'docs', provider: 'github', host: 'github.com', path: 'acme/docs', access: 'ok', source: null }
+    ],
+    without: ['scratch']
+  }),
   'version.get': () => ({ version: current }),
   'version.check': async () => {
     demo.checks++

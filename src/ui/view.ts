@@ -32,12 +32,20 @@ import { CONFIG_FILE } from '../offers'
 import { folderOwner, isConnected, projectColors, type Project, type ProjectInfo } from '../projects'
 import { TODO_DIR, type FileTodo, type FolderStatus, type RefreshSummary } from '../todofile'
 import type { CheckFailure, UpdateCheck } from '../version'
+import type { People } from '../people'
 import { linkIcon, linkChip } from './links'
+import { ICONS, iconChoicesHtml, ISSUES_ICON, lookChoicesHtml, whoHtml, type Icons, type Look } from './setup'
 import { esc, renderMarkdown } from './markdown'
 
 export { esc }
 
 type Colors = Readonly<Record<string, TagColor>>
+
+/** Who is who for the round marks on rows and cards; app.ts keeps it current. */
+let known: People = { me: '', logins: [], list: [] }
+export const setPeople = (people: People): void => {
+  known = people
+}
 
 export const PRIORITY_NAME: Record<Priority | 'none', string> = {
   high: 'High',
@@ -161,8 +169,8 @@ export const projectMark = (name: string, colors: Colors = {}): string =>
 export const projectChip = (name: string, colors: Colors = {}): string =>
   `<span class="project" data-color="${esc(tagColor(name.toLowerCase(), colors))}" title="Project: ${esc(name)}"><span class="dot"></span>${esc(name)}</span>`
 
-/** Agents the Start menu offers, `omp` first. */
-export const AGENTS = ['omp', 'claude', 'codex', 'opencode', 'cursor'] as const
+/** Agents the Start menu offers. */
+export const AGENTS = ['claude', 'codex', 'opencode', 'cursor', 'omp'] as const
 export type Agent = (typeof AGENTS)[number]
 const AGENT_NAME: Record<Agent, string> = { omp: 'omp', claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', cursor: 'Cursor' }
 export function agentName(agent: string | null): string {
@@ -202,7 +210,7 @@ function rowHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: bool
   const kin = (child ? '' : parentLabelHtml(family.parent)) + subChipHtml(family.subs)
   return `<div class="row${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}${child ? ' is-child' : ''}" draggable="true" data-drag-id="${id}">
   ${statusIcon(todo)}
-  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${refHtml(todo, 'row-ref')}
+  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${refHtml(todo, 'row-ref')}
   <button class="prio" type="button" data-action="cycle" data-id="${id}" aria-label="Priority ${name}, change" title="Priority: ${name} (click to change)"${isDone(todo) ? ' disabled' : ''}>${priorityChip(todo.priority)}</button>
 </div>`
 }
@@ -229,8 +237,8 @@ const GUIDE_ICON = icon16('<circle cx="8" cy="8" r="6"/><path d="M6.3 6.3a1.75 1
 export type Refresh = 'off' | 'idle' | 'busy'
 
 /** Refresh shows only when some project is connected to a folder. */
-export const refreshOf = (projects: readonly Project[], busy: boolean): Refresh =>
-  projects.some(isConnected) ? (busy ? 'busy' : 'idle') : 'off'
+export const refreshOf = (projects: readonly Project[], busy: boolean, issues = false): Refresh =>
+  issues || projects.some(isConnected) ? (busy ? 'busy' : 'idle') : 'off'
 
 /** Bar and legend order. */
 const SUMMARY_ORDER = ['done', 'review', 'doing', 'ready', 'backlog'] as const
@@ -260,19 +268,13 @@ export function summaryHtml(todos: readonly Todo[]): string {
 /** `expand`: the panel's button that opens the large view, a tab of its own; `page`: the open page whose button shows on. */
 export function headerHtml(
   todos: readonly Todo[],
-  appearance: 'light' | 'auto',
   searching: boolean,
   title = '<h1>To-dos</h1>',
   layout: Layout | null = null,
   refresh: Refresh = 'off',
-  page: 'settings' | 'guide' | 'connect' | null = null,
+  page: 'settings' | 'guide' | 'connect' | 'issues' | null = null,
   expand = false
 ): string {
-  const themeLabel = appearance === 'light' ? 'Match Orca theme' : 'Always light'
-  const themeIcon =
-    appearance === 'light'
-      ? '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>'
-      : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.5 5.5 0 0 1 6.4 2.5a5.5 5.5 0 1 0 7.1 7.1z"/></svg>'
   const next = layout === 'list' ? 'board' : 'list'
   const toggleLabel = next === 'board' ? 'Board view' : 'List view'
   const toggle =
@@ -286,11 +288,11 @@ export function headerHtml(
   const reload =
     refresh === 'off'
       ? ''
-      : `\n  <button class="icon-btn refresh${busy ? ' is-busy' : ''}" type="button" data-action="refresh" aria-label="Reload from files" title="Reload the to-dos from connected folders"${busy ? ' aria-busy="true"' : ''}>${REFRESH_ICON}</button>`
+      : `\n  <button class="icon-btn refresh${busy ? ' is-busy' : ''}" type="button" data-action="refresh" aria-label="Read again" title="Read issues and connected folders again"${busy ? ' aria-busy="true"' : ''}>${REFRESH_ICON}</button>`
   return `<div class="head-text">${title}</div>
 <div class="head-actions">${reload}${toggle}${large}
   <button class="icon-btn${searching ? ' is-on' : ''}" type="button" data-action="search" aria-label="Search" title="Search (/)"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg></button>
-  <button class="icon-btn theme-btn" type="button" data-action="theme" aria-label="${themeLabel}" title="${themeLabel}">${themeIcon}</button>
+  <button class="icon-btn issues-btn${page === 'issues' ? ' is-on' : ''}" type="button" data-action="issues" aria-label="GitHub and GitLab issues" title="GitHub and GitLab issues">${ISSUES_ICON}</button>
   <button class="icon-btn folder-btn${page === 'connect' ? ' is-on' : ''}" type="button" data-action="connect" aria-label="Connect a folder" title="Connect a folder">${FOLDER_ICON}</button>
   <button class="icon-btn guide-btn${page === 'guide' ? ' is-on' : ''}" type="button" data-action="guide" aria-label="Guide" title="Guide">${GUIDE_ICON}</button>
   <button class="icon-btn${page === 'settings' ? ' is-on' : ''}" type="button" data-action="settings" aria-label="Settings" title="Settings">${GEAR_ICON}</button>
@@ -375,7 +377,7 @@ export function listHtml(
         : ''
     if (current === 'done') return empty('Nothing done yet', 'Finished to-dos show up here.', offer)
     if (current === 'backlog') return empty('Backlog is empty', 'Ideas and later work wait here until they are ready.', offer)
-    return empty('All clear', 'Add one above — try “Fix login #auth !high +project”.', offer)
+    return empty('All clear', 'Add one above, such as “Fix login #auth !high +project”.', offer || (todos.length === 0 ? '<p class="empty-hint empty-connect"><button class="link-btn" type="button" data-action="issues">Bring in issues</button> from GitHub or GitLab.</p>' : ''))
   }
   const byId = new Map(todos.map((t) => [t.id, t]))
   const shownIds = new Set(shown.map((t) => t.id))
@@ -410,7 +412,7 @@ function cardHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boo
     todo.priority ? priorityChip(todo.priority) : '',
     labelsHtml(todo, colors)
   ].join('')
-  const foot = [progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button')].join('')
+  const foot = [progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button'), whoHtml(todo, known)].join('')
   return `<article class="card${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}" draggable="true" data-drag-id="${id}" data-action="open" data-id="${id}" tabindex="0">
   <div class="card-head">${statusIcon(todo)}<p class="card-title"><span>${esc(todo.title)}</span></p>${refHtml(todo, 'card-ref')}</div>${meta ? `<div class="card-meta">${meta}</div>` : ''}${foot ? `<div class="card-foot">${foot}</div>` : ''}
 </article>`
@@ -518,19 +520,21 @@ export function scopePickerHtml(todos: readonly Todo[], scope: Scope, open = fal
 }
 
 /** Persisted view preferences; `tabLayout` is the large view's own, so switching it leaves the panel alone; `follow`: the focus follows the open workspace over `scope`. */
-export type Ui = { filter: Filter; appearance: 'light' | 'auto'; scope: Scope; follow: boolean; layout: Layout; tabLayout: Layout; agent: Agent; subs: SubsMode }
+export type Ui = { filter: Filter; appearance: 'light' | 'auto'; scope: Scope; follow: boolean; layout: Layout; tabLayout: Layout; agent: Agent; subs: SubsMode; look: Look; icons: Icons }
 
 export function parseUi(value: unknown): Ui {
   const r = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
   return {
     filter: r.filter === 'backlog' || r.filter === 'done' || r.filter === 'all' ? r.filter : 'active',
-    appearance: r.appearance === 'auto' ? 'auto' : 'light',
+    appearance: r.appearance === 'light' ? 'light' : 'auto',
     scope: parseScope(r.scope),
     follow: r.follow === true,
     layout: r.layout === 'board' ? 'board' : 'list',
     tabLayout: r.tabLayout === 'list' ? 'list' : 'board',
-    agent: AGENTS.find((a) => a === r.agent) ?? 'omp',
-    subs: r.subs === 'parent' ? 'parent' : 'status'
+    agent: AGENTS.find((a) => a === r.agent) ?? 'claude',
+    subs: r.subs === 'parent' ? 'parent' : 'status',
+    look: r.look === 'orca' ? 'orca' : 'captain',
+    icons: ICONS.find((i) => i.value === r.icons)?.value ?? 'outline'
   }
 }
 
@@ -623,6 +627,8 @@ export function detailsHtml(todo: Todo, mode: 'panel' | 'board'): string {
   <div class="prop"><span class="prop-name">Status</span><span class="prop-value chips" id="d-status" role="radiogroup" aria-label="Status"></span></div>
   <div class="prop"><span class="prop-name">Priority</span><span class="prop-value chips" id="d-priority" role="radiogroup" aria-label="Priority"></span></div>
   <div class="prop"><span class="prop-name">Project</span><span class="prop-value project-edit"><span id="d-project-dot"></span><input id="d-project" class="tag-add project-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-label="Project" placeholder="Add to a project" maxlength="60" /><span id="d-project-menu" class="project-menu"></span></span></div>
+  <div class="prop prop-top"><span class="prop-name">People</span><span class="prop-value people-edit"><span id="d-people" class="people"></span><input id="d-person-add" class="tag-add" aria-label="Give it to someone" placeholder="Add a name or login" maxlength="60" autocomplete="off" spellcheck="false" /></span></div>
+  <div class="prop prop-top" id="d-issue-row" hidden><span class="prop-name">Issue</span><span class="prop-value issue-edit" id="d-issue"></span></div>
   <div class="prop" id="d-parent-row"><span class="prop-name">Parent</span><span class="prop-value parent-edit"><span id="d-parent" class="parent-value"></span><input id="d-parent-find" class="tag-add parent-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-label="Make sub-issue of" placeholder="Make sub-issue of…" maxlength="60" /><span id="d-parent-menu" class="project-menu"></span></span></div>
   <div class="prop prop-top"><span class="prop-name">Labels</span><span class="prop-value labels-edit"><span id="d-labels" class="labels"></span><input id="d-tag-add" class="tag-add" aria-label="Add a label" placeholder="Add label" maxlength="40" /></span></div>
   <div id="d-palette"></div>
@@ -747,7 +753,7 @@ export function pageNavHtml(mode: 'panel' | 'board', from: 'Settings' | 'Project
 
 /** Where sub-issues show in the list: their own status group, or under their parent. */
 export type SubsMode = 'status' | 'parent'
-export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; version?: VersionView }
+export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; version?: VersionView; look?: Look; icons?: Icons; me?: string; issues?: number }
 
 /** The Version row: the shipped version (null until read) and the check the person last asked for, if any. */
 export type VersionView = { version: string | null; check: UpdateCheck | 'checking' | null }
@@ -756,8 +762,8 @@ const FAILURES: Record<CheckFailure, string> = {
   offline: 'Couldn’t reach GitHub. Check your connection.',
   timeout: 'GitHub took too long to answer.',
   'rate-limited': 'GitHub’s hourly limit for this network is used up',
-  'not-found': 'GitHub has no release of Todo Kanso yet.',
-  malformed: 'GitHub’s answer was not a release Todo Kanso can read.',
+  'not-found': 'GitHub has no release of Captain Kanban yet.',
+  malformed: 'GitHub’s answer was not a release Captain Kanban can read.',
   unstable: 'GitHub’s latest release is not a stable version.',
   http: 'GitHub couldn’t answer just now.',
   unavailable: 'The check couldn’t run.'
@@ -793,8 +799,8 @@ export function versionHtml(v: VersionView, timeOf: (at: number) => string = clo
   const offer = newer
     ? `
   <div class="update-offer">
-    <span class="update-actions"><button class="start-btn" type="button" data-action="get-update" title="Opens Todo Kanso in Orca’s plugin directory">Get update</button><button class="link-btn" type="button" data-action="release-notes" title="Opens the release on GitHub">Release notes</button></span>
-    <span class="update-note">Update it in Orca under Settings › Plugins. Orca’s directory can list a release up to an hour after GitHub; a copy loaded from a folder or Git updates from its source.</span>
+    <span class="update-actions"><button class="start-btn" type="button" data-action="get-update" title="Opens how to update, on GitHub">Get update</button><button class="link-btn" type="button" data-action="release-notes" title="Opens the release on GitHub">Release notes</button></span>
+    <span class="update-note">Update it in Orca under Settings › Plugins.</span>
   </div>`
     : ''
   return `<div class="setting setting-version">
@@ -823,6 +829,16 @@ export function settingsHtml(s: SettingsView, nav: string): string {
   return `${nav}
 <h1 class="page-title">Settings</h1>
 <div class="settings">
+  <button class="setting setting-link" type="button" data-action="issues">
+    <span class="setting-text"><span class="setting-name">Issues</span><span class="setting-hint">GitHub and GitLab repositories.</span></span>
+    <span class="setting-value">${s.issues || 'None yet'}${NEXT_ICON}</span>
+  </button>
+  <div class="setting">
+    <span class="setting-text"><span class="setting-name" id="s-me-name">Your name</span><span class="setting-hint">To-dos given to you show under Mine.</span></span>
+    <input id="i-me" class="setting-input" value="${esc(s.me ?? '')}" placeholder="Your name" maxlength="60" autocomplete="off" spellcheck="false" aria-labelledby="s-me-name" />
+  </div>
+  <div class="setting setting-wide"><span class="setting-name">Colours</span>${lookChoicesHtml(s.look ?? 'captain')}</div>
+  <div class="setting setting-wide"><span class="setting-name">Icons</span>${iconChoicesHtml(s.icons ?? 'outline')}<span class="setting-hint">Orca draws the icon in its own sidebar, so that one stays the same.</span></div>
   <div class="setting">
     <span class="setting-text"><span class="setting-name" id="s-notes">Notes pane</span><span class="setting-hint">Quick notes and .md files under the to-dos.</span></span>
     <button class="switch" type="button" role="switch" aria-checked="${s.notes}" aria-labelledby="s-notes" data-action="set-notes"><span class="switch-knob"></span></button>
@@ -842,6 +858,10 @@ export function settingsHtml(s: SettingsView, nav: string): string {
   <button class="setting setting-link" type="button" data-action="open-projects">
     <span class="setting-text"><span class="setting-name">Projects</span><span class="setting-hint">Names, colours, repos and folders.</span></span>
     <span class="setting-value">${s.projects}${NEXT_ICON}</span>
+  </button>
+  <button class="setting setting-link" type="button" data-action="setup">
+    <span class="setting-text"><span class="setting-name">Run setup again</span><span class="setting-hint">Your name, issues, look and agent.</span></span>
+    <span class="setting-value">${NEXT_ICON}</span>
   </button>
   <button class="setting setting-link" type="button" data-action="guide">
     <span class="setting-text"><span class="setting-name">Guide</span><span class="setting-hint">How it works, and instructions for your agent.</span></span>
@@ -863,7 +883,7 @@ export const projectActions = (p: Project): MenuItem[] => [
   { value: 'prefix', label: 'Prefix…' },
   { value: 'color', label: 'Colour', mark: `<span class="menu-dot" data-color="${esc(p.color)}"></span>` },
   { value: 'repo', label: 'Repository', mark: linkIcon('repo'), hint: p.repo ? repoLabel(p.repo) : 'None' },
-  { value: 'folder', label: 'Folder', mark: FOLDER_ICON, hint: p.folder ?? 'In Kanso' },
+  { value: 'folder', label: 'Folder', mark: FOLDER_ICON, hint: p.folder ?? 'In Captain' },
   ...(isConnected(p) ? [{ value: 'disconnect', label: 'Disconnect folder', mark: UNLINK_ICON }] : []),
   { value: 'delete', label: 'Delete', mark: TRASH_ICON, danger: true, divider: true }
 ]
@@ -1096,7 +1116,7 @@ const stepHtml = (name: string, hint: string, control: string, error = false): s
 
 /** One line on what a connected folder is, then Repo, Folder and Project, then Connect and Let an agent set it up; after Connect, what it read, files to convert and Done. */
 export function connectPageHtml(v: ConnectView, nav: string): string {
-  const lead = `<p class="connect-lead">Each <code>.md</code> file in the folder is one to-do; Todo Kanso keeps them in sync. <button class="link-btn" type="button" data-action="guide-files">How it works</button></p>`
+  const lead = `<p class="connect-lead">Each <code>.md</code> file in the folder is one to-do; Captain Kanban keeps them in sync. <button class="link-btn" type="button" data-action="guide-files">How it works</button></p>`
   const note = v.note ? `<p class="send-note${v.note.error ? ' is-error' : ''}${v.note.leaving ? ' is-leaving' : ''}" role="status">${esc(v.note.text)}</p>` : ''
   const head = `${nav}\n<h1 class="page-title">Connect a folder</h1>\n${lead}`
   if (v.result) {

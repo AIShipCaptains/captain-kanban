@@ -95,7 +95,7 @@ test('send to session: lists running agents everywhere, pastes the hand-off (sho
   await worker.request('todos.update', { id: a.id, description: 'Line one\nLine two' })
   const sent = (await worker.request('todos.send', { id: a.id, terminalId: 'term_1' })) as Todo
   assert.deepEqual(worker.host.callsOf('terminal.sendText'), [
-    { terminalId: 'term_1', text: '\x1b[200~Todo Kanso to-do WEB-1: Fix login\r\rLine one\rLine two\x1b[201~', enter: true }
+    { terminalId: 'term_1', text: '\x1b[200~Captain Kanban to-do WEB-1: Fix login\r\rLine one\rLine two\x1b[201~', enter: true }
   ])
   assert.deepEqual(worker.host.callsOf('terminal.focus'), [], 'already in the focused workspace')
   assert.equal(sent.status, 'doing')
@@ -381,21 +381,21 @@ test('a Kanso edit pending when the folder is read again survives the read', asy
   assert.deepEqual([todo.title, todo.priority], ['Fix login on Safari', 'low'])
 })
 
-test('board.open opens the large view on an empty .kanso/To-dos of the focused workspace, kept out of git and reused', async () => {
+test('board.open opens the large view on an empty .captain/Captain board of the focused workspace, kept out of git and reused', async () => {
   dir = await mkdtemp(`${tmpdir()}/kanso-test-`)
   let context: unknown = { workspaceId: 'wt1', branch: 'main', displayName: 'web', terminals: [] }
   worker = await mountWorker(workerModule, {
     host: mockHost({ results: { 'workspace.list': listing(dir), 'workspace.readContext': () => context, 'editor.open': { opened: true } } })
   })
   assert.deepEqual(await worker.request('board.open'), { opened: true })
-  assert.deepEqual(worker.host.callsOf('editor.open'), [{ workspaceId: 'wt1', path: '.kanso/To-dos' }])
-  assert.equal(await readFile(`${dir}/.kanso/To-dos`, 'utf8'), '')
-  assert.match(await readFile(`${dir}/.kanso/.gitignore`, 'utf8'), /\nTo-dos\n\.gitignore\n$/)
+  assert.deepEqual(worker.host.callsOf('editor.open'), [{ workspaceId: 'wt1', path: '.captain/Captain board' }])
+  assert.equal(await readFile(`${dir}/.captain/Captain board`, 'utf8'), '')
+  assert.match(await readFile(`${dir}/.captain/.gitignore`, 'utf8'), /\nCaptain board\n\.gitignore\n$/)
 
-  await writeFile(`${dir}/.kanso/.gitignore`, 'mine\n')
+  await writeFile(`${dir}/.captain/.gitignore`, 'mine\n')
   await worker.request('board.open')
-  assert.equal(await readFile(`${dir}/.kanso/.gitignore`, 'utf8'), 'mine\n', 'an existing file is never overwritten')
-  assert.deepEqual((await readdir(`${dir}/.kanso`)).sort(), ['.gitignore', 'To-dos'])
+  assert.equal(await readFile(`${dir}/.captain/.gitignore`, 'utf8'), 'mine\n', 'an existing file is never overwritten')
+  assert.deepEqual((await readdir(`${dir}/.captain`)).sort(), ['.gitignore', 'Captain board'])
   assert.equal(worker.host.callsOf('editor.open').length, 2)
 
   context = null

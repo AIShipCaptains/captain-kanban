@@ -1,6 +1,24 @@
-# Todo Kanso guide
+# Captain Kanban guide
 
 The same in short, with instructions for your agent: the **?** in the panel's header, or **Guide** in Settings.
+
+## Issues
+
+Click the issues button in the header, or **Settings › Issues**. Each repository open in Orca that has a GitHub or GitLab address is listed; **Connect** reads its open issues into the project linked to that repository, or a new one. A repository that is not open in Orca can be added by its address.
+
+- One read takes the newest 500 entries. Pull requests are left out.
+- Labels become labels. A label such as `priority: high` sets the priority, and one such as `in progress`, `review` or `backlog` sets the column of a new to-do.
+- A title, description or person changed on the issue follows, unless you changed that same field here: then yours stays.
+- An issue closed there is ticked here. One reopened there is ready again.
+- A to-do you delete does not come back.
+- In a project connected to a folder, the to-dos are also written there as files, like any other.
+- **Disconnect** keeps the to-dos; they only stop following.
+
+Reading changes nothing on GitHub or GitLab. In a to-do's details, the **Issue** row offers **Close it on GitHub too** once the to-do is done, and **Send people to GitHub** once its people differ. Each asks again before it does it.
+
+## People
+
+In a to-do's details, **People** takes a name or a login, and offers the people who can be given that repository's issues. **+ Me** gives it to you. Rows and cards show round marks with initials; yours are filled in. **Mine**, beside **Priority**, shows only what is given to you, by name or by the login you are signed in with.
 
 ## Quick add
 
@@ -12,10 +30,10 @@ Fix login #auth !high +web acme/web#42
 
 ## CLI
 
-Agents and scripts call Todo Kanso's requests with `orca plugin dev request`, which works when Todo Kanso is loaded as a development plugin (key `local.todo-kanso`).
+Agents and scripts call Captain Kanban's requests with `orca plugin dev request`, which works when Captain Kanban is loaded as a development plugin (key `local.captain-kanban`).
 
 ```sh
-K=local.todo-kanso
+K=local.captain-kanban
 orca plugin dev request $K todos.list --data '{"filter":"active"}' --json
 orca plugin dev request $K todos.add --data '{"text":"Fix login #auth !high +web"}' --json
 orca plugin dev request $K todos.get --data '{"ref":"WEB-12"}' --json
@@ -50,8 +68,8 @@ Statuses are `backlog`, `ready`, `doing`, `review`, `done`.
 
 - **Rename**: its to-dos follow, keep their addresses, and new ones keep its prefix (`WEB-12` stays `WEB-12`). A project filed in the repo named like it stays linked to that repo.
 - **Colour** and **Repository**: the repository is an Orca workspace's repo (`project` in `workspaces.list`). Focusing on that repo shows the project's to-dos.
-- **Folder**: **In Kanso** (the to-dos live only in Orca), a folder in the repo, or **Other folder…**. See [Connect folder](#connect-folder).
-- **Delete**: a connected project's to-dos are deleted from Kanso and its files stay in the folder, so connecting again reads them back; a project without a folder moves its to-dos to No project. **Delete all** in the No project list clears the leftovers.
+- **Folder**: **In Captain** (the to-dos live only in Orca), a folder in the repo, or **Other folder…**. See [Connect folder](#connect-folder).
+- **Delete**: a connected project's to-dos are deleted from Captain Kanban and its files stay in the folder, so connecting again reads them back; a project without a folder moves its to-dos to No project. **Delete all** in the No project list clears the leftovers.
 
 `+name` in quick add and the details' Project field create a project when it is new.
 
@@ -59,21 +77,21 @@ Statuses are `backlog`, `ready`, `doing`, `review`, `done`.
 
 ## Connect folder
 
-A project lives in Todo Kanso only, or is connected to a folder in its repo and syncs both ways with it: each `.md` file in the folder is one to-do. Open the **Connect a folder** page from the folder button in the header, **Connect folder** in Settings › Projects, a project's `⋯` › **Folder**, or the line in an empty project. Pick the project, its repo and the folder, then **Connect**, or **Let an agent set it up**: a running agent (or **Copy prompt**) looks through the repo for existing to-do lists and turns each task into a file in the folder (request `projects.setup`: `name`, `repo?`, `folder?`, `terminalId`). The Guide's **To-dos as files** section explains it in short. Todo Kanso scans the repo and suggests folders that hold to-dos: files with front matter, or files in folders named like `todos` or `tasks` (`12 to-dos`, `8 files · 3 to convert`), plus `.kanso/todos` as a new folder. **Other folder…** takes any path inside the repo. Connecting reads the folder's files and writes the project's to-dos there; **In Kanso** disconnects. Neither deletes a file, and Todo Kanso never commits.
+A project lives in Captain Kanban only, or is connected to a folder in its repo and syncs both ways with it: each `.md` file in the folder is one to-do. Open the **Connect a folder** page from the folder button in the header, **Connect folder** in Settings › Projects, a project's `⋯` › **Folder**, or the line in an empty project. Pick the project, its repo and the folder, then **Connect**, or **Let an agent set it up**: a running agent (or **Copy prompt**) looks through the repo for existing to-do lists and turns each task into a file in the folder (request `projects.setup`: `name`, `repo?`, `folder?`, `terminalId`). The Guide's **To-dos as files** section explains it in short. Captain Kanban scans the repo and suggests folders that hold to-dos: files with front matter, or files in folders named like `todos` or `tasks` (`12 to-dos`, `8 files · 3 to convert`), plus `.kanso/todos` as a new folder. **Other folder…** takes any path inside the repo. Connecting reads the folder's files and writes the project's to-dos there; **In Captain** disconnects. Neither deletes a file, and Captain Kanban never commits.
 
 **Without a listed repo:** choose **Enter folder path**. If Orca lists no repos, **Folder path** appears straight away. Enter the absolute path of the existing folder that holds the `.md` files, not the repo above it. Choose a project (or **New project…**, type a name and press Enter), then **Connect**. This replaces the project's repo link. The folder must be readable and writable; it won’t be created for you.
 
 On Windows use `C:\work\repo\todos` or a WSL share such as `\\wsl.localhost\Ubuntu\home\user\repo\todos`, with your distro name. If `docs/todos` is a directory symlink, run `realpath docs/todos` in the repo in WSL, then enter the **target** as a share path. A path connects files only: Start and Send still need a workspace Orca can list. Opening files or the large view needs a local workspace.
 
 - A file whose front matter has `kanso: list` holds many to-dos, one checkbox line each; see [List files](#list-files).
-- Files keep their names. Only to-dos created in Todo Kanso get `<ADDRESS>.md` (`<ADDRESS>-2.md` on a clash).
-- An address a file already has (`ref`, or a list line's) is kept as written; Todo Kanso adds one only when it is missing.
-- Front-matter keys Todo Kanso does not know are kept when it writes the file.
+- Files keep their names. Only to-dos created in Captain Kanban get `<ADDRESS>.md` (`<ADDRESS>-2.md` on a clash).
+- An address a file already has (`ref`, or a list line's) is kept as written; Captain Kanban adds one only when it is missing.
+- Front-matter keys Captain Kanban does not know are kept when it writes the file.
 - A file without front matter still reads: the title comes from its first `# heading`, else from the file name, and common keys such as `state`, `tags` or `url` are understood.
 - `README`, `INDEX`, `CHANGELOG`, `LICENSE`, `CONTRIBUTING`, `AGENTS` and `CLAUDE` files, and names starting with `_` or `.`, are not to-dos.
-- A file Todo Kanso cannot read is never overwritten. Manage projects shows `3 files need converting` under the project; click it for the files and their reasons, then **Send to agent** (a running agent) or **Copy brief**. The brief asks the agent to convert those files in place. Todo Kanso reads them as they change; the list shrinks until it is gone.
+- A file Captain Kanban cannot read is never overwritten. Manage projects shows `3 files need converting` under the project; click it for the files and their reasons, then **Send to agent** (a running agent) or **Copy brief**. The brief asks the agent to convert those files in place. Captain Kanban reads them as they change; the list shrinks until it is gone.
 - A file without front matter that holds several tasks (at least two `- [ ]` lines at the start of a line, and no `# heading` on top, a list name such as `todo.md` or `backlog.md`, or tasks under two or more `## ` headings) shows to convert as `holds 5 tasks; add "kanso: list" to its front matter to read it as a list, or split it into files`. **Use as list** (`projects.makeList`: `name`, `file`) adds the marker and reads it as a [list file](#list-files). A `# Title` file whose checklist is its steps stays one to-do.
-- `.kansoignore` in the folder lists files Todo Kanso never reads, one name per line (`#` comments; a trailing `*` matches a prefix). The brief asks agents to make a checklist a list file in place; a file they split instead stays untouched, with its name added there. Todo Kanso never writes it.
+- `.kansoignore` in the folder lists files Captain Kanban never reads, one name per line (`#` comments; a trailing `*` matches a prefix). The brief asks agents to make a checklist a list file in place; a file they split instead stays untouched, with its name added there. Captain Kanban never writes it.
 - A `todo.txt` in the folder or at the repo root (with `done.txt` next to it) shows under the project as `todo.txt · 3 tasks` with **Import**: one new `.md` per task, named from its title, with a `Source:` line in its notes. Priorities, dates, `+project` and `@context` labels, `key:value` pairs and links carry over; the `.txt` is never changed. Once imported it is not offered again until it changes. The request is `projects.importTodoTxt` (`name`, `file`, repo-relative).
 - The details of a to-do in a connected project show its **File** (repo-relative) with **Open**, which opens it in the editor (`todos.openFile`, `id`).
 - Under a connected project Manage projects also says when the folder is missing (**Reconnect**) or its repo is not open in Orca.
@@ -103,9 +121,9 @@ Description in markdown.
 Notes in markdown.
 ```
 
-Todo Kanso checks connected folders every 2 seconds (every 5 seconds after a minute with no changed file and no use of Todo Kanso) and reads a file once it has stopped changing for half a second, so edits from an agent or an editor show by themselves; its own writes are not read back. The header's Refresh button (shown when a project is connected), **Todo Kanso: Reload to-dos from files** and `todos.refresh` read at once. New files become to-dos (a `title` is enough), changed files update theirs, deleted files remove theirs. When both sides changed, the newer `updated` wins. `parent` (only on sub-issues) is the parent's address; an address it cannot find is reported and the to-do is kept as a plain one.
+Captain Kanban checks connected folders every 2 seconds (every 5 seconds after a minute with no changed file and no use of Captain Kanban) and reads a file once it has stopped changing for half a second, so edits from an agent or an editor show by themselves; its own writes are not read back. The header's Refresh button (shown when a project is connected), **Captain Kanban: Reload to-dos from files** and `todos.refresh` read at once. New files become to-dos (a `title` is enough), changed files update theirs, deleted files remove theirs. When both sides changed, the newer `updated` wins. `parent` (only on sub-issues) is the parent's address; an address it cannot find is reported and the to-do is kept as a plain one.
 
-When a file or list item changed outside while you edited its to-do in Todo Kanso, the file wins and your edit is kept aside: the to-do's details say "Changed in the file while you were editing; your edit was not saved." **Use mine** writes your edit over it, **Keep file** drops it.
+When a file or list item changed outside while you edited its to-do in Captain Kanban, the file wins and your edit is kept aside: the to-do's details say "Changed in the file while you were editing; your edit was not saved." **Use mine** writes your edit over it, **Keep file** drops it.
 
 ### List files
 
@@ -144,11 +162,11 @@ kanso: list
 
 - **Description**: lines under an item indented at least two spaces (four under a sub-issue) that are not checkboxes. A description line that is exactly `---` is written back as `***`.
 - **Sub-issues**: a checkbox indented two to four spaces under an item. Its status is `[x]`, else its `@status`, else its parent's section. Deeper checkboxes are part of its description.
-- **Notes**: a line that is exactly `Notes:`, indented like the description, starts the notes; the lines after it, indented at least as deep, are the notes until the next item. Todo Kanso writes them after the description.
-- Other dates, agent sessions and step checklists do not fit on a line: they stay in Todo Kanso, or the to-do needs its own file.
-- When Todo Kanso reads the file, items without an address get one, written after the checkbox. That is the only change Todo Kanso makes to a list file without an edit in Todo Kanso.
-- Editing a to-do rewrites only its own lines; a new status moves it to the end of that section (added when missing). New to-dos go to the end of their section, or under their parent. Todo Kanso re-reads the file right before writing; an item that changed outside since it was last read is not overwritten, and its to-do shows the conflict.
-- A to-do created in Todo Kanso goes into the folder's list file when there is one (with several, the one named `todo-list.md` in any case, else the first by name); otherwise into `<ADDRESS>.md`.
+- **Notes**: a line that is exactly `Notes:`, indented like the description, starts the notes; the lines after it, indented at least as deep, are the notes until the next item. Captain Kanban writes them after the description.
+- Other dates, agent sessions and step checklists do not fit on a line: they stay in Captain Kanban, or the to-do needs its own file.
+- When Captain Kanban reads the file, items without an address get one, written after the checkbox. That is the only change Captain Kanban makes to a list file without an edit in Captain Kanban.
+- Editing a to-do rewrites only its own lines; a new status moves it to the end of that section (added when missing). New to-dos go to the end of their section, or under their parent. Captain Kanban re-reads the file right before writing; an item that changed outside since it was last read is not overwritten, and its to-do shows the conflict.
+- A to-do created in Captain Kanban goes into the folder's list file when there is one (with several, the one named `todo-list.md` in any case, else the first by name); otherwise into `<ADDRESS>.md`.
 - The details show its file as `agent/todos/todo-list.md › GEN-4` with **Open** and **Move to its own file** (`todos.moveToFile`, `id`): the line leaves the list and `<ADDRESS>.md` takes its fields. `todos.get` gives the list file as `file`, with `list: true`.
 - Folder suggestions count list items as to-dos: `1 list · 12 to-dos`.
 - Prefer separate files for bigger work and for agents working in parallel: two branches adding to the end of one section conflict when merged, and separate files never do.
@@ -173,34 +191,34 @@ A repo can declare its to-do folder in a committed `.kanso/config.json`, so ever
 
 `prefix` sets the project's addresses: 2–6 uppercase letters or digits, starting with a letter. It applies to new to-dos; existing ones keep their addresses, and numbering continues after any address a file already has. `project` names the project an offer creates; without it the project is named after the repo. **Settings › Projects** has a **Prefix** field per project, which writes `prefix` back to this file when the project is connected.
 
-When an open repo's declared folder exists and no project is connected to that repo, a bar at the top of the list offers it: `2 repos keep to-dos in agent/todos · Connect · ×`. **Connect** connects each to the project linked to the repo or named like it, else to a new one named after the repo or by `project`, without rewriting a file. **×** dismisses the offer. **Default folder** on Todo Kanso's Settings page does the same for repos that have that folder but no config file.
+When an open repo's declared folder exists and no project is connected to that repo, a bar at the top of the list offers it: `2 repos keep to-dos in agent/todos · Connect · ×`. **Connect** connects each to the project linked to the repo or named like it, else to a new one named after the repo or by `project`, without rewriting a file. **×** dismisses the offer. **Default folder** on Captain Kanban's Settings page does the same for repos that have that folder but no config file.
 
 ## Large view
 
-The expand button in the panel's header opens Todo Kanso in a tab of the focused workspace, with the list or the board; the tab keeps its own choice, so the panel's stays as it was. Close the tab to go back.
+The expand button in the panel's header opens Captain Kanban in a tab of the focused workspace, with the list or the board; the tab keeps its own choice, so the panel's stays as it was. Close the tab to go back.
 
-Orca opens tabs only for files in a workspace, so the tab is an empty file, `.kanso/To-dos`, created there once and reused. A `.kanso/.gitignore` beside it keeps both out of git; an existing one is left alone.
+Orca opens tabs only for files in a workspace, so the tab is an empty file, `.captain/Captain board`, created there once and reused. A `.captain/.gitignore` beside it keeps both out of git; an existing one is left alone.
 
 ## Settings
 
-Change them in Orca's Settings or on Todo Kanso's own Settings page, behind the gear in its header.
+Change them in Orca's Settings or on Captain Kanban's own Settings page, behind the gear in its header.
 
 | Setting | Default | |
 | --- | --- | --- |
 | **Notes pane** (`notes.enabled`) | on | Show the Notes pane under the to-dos. |
 
-**Default folder** on Todo Kanso's own Settings page: repos with this folder and no `.kanso/config.json` are offered for connecting (see [Repo-declared folders](#repo-declared-folders)).
+**Default folder** on Captain Kanban's own Settings page: repos with this folder and no `.kanso/config.json` are offered for connecting (see [Repo-declared folders](#repo-declared-folders)).
 
 ### Version and updates
 
-The last row of Todo Kanso's Settings, in the sidebar and the large view, shows the installed version, as written in the `orca-plugin.json` it shipped with. **Check for updates** asks GitHub for this repository's latest stable release (pre-releases and drafts never count) and says:
+The last row of Captain Kanban's Settings, in the sidebar and the large view, shows the installed version, as written in the `orca-plugin.json` it shipped with. **Check for updates** asks GitHub for this repository's latest stable release (pre-releases and drafts never count) and says:
 
 - **Up to date**: this copy is the latest release.
-- **vX.Y.Z is out**: a newer release exists. **Get update** opens Todo Kanso's page in Orca's plugin directory, whose **Open in Orca** leads to the plugin in Orca; Orca updates it under **Settings › Plugins**. **Release notes** opens the release on GitHub.
+- **vX.Y.Z is out**: a newer release exists. **Get update** opens the steps: update it in Orca under **Settings › Plugins**. **Release notes** opens the release on GitHub.
 - **Ahead of the latest release**: a development or pre-release build, newer than any release.
 - Why it failed (no connection, no answer within 8 seconds, GitHub's hourly limit with the time to try again, an answer that is not a stable release), with **Try again**.
 
-It checks only when you click, never in the background, and sends nothing about you. GitHub has a release before Orca's directory does: the directory can take up to an hour to list it, so Orca may not offer the update yet. A copy loaded from a folder (`orca plugin dev load`) or installed from Git or a local path does not update from the directory; update it where it came from. Todo Kanso never downloads or installs anything itself.
+It checks only when you click, never in the background, and sends nothing about you. A copy loaded from a folder (`orca plugin dev load`) updates from that folder. Captain Kanban never downloads or installs anything itself.
 
 Requests: `version.get` answers `{ version }`; `version.check` answers `{ state, current, latest }` with `state` `current`, `newer` or `ahead`, or `{ state: "failed", current, reason, retryAt? }`.
 

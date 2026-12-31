@@ -236,7 +236,7 @@ test('the tabs, header and footer agree; a priority filter only narrows the list
     todo({ id: 'b', priority: 'high', status: 'done', doneAt: 1 }),
     todo({ id: 'c', priority: 'low' })
   ]
-  assert.match(headerHtml(list, 'light', false), /1 of 3 done · 33%/)
+  assert.match(headerHtml(list, false), /1 of 3 done · 33%/)
   assert.match(
     tabsHtml(list, 'active'),
     /Active<span class="n">2<\/span>.*Backlog<span class="n">0<\/span>.*Done<span class="n">1<\/span>.*All<span class="n">3<\/span>/s
@@ -279,7 +279,7 @@ test('the header shows progress: a bar split by status, n of m done and a legend
     todo({ id: 'd', status: 'doing', priority: 'low' }),
     todo({ id: 'e' })
   ]
-  const html = headerHtml(list, 'light', false)
+  const html = headerHtml(list, false)
   const segments = [...html.matchAll(/class="seg" data-status="([a-z]+)" data-n="(\d+)"/g)].map((m) => `${m[1]}:${m[2]}`)
   assert.deepEqual(segments, ['done:2', 'review:1', 'doing:1', 'ready:1'], 'status order, empty statuses left out')
   assert.match(html, /role="progressbar" aria-label="Done" aria-valuemin="0" aria-valuemax="5" aria-valuenow="2" aria-valuetext="2 of 5 done"/)
@@ -288,19 +288,19 @@ test('the header shows progress: a bar split by status, n of m done and a legend
   assert.deepEqual(legend, segments)
   assert.match(html, /<span class="sr-only"> in review<\/span>/)
   assert.ok(!/high|low|med/.test(html), 'no priority counts')
-  const empty = headerHtml([], 'light', false)
+  const empty = headerHtml([], false)
   assert.match(empty, /aria-valuemax="0" aria-valuenow="0" aria-valuetext="0 of 0 done"><\/div>/, 'an empty bar')
   assert.match(empty, /Nothing to do yet/)
   assert.ok(!empty.includes('class="legend"'))
 })
 
 test('the header toggles between list and board; only the panel offers the large view, after the toggle', () => {
-  assert.match(headerHtml([], 'light', false, '<h1>x</h1>', 'list'), /data-action="layout" data-value="board" aria-label="Board view"/)
-  assert.match(headerHtml([], 'light', false, '<h1>x</h1>', 'board'), /data-action="layout" data-value="list" aria-label="List view"/)
-  assert.ok(!headerHtml([], 'light', false).includes('data-action="layout"'))
-  const panel = headerHtml([], 'light', false, '<h1>x</h1>', 'list', 'off', null, true)
+  assert.match(headerHtml([], false, '<h1>x</h1>', 'list'), /data-action="layout" data-value="board" aria-label="Board view"/)
+  assert.match(headerHtml([], false, '<h1>x</h1>', 'board'), /data-action="layout" data-value="list" aria-label="List view"/)
+  assert.ok(!headerHtml([], false).includes('data-action="layout"'))
+  const panel = headerHtml([], false, '<h1>x</h1>', 'list', 'off', null, true)
   assert.match(panel, /data-action="layout"[^>]*>.*<\/button>\n  <button class="icon-btn expand-btn" type="button" data-action="expand" aria-label="Open large" title="Open large"><svg/)
-  assert.ok(!headerHtml([], 'light', false, '<h1>x</h1>', 'board').includes('data-action="expand"'))
+  assert.ok(!headerHtml([], false, '<h1>x</h1>', 'board').includes('data-action="expand"'))
 })
 
 test('empty states say why the list is empty', () => {
@@ -420,11 +420,11 @@ test('Follow workspace follows over the picked scope; any other pick turns it of
   const following = scopePickerHtml(list, 'project:Web', false, -1, [], true)
   assert.match(following, /class="menu scope is-following"/)
   assert.match(following, /title="Follows the open workspace"><span class="menu-button-label"><span class="scope-name">Web<\/span><span class="follow-mark"><svg/)
-  assert.match(headerHtml(list, 'light', false, following), /class="follow-mark"/)
+  assert.match(headerHtml(list, false, following), /class="follow-mark"/)
   assert.match(scopePickerHtml(list, 'all', false, -1, [], true), /<span class="scope-name">All work<\/span><span class="follow-mark">/, 'no repo to follow: all work, still marked')
   assert.deepEqual(selectedPicks(scopePickerHtml(list, 'project:Web', true, -1, [], true)), ['follow'], 'the menu ticks Follow workspace')
   const fixed = scopePickerHtml(list, 'project:Web')
-  assert.ok(!headerHtml(list, 'light', false, fixed).includes('follow-mark'))
+  assert.ok(!headerHtml(list, false, fixed).includes('follow-mark'))
   assert.ok(!fixed.includes('title='))
   assert.deepEqual(selectedPicks(scopePickerHtml(list, 'project:Web', true)), ['project:Web'])
 })
@@ -515,7 +515,7 @@ test('details: the Agent section lists sessions with Open and unlink, then Start
   assert.deepEqual(picks(workspaceMenu), ['workspace:ws1', 'workspace:ws2'])
   assert.deepEqual(selectedPicks(workspaceMenu), ['ws1'])
   assert.match(workspaceMenu, /<span class="menu-label">api<\/span><span class="menu-hint">main<\/span>/)
-  assert.deepEqual(picks(detailsAgentHtml(t, panel({ menu: { name: 'agent', active: 0 } }), 0)), ['agent:omp', 'agent:claude', 'agent:codex', 'agent:opencode', 'agent:cursor'])
+  assert.deepEqual(picks(detailsAgentHtml(t, panel({ menu: { name: 'agent', active: 0 } }), 0)), ['agent:claude', 'agent:codex', 'agent:opencode', 'agent:cursor', 'agent:omp'])
 
   const recent = [
     { sessionId: 's2', agent: 'codex', title: 'Already linked', updatedAt: 0, running: false },
@@ -579,11 +579,12 @@ test('refs: muted on rows and cards, a copy chip in the details', () => {
 })
 
 test('the header shows Refresh only when a project is connected, turning while it reads', () => {
-  assert.ok(!headerHtml([], 'light', false).includes('data-action="refresh"'))
-  assert.match(headerHtml([], 'light', false, '<h1>x</h1>', 'list', 'idle'), /<div class="head-actions">\n  <button class="icon-btn refresh" type="button" data-action="refresh" aria-label="Reload from files"/)
-  assert.match(headerHtml([], 'light', false, '<h1>x</h1>', null, 'busy'), /class="icon-btn refresh is-busy"[^>]*aria-busy="true"/)
+  assert.ok(!headerHtml([], false).includes('data-action="refresh"'))
+  assert.match(headerHtml([], false, '<h1>x</h1>', 'list', 'idle'), /<div class="head-actions">\n  <button class="icon-btn refresh" type="button" data-action="refresh" aria-label="Read again"/)
+  assert.match(headerHtml([], false, '<h1>x</h1>', null, 'busy'), /class="icon-btn refresh is-busy"[^>]*aria-busy="true"/)
   const linked = { name: 'Web', color: 'teal' as const, repo: 'acme/web', folder: null, createdAt: 0 }
   assert.equal(refreshOf([linked], false), 'off', 'a repo alone is not connected')
+  assert.equal(refreshOf([linked], false, true), 'idle', 'connected issues can be read again')
   assert.equal(refreshOf([linked, { ...linked, name: 'Docs', folder: 'agent/todos' }], false), 'idle')
   assert.equal(refreshOf([{ ...linked, folder: 'agent/todos' }], true), 'busy')
 })
@@ -610,17 +611,17 @@ test('the focus menu lists workspaces with linked to-dos and names the focused o
 })
 
 test('the header’s ? opens the Guide and its gear Settings, each lit while its page is open', () => {
-  assert.match(headerHtml([], 'light', false), /data-action="theme"[^>]*>.*<\/button>\n  <button class="icon-btn folder-btn" type="button" data-action="connect" aria-label="Connect a folder" title="Connect a folder"><svg.*<\/button>\n  <button class="icon-btn guide-btn" type="button" data-action="guide" aria-label="Guide" title="Guide"><svg.*<\/button>\n  <button class="icon-btn" type="button" data-action="settings" aria-label="Settings"/)
-  assert.match(headerHtml([], 'light', false, '<h1>x</h1>', null, 'off', 'connect'), /class="icon-btn folder-btn is-on" type="button" data-action="connect"/)
-  assert.match(headerHtml([], 'light', false, '<h1>x</h1>', null, 'off', 'settings'), /class="icon-btn is-on" type="button" data-action="settings"/)
-  const guide = headerHtml([], 'light', false, '<h1>x</h1>', null, 'off', 'guide')
+  assert.match(headerHtml([], false), /data-action="issues"[^>]*>.*<\/button>\n  <button class="icon-btn folder-btn" type="button" data-action="connect" aria-label="Connect a folder" title="Connect a folder"><svg.*<\/button>\n  <button class="icon-btn guide-btn" type="button" data-action="guide" aria-label="Guide" title="Guide"><svg.*<\/button>\n  <button class="icon-btn" type="button" data-action="settings" aria-label="Settings"/)
+  assert.match(headerHtml([], false, '<h1>x</h1>', null, 'off', 'connect'), /class="icon-btn folder-btn is-on" type="button" data-action="connect"/)
+  assert.match(headerHtml([], false, '<h1>x</h1>', null, 'off', 'settings'), /class="icon-btn is-on" type="button" data-action="settings"/)
+  const guide = headerHtml([], false, '<h1>x</h1>', null, 'off', 'guide')
   assert.match(guide, /class="icon-btn guide-btn is-on" type="button" data-action="guide"/)
   assert.match(guide, /class="icon-btn" type="button" data-action="settings"/)
 })
 
 test('settings: one row each with a hint and its control; a page goes back to the list or to Settings', () => {
   const html = settingsHtml({ notes: false, projects: 3 }, pageNavHtml('panel', null))
-  assert.deepEqual(actions(html), ['close', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'open-projects', 'guide', 'check-update'])
+  assert.deepEqual(actions(html), ['close', 'issues', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'open-projects', 'setup', 'guide', 'check-update'])
   assert.match(html, /id="s-theme">Theme<\/span><span class="setting-hint">Light or dark for this panel\.<\/span>/)
   assert.match(html, /aria-checked="true" data-action="set-theme" data-value="auto">Match Orca<.*aria-checked="false" data-action="set-theme" data-value="light">Light</s)
   const light = settingsHtml({ notes: false, projects: 0, appearance: 'light' }, '')
@@ -647,7 +648,7 @@ test('manage projects: a row each with its mark, repo or a dash, open count and 
 
   const menu = projectRowsHtml({ ...view, menu: { name: 'proj:Web', active: 0, items: projectActions(web), current: '' } })
   assert.deepEqual(picks(menu), ['proj:Web:rename', 'proj:Web:prefix', 'proj:Web:color', 'proj:Web:repo', 'proj:Web:folder', 'proj:Web:delete'])
-  assert.match(menu, /<span class="menu-label">Folder<\/span><span class="menu-hint">In Kanso<\/span>/)
+  assert.match(menu, /<span class="menu-label">Folder<\/span><span class="menu-hint">In Captain<\/span>/)
   assert.match(projectActions({ ...web, folder: 'agent/todos' }).find((i) => i.value === 'folder')?.hint ?? '', /^agent\/todos$/)
   assert.deepEqual(projectActions({ ...web, folder: 'agent/todos' }).map((i) => i.value), ['rename', 'prefix', 'color', 'repo', 'folder', 'disconnect', 'delete'], 'a connected project can disconnect')
   assert.match(projectsPageHtml(''), /<h1 class="page-title">Projects<\/h1><button class="text-btn page-action" type="button" data-action="connect"><svg[^>]*>.*<\/svg>Connect folder<\/button>/)
@@ -778,7 +779,7 @@ const connectView = (over: Partial<ConnectView> = {}): ConnectView => {
 test('connect page: a line on how it works, three prefilled rows with hints, Connect and Let an agent set it up', () => {
   const html = connectPageHtml(connectView(), '<nav></nav>')
   assert.match(html, /<h1 class="page-title">Connect a folder<\/h1>/)
-  assert.match(html, /Each <code>\.md<\/code> file in the folder is one to-do; Todo Kanso keeps them in sync\. <button class="link-btn" type="button" data-action="guide-files">How it works<\/button>/)
+  assert.match(html, /Each <code>\.md<\/code> file in the folder is one to-do; Captain Kanban keeps them in sync\. <button class="link-btn" type="button" data-action="guide-files">How it works<\/button>/)
   assert.deepEqual([...html.matchAll(/<span class="setting-name">([^<]+)<\/span>/g)].map((m) => m[1]), ['Repo', 'Folder', 'Project'])
   assert.deepEqual([...html.matchAll(/data-menu="(connect-[a-z]+)"><button class="menu-button"[^>]*><span class="menu-button-label">([^<]*)</g)].map((m) => `${m[1]}=${m[2]}`), [
     'connect-repo=web',
@@ -837,12 +838,12 @@ test('connect page: a failed scan shows its message and Retry, not Scanning…',
   assert.match(html, /data-action="connect-go" disabled>/)
 })
 
-test('header: the folder and Guide buttons always render; Open large and the theme toggle are the ones marked to give way', () => {
-  const html = headerHtml([], 'light', false, '<h1>x</h1>', 'list', 'idle', null, true)
+test('header: the folder and Guide buttons always render; so does Issues', () => {
+  const html = headerHtml([], false, '<h1>x</h1>', 'list', 'idle', null, true)
   assert.match(html, /class="icon-btn folder-btn" type="button" data-action="connect"/)
   assert.match(html, /class="icon-btn guide-btn" type="button" data-action="guide"/)
   assert.match(html, /class="icon-btn expand-btn" type="button" data-action="expand"/)
-  assert.match(html, /class="icon-btn theme-btn" type="button" data-action="theme"/)
+  assert.match(html, /class="icon-btn issues-btn" type="button" data-action="issues"/)
 })
 
 test('connect page: no project and no repo name means Choose a project and no Connect', () => {
@@ -1043,7 +1044,7 @@ test('todo.txt import: one line per file with its count and Import; busy while r
   assert.match(busy, /data-value="agent\/todos\/done.txt" disabled>Import</)
   assert.match(projectStatusHtml({ ...base, sync: sync('ok') }, null, { busy: null, note: { text: 'Imported 3 to-dos', error: false, leaving: false } }), /role="status">Imported 3 to-dos</)
   assert.ok(!projectStatusHtml({ ...base, sync: sync('ok') }, null).includes('project-import'), 'hidden without imports')
-  assert.match(projectStatusHtml({ ...web, sync: { ...web.sync, problems: [{ file: 'todo.md', error: 'holds 4 tasks; Todo Kanso reads one to-do per file', level: 'error' as const }] } }, null), /project-import[^]*proj-problems/)
+  assert.match(projectStatusHtml({ ...web, sync: { ...web.sync, problems: [{ file: 'todo.md', error: 'holds 4 tasks; Captain Kanban reads one to-do per file', level: 'error' as const }] } }, null), /project-import[^]*proj-problems/)
 })
 
 test('offers bar: one quiet line naming the repo or the count and the folder, with Connect and dismiss', () => {
@@ -1207,7 +1208,7 @@ test('settings: the Version row shows the shipped version and each check’s out
   assert.equal(status(newer), 'v0.5.1 · v0.6.0 is out')
   assert.deepEqual(actions(newer), ['check-update', 'get-update', 'release-notes'])
   assert.match(newer, />Get update<\/button><button class="link-btn" type="button" data-action="release-notes"[^>]*>Release notes</)
-  assert.match(newer, /Settings › Plugins\. Orca’s directory can list a release up to an hour after GitHub; a copy loaded from a folder or Git updates from its source\./)
+  assert.match(newer, /Settings › Plugins\./)
 
   const offline = at({ state: 'failed', current: '0.5.1', reason: 'offline' })
   assert.equal(status(offline), 'v0.5.1 · Couldn’t reach GitHub. Check your connection.')
@@ -1217,7 +1218,7 @@ test('settings: the Version row shows the shipped version and each check’s out
   assert.equal(status(at({ state: 'failed', current: '0.5.1', reason: 'rate-limited', retryAt: 1 })), 'v0.5.1 · GitHub’s hourly limit for this network is used up; try again after 14:05.')
   assert.equal(status(at({ state: 'failed', current: '0.5.1', reason: 'rate-limited' })), 'v0.5.1 · GitHub’s hourly limit for this network is used up; try again later.')
   assert.equal(status(at({ state: 'failed', current: '0.5.1', reason: 'unstable' })), 'v0.5.1 · GitHub’s latest release is not a stable version.')
-  assert.equal(status(at({ state: 'failed', current: '0.5.1', reason: 'malformed' })), 'v0.5.1 · GitHub’s answer was not a release Todo Kanso can read.')
+  assert.equal(status(at({ state: 'failed', current: '0.5.1', reason: 'malformed' })), 'v0.5.1 · GitHub’s answer was not a release Captain Kanban can read.')
   assert.equal(status(at({ state: 'failed', current: '0.5.1', reason: 'timeout' })), 'v0.5.1 · GitHub took too long to answer.')
   assert.equal(status(at({ state: 'failed', current: '', reason: 'unavailable' })), 'v0.5.1 · The check couldn’t run.', 'keeps the version it read')
 })

@@ -1,37 +1,20 @@
 <!doctype html>
-<!-- The README hero and first catalog screenshot (images/hero-dark.png, hero-light.png): three tall sidebar panels on soft colour, nothing else.
-     make.sh renders it at 1600×1000 ×1.6 (2560×1600, the catalog's largest); the hash picks the theme (#dark or #light). -->
+<!-- images/hero-dark.png and hero-light.png: the setup, the list and a to-do side by side. make.sh renders it at 1600×1000 ×1.6; the hash picks the theme. -->
 <html>
 <head>
 <meta charset="utf-8" />
-<link rel="stylesheet" href="backdrop.css" />
 <style>
-  html, body { margin: 0; width: 1600px; height: 1000px; overflow: hidden; }
-  body { position: relative; }
-
-  .panels { position: absolute; inset: 64px 0 0; display: flex; justify-content: center; gap: 40px; }
-  .panel { width: 420px; height: 872px; border-radius: 14px; overflow: hidden; }
-  .dark .panel { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 34px 90px rgba(0, 0, 0, 0.6); }
-  .light .panel { box-shadow: 0 0 0 1px rgba(20, 20, 40, 0.1), 0 26px 70px rgba(40, 40, 80, 0.16); }
-  .panel img { display: block; width: 100%; }
+  body { display: flex; justify-content: center; align-items: center; gap: 48px; margin: 0; width: 1600px; height: 1000px; overflow: hidden; }
+  .dark { background: #1b2229; }
+  .light { background: #d9d3c1; }
+  img { width: 448px; border-radius: 24px; }
 </style>
 </head>
 <body>
-  <div class="backdrop">
-    <i style="--x: 800px; --y: 1040px; --s: 1100px"></i>
-    <i style="--x: 1450px; --y: 120px; --s: 700px"></i>
-    <i style="--x: 80px; --y: 760px; --s: 620px"></i>
-    <i style="--x: 260px; --y: 40px; --s: 520px"></i>
-  </div>
-  <div class="panels">
-    <div class="panel"><img data-shot="list" alt="" /></div>
-    <div class="panel"><img data-shot="details" alt="" /></div>
-    <div class="panel"><img data-shot="manage" alt="" /></div>
-  </div>
   <script>
     const theme = location.hash.slice(1) === 'light' ? 'light' : 'dark'
     document.body.className = theme
-    for (const img of document.querySelectorAll('[data-shot]')) img.src = `demo/captures/${img.dataset.shot}-${theme}.png`
+    for (const name of ['ck-setup-issues', 'ck-list', 'ck-details']) document.body.append(Object.assign(new Image(), { src: `demo/captures/${name}-${theme}.png` }))
   </script>
 </body>
 </html>

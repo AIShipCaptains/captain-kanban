@@ -426,11 +426,11 @@ test('the hand-off names the ref and title, the file in file mode, then the deta
   const t = todo({ id: 'a1', ref: 'WEB-12', title: 'Fix login', description: 'Steps', notes: 'Asked Sam', links: ['https://x.dev/a'] })
   assert.equal(
     handoffText(t, '/src/web/.kanso/todos/WEB-12.md'),
-    ['Todo Kanso to-do WEB-12: Fix login', 'File: /src/web/.kanso/todos/WEB-12.md', 'Steps', 'Notes:\nAsked Sam', 'Links:\n- https://x.dev/a'].join('\n\n')
+    ['Captain Kanban to-do WEB-12: Fix login', 'File: /src/web/.kanso/todos/WEB-12.md', 'Steps', 'Notes:\nAsked Sam', 'Links:\n- https://x.dev/a'].join('\n\n')
   )
-  assert.equal(handoffText(t), ['Todo Kanso to-do WEB-12: Fix login', 'Steps', 'Notes:\nAsked Sam', 'Links:\n- https://x.dev/a'].join('\n\n'))
+  assert.equal(handoffText(t), ['Captain Kanban to-do WEB-12: Fix login', 'Steps', 'Notes:\nAsked Sam', 'Links:\n- https://x.dev/a'].join('\n\n'))
   assert.equal(handoffText(t, null), handoffText(t))
-  assert.equal(handoffText(todo({ id: 'a1', title: 'x' })), 'Todo Kanso to-do a1: x', 'no ref yet: the id')
+  assert.equal(handoffText(todo({ id: 'a1', title: 'x' })), 'Captain Kanban to-do a1: x', 'no ref yet: the id')
   assert.ok(!/orca plugin|local\./.test(handoffText(t, '/f.md')))
 })
 
@@ -547,8 +547,8 @@ test('hand-offs name a sub-issue\'s parent and list a parent\'s sub-issues', () 
   assert.ok(child.includes('Sub-issue of WEB-12: Login'))
   assert.ok(child.includes('Safari works.'))
   assert.ok(handoffText(parent, null, all).endsWith('Sub-issues:\n- WEB-15 (Done): Repro\n- WEB-16 (Ready): Fix'))
-  assert.equal(handoffText(b, '/f.md'), 'Todo Kanso to-do WEB-16: Fix\n\nFile: /f.md')
-  assert.equal(handoffText(parent), 'Todo Kanso to-do WEB-12: Login\n\nSafari works.')
+  assert.equal(handoffText(b, '/f.md'), 'Captain Kanban to-do WEB-16: Fix\n\nFile: /f.md')
+  assert.equal(handoffText(parent), 'Captain Kanban to-do WEB-12: Login\n\nSafari works.')
 })
 
 test('removing a checklist item takes the right line and returns its text', () => {

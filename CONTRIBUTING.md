@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. The best way in is an [issue](https://github.com/0xskars/todo-kanso/issues/new/choose): a bug with steps to reproduce, or an idea with the problem it solves.
+Thanks for helping. The best way in is an [issue](https://github.com/AIShipCaptains/captain-kanban/issues/new/choose): a bug with steps to reproduce, or an idea with the problem it solves.
 
 Everyone taking part, in issues, pull requests and discussions, follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -12,12 +12,12 @@ Everyone taking part, in issues, pull requests and discussions, follows the [Cod
 ## Setup
 
 ```sh
-git clone https://github.com/0xskars/todo-kanso.git && cd todo-kanso
+git clone https://github.com/AIShipCaptains/captain-kanban.git && cd captain-kanban
 orca plugin types .      # writes the Orca typings into .orca/
 orca plugin dev load .   # then re-run with the --approve <fingerprint> it prints
 ```
 
-Orca reloads the plugin when files change. A dev-loaded Todo Kanso answers `orca plugin dev request local.todo-kanso <request>`.
+Orca reloads the plugin when files change. A dev-loaded Captain Kanban answers `orca plugin dev request local.captain-kanban <request>`.
 
 ## Checks
 
@@ -44,6 +44,10 @@ A second job, **Windows**, runs the unit tests on Windows against the same Orca 
 | `src/model.ts` | Pure to-do rules: quick add, statuses, filters, focus, sessions, checklists. |
 | `src/refs.ts` | Addresses such as `WEB-12`. |
 | `src/projects.ts` | Project records: names, colours, linked repos, rename and delete. |
+| `src/issues.ts` | Pure issue rules: remotes, both APIs' answers, what a read changes. |
+| `src/issuetools.ts` | Runs `git`, `gh` and `glab`. |
+| `src/issuework.ts` | The issue and people requests, and the 5-minute read. |
+| `src/people.ts` | Pure people rules: names, logins, who is you. |
 | `src/notes.ts` | Pure note rules: titles, limits, which files count as markdown. |
 | `src/version.ts` | The shipped version, SemVer order and the one update check (GitHub's latest stable release). |
 | `src/todofile.ts` | File storage, pure side: the `.md` format and what to write, read or delete. |
@@ -55,6 +59,7 @@ A second job, **Windows**, runs the unit tests on Windows against the same Orca 
 | `src/ui/view.ts` | Pure HTML builders for the list, board and details. |
 | `src/ui/notes.ts`, `notes-view.ts` | The Notes pane: controller and HTML builders. |
 | `src/ui/history.ts`, `panes.ts`, `swipe.ts` | Back/forward history, per pane, and two-finger swipes. |
+| `src/ui/setup.ts` | HTML of the setup, the Issues page, people and the look settings. |
 | `src/ui/guide.ts` | The Guide page's text, and the instructions for agents. |
 | `src/ui/markdown.ts` | A small, safe markdown renderer. |
 | `src/ui/links.ts` | Labels for link chips, from the URL alone. |
@@ -65,7 +70,8 @@ A second job, **Windows**, runs the unit tests on Windows against the same Orca 
 
 - The worker is the only writer of storage; the UI asks it through requests.
 - Keep logic pure and in testable modules (`model`, `refs`, `projects`, `notes`, `todofile`, `version`, `view`, `guide`, `history`, `swipe`), with a `*.test.ts` beside each.
-- The only network request is the update check in `src/version.ts`, run on a click; a new one needs a reason in `SECURITY.md`.
+- The network is reached in two places: the update check in `src/version.ts`, on a click, and `gh` and `glab` in `src/issuetools.ts`. A new one needs a reason in `SECURITY.md`.
+- Issues on GitHub and GitLab change only through `issues.close` and `issues.assign`, each behind a confirmed click. Reading never writes.
 - No native `<select>` or `<datalist>`; use the existing menus.
 - Comments are one line.
 - Keep the UI minimal: a new control has to earn its place.
@@ -79,14 +85,14 @@ For collaborators:
 1. Branch from `main` and keep the change to one topic.
 2. Add or update tests for logic changes; CI has to pass.
 3. Update `README.md`, `docs/guide.md` and `CHANGELOG.md` (under **Unreleased**) when behaviour changes.
-4. Open the pull request and fill in the template. `@0xskars` reviews every change; it is squash-merged.
+4. Open the pull request and fill in the template. A maintainer reviews every change; it is squash-merged.
 
-## Forks
+## Based on Todo Kanso
 
-Todo Kanso is MIT licensed: you may fork it, change it and publish your own version. A fork cannot change this repository. If you publish a fork as an Orca plugin, give it its own name and `id` so it is not mistaken for Todo Kanso.
+Captain Kanban is a fork of [Todo Kanso](https://github.com/0xskars/todo-kanso) by 0xskars, under the MIT licence. Problems in the code both share are worth reporting there too.
+
+You may fork this one as well. Give your version its own name and `id`, and leave out the AI Ship Captains name and logo, which the licence does not cover.
 
 ## Releases
 
-A release is a `vX.Y.Z` tag on `main` whose version matches `orca-plugin.json` and has a section in `CHANGELOG.md`. The Release workflow checks both, runs every check, and publishes the GitHub release with its notes and a provenance attestation; the Orca plugin directory picks up the tag within an hour. Only the maintainer can push release tags.
-
-A weekly workflow checks the latest Orca release and opens a pull request that moves CI to it when every check passes, or an issue when one fails.
+A release is a `vX.Y.Z` tag on `main` whose version matches `orca-plugin.json` and has a section in `CHANGELOG.md`. The Release workflow checks both, runs every check, and publishes the GitHub release with its notes and a provenance attestation. Only the maintainer can push release tags.

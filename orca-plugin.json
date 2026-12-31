@@ -1,13 +1,14 @@
 {
   "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
   "manifestVersion": 2,
-  "id": "todo-kanso",
-  "name": "Todo Kanso",
-  "version": "0.5.3",
-  "description": "To-do list and kanban board for Orca, with projects, labels, priorities, markdown notes and tasks you can hand to your coding agents.",
+  "id": "captain-kanban",
+  "name": "Captain Kanban",
+  "version": "0.1.0",
+  "description": "A to-do list and kanban board for Orca that brings in your GitHub and GitLab issues, and gives work to people or to coding agents. Made by AI Ship Captains, based on Todo Kanso.",
   "icon": "images/icon.png",
   "author": {
-    "name": "0xskars"
+    "name": "AI Ship Captains",
+    "url": "https://shipcaptains.ai"
   },
   "license": "MIT",
   "engines": {
@@ -19,10 +20,11 @@
   "contributes": {
     "panels": [
       {
-        "id": "todo-kanso",
-        "title": "Todo Kanso",
+        "id": "captain-kanban",
+        "title": "Captain Kanban",
         "icon": {
-          "path": "M2.5 18.2 A9.5 3.8 0 1 0 21.5 18.2 A9.5 3.8 0 1 0 2.5 18.2 Z M5.4 10.4 A6.3 2.9 0 1 0 18 10.4 A6.3 2.9 0 1 0 5.4 10.4 Z M8.7 4.6 A3.6 2.1 0 1 0 15.9 4.6 A3.6 2.1 0 1 0 8.7 4.6 Z",
+          "path": "M14 0 H50 A14 14 0 0 1 64 14 V50 A14 14 0 0 1 50 64 H14 A14 14 0 0 1 0 50 V14 A14 14 0 0 1 14 0 Z M45.76 10.5 L19.1 36.3 H28.99 L23.57 45.33 H33.03 L38.45 36.3 H45.76 Z M4.48 44.04 L13.94 53.5 H50.06 L59.52 44.04 Z",
+          "viewBox": "0 0 64 64",
           "mode": "fill"
         },
         "entry": "src/ui/panel.html"
@@ -31,12 +33,12 @@
     "customEditors": [
       {
         "id": "board",
-        "title": "To-dos board",
+        "title": "Captain board",
         "extensions": [
-          ".todos"
+          ".captain"
         ],
         "filenames": [
-          "To-dos"
+          "Captain board"
         ],
         "entry": "src/ui/board.html"
       }
@@ -44,19 +46,19 @@
     "newFiles": [
       {
         "id": "board",
-        "title": "Open To-dos board",
-        "extension": ".todos"
+        "title": "Open Captain board",
+        "extension": ".captain"
       }
     ],
     "commands": [
       {
-        "id": "kanso.toggleSidebar",
-        "title": "Todo Kanso: Toggle sidebar",
+        "id": "captain.toggleSidebar",
+        "title": "Captain Kanban: Toggle sidebar",
         "action": "sidebar.right.toggle"
       },
       {
-        "id": "kanso.refresh",
-        "title": "Todo Kanso: Reload to-dos from connected folders"
+        "id": "captain.refresh",
+        "title": "Captain Kanban: Read issues and connected folders again"
       }
     ],
     "statusBarItems": [
@@ -65,7 +67,7 @@
         "text": "To-dos",
         "icon": "check",
         "tooltip": "Open to-dos",
-        "command": "kanso.toggleSidebar"
+        "command": "captain.toggleSidebar"
       }
     ],
     "events": [
@@ -111,43 +113,31 @@
   ],
   "cover": {
     "path": "images/cover.png",
-    "alt": "Todo Kanso: a quiet to-do list, board and notes for Orca, over its board"
+    "alt": "Captain Kanban: to-dos, a board and your GitHub and GitLab issues in Orca"
   },
   "screenshots": [
     {
       "path": "images/hero-dark.png",
-      "alt": "The sidebar three ways: the list with notes, a to-do sent to a running agent, and projects with a markdown note",
-      "caption": "List, agents and projects",
+      "alt": "The sidebar three ways: choosing repositories in the setup, the list with people on to-dos, and a to-do with its GitHub issue",
+      "caption": "Setup, list and details",
       "theme": "dark"
     },
     {
       "path": "images/hero-light.png",
-      "alt": "The sidebar three ways: the list with notes, a to-do sent to a running agent, and projects with a markdown note",
-      "caption": "List, agents and projects",
+      "alt": "The sidebar three ways: choosing repositories in the setup, the list with people on to-dos, and a to-do with its GitHub issue",
+      "caption": "Setup, list and details",
       "theme": "light"
     },
     {
       "path": "images/board-dark.png",
-      "alt": "The board: five status columns of to-do cards with projects, priorities, labels, links, addresses and a running agent",
+      "alt": "The board: five status columns of to-do cards with projects, priorities, issues and people",
       "caption": "The board",
       "theme": "dark"
     },
     {
       "path": "images/board-light.png",
-      "alt": "The board: five status columns of to-do cards with projects, priorities, labels, links, addresses and a running agent",
+      "alt": "The board: five status columns of to-do cards with projects, priorities, issues and people",
       "caption": "The board",
-      "theme": "light"
-    },
-    {
-      "path": "images/settings-dark.png",
-      "alt": "The sidebar: the Settings page, Manage projects with a project's menu open, and the focus menu with projects and repositories",
-      "caption": "Settings and projects",
-      "theme": "dark"
-    },
-    {
-      "path": "images/settings-light.png",
-      "alt": "The sidebar: the Settings page, Manage projects with a project's menu open, and the focus menu with projects and repositories",
-      "caption": "Settings and projects",
       "theme": "light"
     }
   ]

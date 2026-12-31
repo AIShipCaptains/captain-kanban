@@ -69,7 +69,7 @@ export function describeLink(href: string): LinkInfo {
   const known =
     host === 'github.com'
       ? github(parts)
-      : host === 'gitlab.com'
+      : host === 'gitlab.com' || (host !== 'linear.app' && /^\/.+\/-\/(issues|merge_requests|commit)\//.test(url.pathname))
         ? gitlab(parts)
         : host === 'linear.app' && parts[1] === 'issue' && parts[2]
           ? { kind: 'issue' as const, label: parts[2], short: parts[2] }

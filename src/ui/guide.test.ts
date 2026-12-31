@@ -29,7 +29,7 @@ test('the Guide has its sections in order, with the back button and title', () =
   assert.ok(html.startsWith('<div class="d-nav">nav</div>'))
   assert.match(html, /<h1 class="page-title">Guide<\/h1>/)
   const titles = [...html.matchAll(/<h2 class="guide-h"[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1])
-  assert.deepEqual(titles, ['Basics', 'Quick add', 'Keys and gestures', 'Working with agents', 'To-dos as files', 'List files', 'Good practice', 'For your agent'])
+  assert.deepEqual(titles, ['Basics', 'Quick add', 'Issues and people', 'Keys and gestures', 'Working with agents', 'To-dos as files', 'List files', 'Good practice', 'For your agent'])
   assert.deepEqual(GUIDE_SECTIONS.map((s) => s.title), titles)
   assert.ok(GUIDE_SECTIONS.find((s) => s.id === 'practice')!.items.length <= 6, 'good practice stays short')
   assert.ok(!/\{\w+\}/.test(html), 'every icon placeholder is filled')
@@ -47,7 +47,7 @@ test('the files section explains front matter and .kansoignore', () => {
   assert.ok(typeof parsed === 'object' && parsed.title === 'Fix login on Safari', 'the example is a to-do file')
 })
 
-test('the list files section shows a list file as Todo Kanso reads it; the files section names repo-declared folders', () => {
+test('the list files section shows a list file as Captain Kanban reads it; the files section names repo-declared folders', () => {
   const ids = GUIDE_SECTIONS.map((s) => s.id)
   assert.equal(ids.indexOf('lists'), ids.indexOf('files') + 1)
   const lists = GUIDE_SECTIONS.find((s) => s.id === 'lists')!
@@ -94,8 +94,8 @@ test('quick add examples parse as the Guide says', () => {
 
 test('the agent instructions match the hand-off and the file format', () => {
   const head = handoffText(todo).split('\n')[0]
-  assert.equal(head, 'Todo Kanso to-do WEB-12: Fix login')
-  assert.ok(AGENT_BRIEF.includes('`Todo Kanso to-do <ADDRESS>: <title>`'))
+  assert.equal(head, 'Captain Kanban to-do WEB-12: Fix login')
+  assert.ok(AGENT_BRIEF.includes('`Captain Kanban to-do <ADDRESS>: <title>`'))
   for (const part of ['Notes:', 'Links:']) assert.ok(handoffText(todo).includes(part) && AGENT_BRIEF.includes(`\`${part}\``), part)
   assert.ok(handoffText(todo, '/r/.kanso/todos/WEB-12.md').includes('File: /r/.kanso/todos/WEB-12.md'))
   assert.ok(AGENT_BRIEF.includes('connected to a folder') && AGENT_BRIEF.includes('`<ADDRESS>.md`'), 'names the connected folder and the file names')
@@ -107,7 +107,7 @@ test('the agent instructions match the hand-off and the file format', () => {
   const fence = /```md\n([\s\S]*?)```/.exec(AGENT_BRIEF)?.[1] ?? ''
   const added = parseTodoFile(fence)
   assert.ok(typeof added === 'object' && added.title === 'What needs doing', 'a title alone makes a to-do')
-  assert.match(AGENT_BRIEF, /development loads only: `orca plugin dev request local\.todo-kanso /)
+  assert.match(AGENT_BRIEF, /development loads only: `orca plugin dev request local\.captain-kanban /)
 })
 
 test('the agent instructions explain adding and updating a line in a list file', () => {
@@ -128,7 +128,7 @@ test('the agent instructions explain adding and updating a line in a list file',
     'Keep every address as written; never renumber',
     'A line `Notes:` under the description starts its notes',
     '`done:YYYY-MM-DD`',
-    'Todo Kanso reads file changes within a few seconds'
+    'Captain Kanban reads file changes within a few seconds'
   ])
     assert.ok(AGENT_BRIEF.includes(part), part)
 })

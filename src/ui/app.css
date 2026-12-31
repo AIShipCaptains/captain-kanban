@@ -1,4 +1,4 @@
-/* Light by default; "auto" follows the light/dark class Orca sets on <html>. */
+/* Follows the light/dark class Orca sets on <html> unless the person picked Always light. The two looks are at the end of the file. */
 
 :root {
   --bg: #ffffff;
@@ -11,6 +11,9 @@
   --border-strong: #dcdde2;
   --box: #c3c5cc;
   --accent: #5e6ad2;
+  /* Text on an accent fill, and the accent as text. */
+  --on-accent: #fff;
+  --accent-text: var(--accent);
   --ring: rgba(94, 106, 210, 0.22);
   --danger: #d1453b;
   --danger-soft: #fdf0ef;
@@ -82,7 +85,7 @@ body {
 
 body {
   color: var(--text);
-  font: 13px/1.45 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  font: 13px/1.45 var(--font, 'Inter'), -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
   letter-spacing: -0.003em;
   -webkit-font-smoothing: antialiased;
 }
@@ -598,7 +601,7 @@ html.dark[data-appearance='auto'] .menu-list {
   margin-right: 6px;
   border: 1.5px solid var(--box);
   border-radius: 4.5px;
-  color: #fff;
+  color: var(--on-accent);
   transition:
     background 120ms,
     border-color 120ms;
@@ -1421,7 +1424,7 @@ html.dark[data-appearance='auto'] [data-color] {
 }
 
 .md a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 
@@ -2329,7 +2332,7 @@ html.dark[data-appearance='auto'] [data-color] {
   padding: 0 10px 0 8px;
   border-radius: var(--radius);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 12.5px;
   font-weight: 500;
 }
@@ -2689,7 +2692,7 @@ html.dark[data-appearance='auto'] [data-color] {
 .swipe.is-snap .swipe-dot {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -3120,7 +3123,7 @@ body.has-notes .split-top {
 }
 
 .notes-empty button {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .notes-empty button:hover {
@@ -3846,10 +3849,10 @@ html.dark[data-appearance='auto'] .segmented::before {
   background: var(--active);
 }
 
-/* A narrow panel drops Open large (also a command) and the theme toggle; the folder and Guide buttons stay. */
+/* A narrow panel drops Open large (also a command) and the Guide (also in Settings); the issues and folder buttons stay. */
 @media (max-width: 340px) {
   .expand-btn,
-  .theme-btn {
+  .guide-btn {
     display: none;
   }
 }
@@ -4548,4 +4551,572 @@ html.dark[data-appearance='auto'] .segmented::before {
 .connect-status .proj-status {
   margin-right: 0;
   margin-left: 0;
+}
+
+/* ── Captain Kanban ─────────────────────────────────────────────── */
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('./fonts/Archivo-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Captain: the AI Ship Captains palette. Mint only on what is clicked. */
+html[data-look='captain'],
+.look-sample[data-look='captain'] {
+  --font: 'Archivo';
+  --bg: #f6f4eb;
+  --hover: #ece8db;
+  --active: #e3dece;
+  --text: #0e1217;
+  --text-2: #3f4346;
+  --text-3: #5f625f;
+  --border: #dedacb;
+  --border-strong: #cfccbf;
+  --box: #8f918b;
+  --accent: #43e5b9;
+  --on-accent: #0e1217;
+  --accent-text: #0a6b53;
+  --ring: rgba(10, 107, 83, 0.35);
+  --danger: #b3372c;
+  --danger-soft: #f6e0da;
+  --column: #ece8db;
+  --card: #faf9f3;
+  --card-shadow: none;
+  --card-hover: #ffffff;
+  --notes-bg: #ece8db;
+  --notes-hover: #e3dece;
+  --notes-active: #d9d3c1;
+  --notes-edge: none;
+  --radius: 8px;
+}
+
+html.dark[data-look='captain'][data-appearance='auto'],
+html.dark[data-appearance='auto'] .look-sample[data-look='captain'] {
+  --bg: #0b0e12;
+  --hover: #12171c;
+  --active: #1b2229;
+  --text: #f6f4eb;
+  --text-2: #c9c8c0;
+  --text-3: #a3a6a3;
+  --border: #1b2229;
+  --border-strong: #2b3239;
+  --box: #5c646b;
+  --accent: #43e5b9;
+  --on-accent: #0e1217;
+  --accent-text: #43e5b9;
+  --ring: rgba(67, 229, 185, 0.4);
+  --danger: #f46f64;
+  --danger-soft: rgba(244, 111, 100, 0.14);
+  --column: #12171c;
+  --card: #1b2229;
+  --card-hover: #232b33;
+  --notes-bg: #12171c;
+  --notes-hover: #1b2229;
+  --notes-active: #2a323a;
+}
+
+/* Orca: the colours, font and corners of the person's own Orca theme. */
+html[data-look='orca'][data-appearance='auto'],
+html[data-appearance='auto'] .look-sample[data-look='orca'] {
+  --font: var(--orca-font-sans, 'Inter');
+  --bg: var(--orca-background, #ffffff);
+  --hover: color-mix(in srgb, var(--orca-foreground, #1b1c21) 5%, transparent);
+  --active: color-mix(in srgb, var(--orca-foreground, #1b1c21) 9%, transparent);
+  --text: var(--orca-foreground, #1b1c21);
+  --text-2: color-mix(in srgb, var(--orca-foreground, #1b1c21) 78%, var(--orca-background, #ffffff));
+  --text-3: var(--orca-muted-foreground, #6b6e77);
+  --border: var(--orca-border, #ececef);
+  --border-strong: var(--orca-input, var(--orca-border, #dcdde2));
+  --box: color-mix(in srgb, var(--orca-muted-foreground, #6b6e77) 70%, var(--orca-background, #ffffff));
+  --accent: var(--orca-primary, #5e6ad2);
+  --on-accent: var(--orca-primary-foreground, #ffffff);
+  --accent-text: var(--orca-foreground, #1b1c21);
+  --ring: color-mix(in srgb, var(--orca-ring, #5e6ad2) 45%, transparent);
+  --danger: var(--orca-destructive, #d1453b);
+  --column: color-mix(in srgb, var(--orca-foreground, #1b1c21) 3%, var(--orca-background, #ffffff));
+  --card: var(--orca-card, #ffffff);
+  --card-hover: color-mix(in srgb, var(--orca-foreground, #1b1c21) 4%, var(--orca-card, #ffffff));
+  --notes-bg: color-mix(in srgb, var(--orca-foreground, #1b1c21) 3%, var(--orca-background, #ffffff));
+  --notes-hover: color-mix(in srgb, var(--orca-foreground, #1b1c21) 7%, var(--orca-background, #ffffff));
+  --notes-active: color-mix(in srgb, var(--orca-foreground, #1b1c21) 11%, var(--orca-background, #ffffff));
+  --radius: min(var(--orca-radius, 6px), 10px);
+}
+
+html[data-look='captain'] .card {
+  border-color: transparent;
+}
+
+html[data-look='captain'] .column {
+  border-radius: 16px;
+}
+
+/* Icons: Outline as drawn, Bold thicker, Filled with a soft fill in closed shapes. */
+html[data-icons='bold'] svg,
+.icon-sample[data-icons='bold'] svg {
+  stroke-width: 2.2;
+}
+
+html[data-icons='outline'] .icon-sample[data-icons='filled'] svg,
+html[data-icons] .icon-sample[data-icons='outline'] svg,
+html[data-icons] .icon-sample[data-icons='filled'] svg {
+  stroke-width: 1.5;
+}
+
+.dot-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+html[data-icons='filled'] :is(.icon-btn, .menu-mark, .link-chip, .mine-btn, .repo-mark, .setting-value, .text-btn) svg :is(circle, rect, path[d$='z']):not([class^='s-'], .dot-fill),
+html[data-icons='filled'] svg .can-fill,
+html[data-icons] .icon-sample[data-icons='filled'] .can-fill {
+  fill: currentColor;
+  fill-opacity: 0.28;
+}
+
+html[data-icons='filled'] .icon-sample:not([data-icons='filled']) .can-fill {
+  fill: none;
+}
+
+/* Mine, beside the priority filter. */
+.priority-menu {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mine-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.mine-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mine-btn .n {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-btn:hover {
+  background: var(--hover);
+}
+
+.mine-btn.is-on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.mine-btn.is-on .n {
+  color: inherit;
+}
+
+/* People */
+.whos {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  margin-left: 6px;
+}
+
+.card-foot .whos {
+  margin-left: auto;
+}
+
+.who {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  color: var(--text);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.who.is-me {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.people-edit,
+.issue-edit {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 0;
+}
+
+.people {
+  display: contents;
+}
+
+.people-edit .tag-add {
+  flex: 1 1 130px;
+}
+
+.person,
+.person-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.person {
+  padding: 0 4px 0 2px;
+  background: var(--hover);
+  color: var(--text);
+}
+
+.person-add {
+  padding: 0 9px;
+  border: 1px dashed var(--border-strong);
+  color: var(--text-2);
+}
+
+.person-add:hover {
+  border-style: solid;
+  background: var(--hover);
+  color: var(--text);
+}
+
+.issue-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.issue-state {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.issue-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.start-btn.is-plain {
+  padding: 0 10px;
+}
+
+/* Fields and choices, in the setup and Settings */
+.field-label {
+  display: block;
+  margin: 16px 0 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  outline: none;
+  background: var(--card);
+  color: var(--text);
+}
+
+.field::placeholder {
+  color: var(--text-3);
+}
+
+.field:focus {
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-wide {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.choices.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.choices.is-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.choice {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--hover);
+  text-align: left;
+}
+
+.choice:hover {
+  background: var(--active);
+}
+
+.choice[aria-checked='true'] {
+  box-shadow: inset 0 0 0 2px var(--accent-text);
+}
+
+.choice-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.choice-hint {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.look-sample {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 40px;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.look-sample i {
+  flex: 1;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.look-sample i:last-child {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.icon-sample {
+  display: flex;
+  gap: 8px;
+  color: var(--text);
+}
+
+/* Repositories */
+.repo-list {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.repo-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--hover);
+}
+
+.repo-mark {
+  display: grid;
+  color: var(--text-3);
+}
+
+.is-connected .repo-mark {
+  color: var(--success);
+}
+
+.repo-row .setting-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo-row .setting-hint.is-error {
+  color: var(--danger);
+  white-space: normal;
+}
+
+.repo-more {
+  grid-column: 2 / -1;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.repo-help,
+.setup-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.setup-note {
+  margin-top: 10px;
+}
+
+.setup-note.is-error {
+  color: var(--danger);
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: var(--active);
+  color: var(--text);
+  text-align: left;
+}
+
+.command code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 12px/1.4 ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* Setup */
+.setup {
+  display: grid;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.setup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 16px;
+}
+
+.setup-head .text-btn {
+  margin-left: auto;
+}
+
+.mark {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.setup-brand {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.setup-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-steps button {
+  width: 100%;
+  padding: 8px 0 0;
+  border-top: 3px solid var(--active);
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: left;
+}
+
+.setup-steps .is-past button,
+.setup-steps .is-now button {
+  border-top-color: var(--text);
+}
+
+.setup-steps .is-now button {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.setup-title {
+  margin: 24px 0 6px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.setup-lead {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.setup-body {
+  min-height: 200px;
+  padding: 8px 0 24px;
+}
+
+.setup-body .choices.is-list {
+  margin-top: 12px;
+}
+
+.setup-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.start-btn.is-main {
+  height: 34px;
+  padding: 0 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* The setup is the whole panel: no header, list or notes around it. */
+.app:has(.setup) .head,
+body:has(.setup) :is(.notes, .notes-divider) {
+  display: none;
+}
+
+:is(.setup, .settings, .repo-list, .mine-btn, .person-add, .choice) :focus-visible,
+:is(.mine-btn, .person-add, .choice):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 1px;
 }

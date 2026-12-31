@@ -60,7 +60,10 @@ import { parseRefState, REFS_KEY, type RefState } from '../refs'
 import { CONFLICTS_KEY, FOLDER_STATUS_KEY, parseConflicts, parseFolderStatuses, TODO_DIR, type Conflict, type FolderStatuses, type RefreshSummary } from '../todofile'
 import { coalesceReload, readChunked } from '../store'
 import { CATALOG_URL, parseUpdateCheck, RELEASES_URL, type UpdateCheck } from '../version'
+import { itemsKey, parseIssueRepos, parseItems, parseSources, SOURCES_KEY, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
+import { cleanPeople, isMe, isMine, parsePeople, PEOPLE_KEY, type People } from '../people'
 import { copyText } from './clipboard'
+import { detailsIssueHtml, detailsPeopleHtml, ICONS, issuesPageHtml, mineHtml, SETUP_STEPS, setupHtml, type IssueView, type RepoView } from './setup'
 import { AGENT_BRIEF, guideHtml } from './guide'
 import { continueList, lineEndOffset } from './markdown'
 import {
@@ -99,7 +102,9 @@ import {
   detailsProblemHtml,
   conflictNoticeHtml,
   problemsBarHtml,
+  ago,
   refreshOf,
+  setPeople,
   listHtml,
   parentItems,
   parentLinkHtml,
@@ -310,6 +315,18 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   let priority: PriorityFilter = 'any'
   /** The open menu and its keyboard-highlighted item. */
   let menu: { name: string; active: number } | null = null
+  /** Only what is given to me; not persisted. */
+  let mine = false
+  let people: People = parsePeople(null)
+  /** The connected repositories and what each one's to-dos stand for. */
+  let sources: IssueSource[] = []
+  let issueItems: Record<string, IssueItems> = {}
+  /** The repository picker, on the Issues page and in the setup. */
+  let repoView: RepoView = { repos: null, without: [], error: null, busy: null, copied: null }
+  let repoLooks = 0
+  let setupStep = 0
+  /** The issue change waiting for its second click. */
+  let issueAsk: { id: string; what: 'close' | 'assign'; busy: boolean } | null = null
   let searching = false
   /** Follows the current view of `history`. */
   let selectedId: string | null = null
@@ -425,11 +442,11 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   const scopeNow = (): Scope => (ui.follow ? followScope(followed?.row, projects, todos) : ui.scope)
   const scoped = (scope = scopeNow()): Todo[] => {
     const repoOf = projectRepos(projects)
-    return todos.filter((t) => matchesScope(t, scope, repoOf))
+    return todos.filter((t) => matchesScope(t, scope, repoOf) && (!mine || isMine(people, t)))
   }
   const page = (): Page | null => {
     const { kind } = current(history)
-    return kind === 'settings' || kind === 'projects' || kind === 'guide' || kind === 'connect' ? kind : null
+    return kind === 'settings' || kind === 'projects' || kind === 'guide' || kind === 'connect' || kind === 'issues' || kind === 'setup' ? kind : null
   }
 
   const layoutNow = (): Layout => (mode === 'panel' ? ui.layout : ui.tabLayout)
@@ -472,7 +489,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
 
   function render(): void {
-    document.documentElement.dataset.appearance = ui.appearance
+    Object.assign(document.documentElement.dataset, { appearance: ui.appearance, look: ui.look, icons: ui.icons })
+    setPeople(people)
     // Deleted to-dos leave the history; an open one goes back to the view before it.
     const live = prune(history, (id) => Boolean(findTodo(id)))
     if (live !== history) return navigate(live)
@@ -486,11 +504,11 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const showProject = !scope.startsWith('project:')
     const asBoard = layoutNow() === 'board'
     const scopeActive = menu?.name === 'scope' ? menu.active : null
-    const refresh = refreshOf(projects, refreshing)
+    const refresh = refreshOf(projects, refreshing, sources.length > 0)
     const shownPage = page()
     const scopeHtml = scopePickerHtml(todos, scope, scopeActive !== null, scopeActive ?? -1, projects, ui.follow)
-    const lit = shownPage === 'guide' || shownPage === 'connect' ? shownPage : shownPage ? 'settings' : null
-    paint(head, headerHtml(inScope, ui.appearance, searching, scopeHtml, layoutNow(), refresh, lit, mode === 'panel'))
+    const lit = shownPage === 'guide' || shownPage === 'connect' || shownPage === 'issues' ? shownPage : shownPage ? 'settings' : null
+    paint(head, headerHtml(inScope, searching, scopeHtml, layoutNow(), refresh, lit, mode === 'panel'))
     searchRow.hidden = !searching
     const todo = selected()
     detailsView.hidden = !todo && !shownPage
@@ -500,7 +518,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const marks = projectColors(projects)
     const filter = listFilter()
     const priorityActive = menu?.name === 'priority' ? menu.active : null
-    paint(priorityMenu, priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
+    paint(priorityMenu, mineHtml(mine, mine ? inScope : todos.filter((t) => matchesScope(t, scope, projectRepos(projects))), people) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
     const note = filterNoteHtml(
       visibleTodos(inScope, filter, query, priority).length,
       visibleTodos(inScope, filter, query, 'any').length,
@@ -545,19 +563,23 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const key = `page:${kind}:${from}`
     const fresh = detailsView.dataset.id !== key
     if (fresh) detailsView.dataset.id = key
-    if (kind === 'settings' || kind === 'guide' || kind === 'connect') {
-      const typing = detailsView.querySelector('#c-new, #c-folder, #s-folder')
+    if (kind !== 'projects') {
+      const typing = detailsView.querySelector('#c-new, #c-folder, #s-folder, #i-me:focus, #i-url:focus')
       if (!fresh && typing && document.activeElement === typing && (typing.id !== 'c-new' || connectPage?.naming)) return
       const html =
         kind === 'guide'
           ? guideHtml(nav, copied?.what === 'brief' ? copied.result : null)
           : kind === 'connect'
             ? connectHtml(nav)
-            : settingsHtml({ notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version }, nav)
+            : kind === 'issues'
+              ? issuesPageHtml(nav, repoView, agoNow)
+              : kind === 'setup'
+                ? setupHtml({ step: setupStep, people, repos: repoView, look: ui.look, icons: ui.icons, agent: ui.agent, agents: agentItems(), connected: sources.length }, agoNow)
+                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version }, nav)
       if (fresh) {
         detailsView.innerHTML = html
         // A long page starts at its top, wherever the view before was scrolled.
-        if (kind === 'guide' && !guideSection) for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
+        if ((kind === 'guide' && !guideSection) || kind === 'setup' || kind === 'issues') for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
       } else if (drawn.get(detailsView) !== html) morphTo(detailsView, html)
       drawn.set(detailsView, html)
       if (kind === 'guide' && guideSection) {
@@ -617,6 +639,102 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
 
   const scanKey = (repo: string, p: Project | null): string => `${p?.name.toLowerCase() ?? ''}\n${repo}`
+
+  const agoNow = (at: number): string => ago(at, Date.now())
+
+  /** Asks for the repositories open in Orca, whether each can be read and who is signed in. */
+  function lookForRepos(): void {
+    const ask = ++repoLooks
+    repoView = { ...repoView, repos: null, error: null }
+    orca.plugin.request('issues.repos', {}, { timeoutMs: 60_000 }).then(
+      (answer) => {
+        if (ask !== repoLooks) return
+        const without = fieldsOf(answer).without
+        const repos: IssueRepo[] = parseIssueRepos(answer)
+        repoView = { ...repoView, repos, without: Array.isArray(without) ? without.filter((w): w is string => typeof w === 'string') : [] }
+        render()
+      },
+      (error: unknown) => {
+        if (ask !== repoLooks) return
+        repoView = { ...repoView, error: error instanceof Error ? error.message : 'Could not look for the repositories.' }
+        render()
+      }
+    )
+  }
+
+  function connectRepo(busy: string, request: { repo: string } | { url: string }): void {
+    if (repoView.busy) return
+    repoView = { ...repoView, busy }
+    showError(null)
+    render()
+    orca.plugin
+      .request('issues.connect', request, { timeoutMs: 120_000 })
+      .then(
+        () => {
+          const field = detailsView.querySelector<HTMLInputElement>('#i-url')
+          if (field) field.value = ''
+        },
+        (error: unknown) => showError(error instanceof Error ? error.message : 'Could not connect the repository.')
+      )
+      .then(() => {
+        repoView = { ...repoView, busy: null }
+        reloadTodos()
+        lookForRepos()
+        render()
+      })
+  }
+
+  function connectTyped(): void {
+    const url = detailsView.querySelector<HTMLInputElement>('#i-url')?.value.trim()
+    if (url) connectRepo('url', { url })
+  }
+
+  /** Gives a to-do to these people; a connected issue only changes when the person sends it. */
+  function givePeople(todo: Todo, names: readonly string[]): void {
+    update(todo.id, { assignees: cleanPeople(names) })
+  }
+
+  /** What was typed, as your login or a known one when it is that person's name. */
+  const personTyped = (text: string): string => {
+    const name = text.trim().replace(/^@/, '')
+    if (isMe(people, name) || /^me$/i.test(name)) return people.logins[0] ?? people.me ?? name
+    return people.list.find((p) => p.name.toLowerCase() === name.toLowerCase())?.login ?? name
+  }
+
+  function saveMe(field: HTMLInputElement): void {
+    const me = field.value.trim()
+    if (me === people.me) return
+    people = { ...people, me }
+    run(orca.plugin.request('people.setMe', { name: me }))
+  }
+
+  /** The issue a to-do came from, while its repository is connected. */
+  function issueOf(todo: Todo): IssueView | null {
+    for (const source of sources) {
+      const item = issueItems[source.id]?.items[todo.id]
+      const ask = issueAsk?.id === todo.id ? issueAsk : null
+      if (item) return { source, item, confirming: ask?.what ?? null, busy: ask?.busy ?? false }
+    }
+    return null
+  }
+
+  function sendIssue(todo: Todo, what: 'close' | 'assign'): void {
+    if (issueAsk?.busy) return
+    issueAsk = { id: todo.id, what, busy: true }
+    render()
+    run(
+      orca.plugin.request(`issues.${what}`, { id: todo.id }, { timeoutMs: 60_000 }).finally(() => {
+        issueAsk = null
+        reloadTodos()
+        render()
+      })
+    )
+  }
+
+  function endSetup(): void {
+    setupStep = 0
+    navigate(startHistory(), 'back')
+  }
 
   function connectHtml(nav: string): string {
     const c = connectPage
@@ -689,6 +807,10 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     autosize(title)
     paint(element('#d-status', detailsView), detailsStatusHtml(todo))
     paint(element('#d-priority', detailsView), detailsPriorityHtml(todo))
+    paint(element('#d-people', detailsView), detailsPeopleHtml(todo, people, todos))
+    const issue = detailsIssueHtml(todo, issueOf(todo))
+    paint(element('#d-issue', detailsView), issue)
+    element('#d-issue-row', detailsView).hidden = issue === ''
     if (paletteTag && !todo.tags.includes(paletteTag)) paletteTag = null
     paint(element('#d-labels', detailsView), detailsLabelsHtml(todo, colors, paletteTag))
     paint(element('#d-links', detailsView), detailsLinksHtml(todo))
@@ -1217,7 +1339,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     void copyText(setupBrief({ repo, folder: folder ?? TODO_DIR, project })).then((ok) => say(ok ? 'Prompt copied' : 'Could not copy the prompt.', !ok))
   }
 
-  /** Back to In Kanso; no files are deleted. */
+  /** Back to In Captain; no files are deleted. */
   function disconnect(p: Project): void {
     projects = projects.map((r) => (r === p ? { ...r, folder: null } : r))
     render()
@@ -1416,7 +1538,14 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const began = performance.now()
     render()
     let unread = ''
-    const read = orca.plugin.request('todos.refresh').then((summary) => {
+    const issues = sources.length
+      ? orca.plugin.request('issues.sync', {}, { timeoutMs: 180_000 }).then((summary) => {
+          const errors = fieldsOf(summary).errors
+          const first = Array.isArray(errors) ? fieldsOf(errors[0]) : {}
+          if (typeof first.error === 'string') unread = `Issues of ${String(first.repo)} not read: ${first.error}`
+        })
+      : Promise.resolve()
+    const files = !projects.some(isConnected) ? Promise.resolve() : orca.plugin.request('todos.refresh').then((summary) => {
       const errors = fieldsOf(summary).errors
       if (Array.isArray(errors) && errors.length) {
         const connected = projects.filter(isConnected)
@@ -1424,7 +1553,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         unread = `${errors.length} file${errors.length === 1 ? '' : 's'}${where} need${errors.length === 1 ? 's' : ''} converting: see Projects`
       }
     })
-    const settled = read.finally(
+    const settled = Promise.all([issues, files]).finally(
       () => new Promise<void>((resolve) => setTimeout(resolve, SPIN_MS - ((performance.now() - began) % SPIN_MS)))
     )
     run(
@@ -1568,13 +1697,22 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   /** The to-dos, the project records, their folder status and skipped edits, which change together. */
   async function loadTodos(): Promise<void> {
-    const [stored, records, status, skipped, refs] = await Promise.all([
+    const [stored, records, status, skipped, refs, who, from] = await Promise.all([
       readChunked(orca.storage, STORAGE_KEY),
       orca.storage.get(PROJECTS_KEY),
       orca.storage.get(FOLDER_STATUS_KEY),
       orca.storage.get(CONFLICTS_KEY),
-      orca.storage.get(REFS_KEY)
+      orca.storage.get(REFS_KEY),
+      orca.storage.get(PEOPLE_KEY),
+      orca.storage.get(SOURCES_KEY)
     ])
+    const next = parseSources(from)
+    const held = await Promise.all(next.map(async (s) => [s.id, parseItems(await orca.storage.get(itemsKey(s.id)))] as const))
+    sources = next
+    issueItems = Object.fromEntries(held)
+    people = parsePeople(who)
+    // The picker shows each repository as last read.
+    if (repoView.repos) repoView = { ...repoView, repos: repoView.repos.map((r) => ({ ...r, source: sources.find((s) => s.provider === r.provider && s.host === r.host && s.path === r.path) ?? null })) }
     todos = parseTodos(stored)
     projects = parseProjects(records)
     statuses = parseFolderStatuses(status)
@@ -1633,6 +1771,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       adding = null
       if (id) loadWorkspaces()
       if (to === 'projects' || to === 'connect') loadRepos()
+      if (to === 'issues' || to === 'setup') lookForRepos()
+      issueAsk = null
     }
     // The closing drawer and scrim are hidden by `render`; copies of them slide away.
     const closing = from !== 'list' && to === 'list'
@@ -2058,8 +2198,88 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       case 'expand':
         run(orca.plugin.request('board.open'))
         break
-      case 'theme':
-        saveUi({ appearance: ui.appearance === 'light' ? 'auto' : 'light' })
+      case 'issues':
+        openPage('issues')
+        break
+      case 'setup':
+        setupStep = 0
+        openPage('setup')
+        break
+      case 'setup-step':
+        setupStep = Math.min(SETUP_STEPS.length - 1, Math.max(0, Number(value) || 0))
+        render()
+        break
+      case 'setup-back':
+        setupStep = Math.max(0, setupStep - 1)
+        render()
+        break
+      case 'setup-next':
+        setupStep = Math.min(SETUP_STEPS.length - 1, setupStep + 1)
+        render()
+        break
+      case 'setup-done':
+        endSetup()
+        break
+      case 'set-look':
+        saveUi({ look: value === 'orca' ? 'orca' : 'captain' })
+        break
+      case 'set-icons':
+        saveUi({ icons: ICONS.find((i) => i.value === value)?.value ?? 'outline' })
+        break
+      case 'set-agent':
+        saveUi({ agent: parseUi({ agent: value }).agent })
+        break
+      case 'issues-look':
+        lookForRepos()
+        render()
+        break
+      case 'issues-connect':
+        if (value) connectRepo(target.dataset.path ?? value, repoView.repos?.some((r) => r.repo === value && r.path === target.dataset.path) ? { repo: value } : { url: value })
+        break
+      case 'issues-connect-url':
+        connectTyped()
+        break
+      case 'issues-disconnect':
+        if (value) run(orca.plugin.request('issues.disconnect', { id: value }), () => (reloadTodos(), lookForRepos()))
+        break
+      case 'copy-command':
+        if (value) {
+          void copyText(value).then((ok) => {
+            repoView = { ...repoView, copied: ok ? value : null }
+            render()
+          })
+        }
+        break
+      case 'mine':
+        if (!people.me && people.logins.length === 0) {
+          openPage('settings')
+          detailsView.querySelector<HTMLInputElement>('#i-me')?.focus()
+          break
+        }
+        mine = !mine
+        render()
+        break
+      case 'person-add':
+        if (current && value) givePeople(current, [...(current.assignees ?? []), value])
+        break
+      case 'person-remove':
+        if (current && value) givePeople(current, (current.assignees ?? []).filter((a) => a !== value))
+        break
+      case 'issue-ask':
+        if (current && (value === 'close' || value === 'assign')) {
+          issueAsk = { id: current.id, what: value, busy: false }
+          render()
+        }
+        break
+      case 'issue-cancel':
+        issueAsk = null
+        render()
+        break
+      case 'issue-close':
+        if (current) sendIssue(current, 'close')
+        break
+      case 'issue-assign':
+        if (current) sendIssue(current, 'assign')
         break
       case 'refresh':
         refresh()
@@ -2220,6 +2440,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   detailsView.addEventListener('change', (event) => {
     if (event.target instanceof HTMLInputElement && event.target.id === 'd-project') saveProject(event.target)
     if (event.target instanceof HTMLInputElement && event.target.id === 's-folder') saveDefaultFolder(event.target)
+    if (event.target instanceof HTMLInputElement && event.target.id === 'i-me') saveMe(event.target)
     if (event.target instanceof HTMLInputElement && event.target.classList.contains('proj-prefix-input')) savePrefix(event.target)
   })
   detailsView.addEventListener('focusin', (event) => {
@@ -2248,6 +2469,16 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     }
     if (field instanceof HTMLInputElement && field.id === 'c-path') {
       if (event.key === 'Enter' && !event.isComposing) connectGo()
+      return
+    }
+    if (field instanceof HTMLInputElement && (field.id === 'i-me' || field.id === 'i-url')) {
+      if (event.key !== 'Enter' || event.isComposing) return
+      if (field.id === 'i-url') return connectTyped()
+      field.blur()
+      if (page() === 'setup') {
+        setupStep = 1
+        render()
+      }
       return
     }
     // Enter saves the Default folder, through its change on blur.
@@ -2360,7 +2591,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       }
       return
     }
-    if (!(field instanceof HTMLInputElement) || (field.id !== 'd-tag-add' && field.id !== 'd-link-add')) return
+    if (!(field instanceof HTMLInputElement) || (field.id !== 'd-tag-add' && field.id !== 'd-link-add' && field.id !== 'd-person-add')) return
     if (event.key === 'Escape') {
       field.value = ''
       field.blur()
@@ -2368,6 +2599,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (event.key !== 'Enter' || event.isComposing) return
     if (field.id === 'd-link-add') {
       addLinks(todo, field)
+      return
+    }
+    if (field.id === 'd-person-add') {
+      const names = field.value.split(',').map(personTyped).filter(Boolean)
+      field.value = ''
+      if (names.length) givePeople(todo, [...(todo.assignees ?? []), ...names])
       return
     }
     const added = parseTagInput(field.value).filter((t) => !todo.tags.includes(t))
@@ -2690,7 +2927,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   // External changes wait for our in-flight writes (see `run`), so nothing flips back.
   orca.storage.onDidChange(({ key }) => {
     // Only the to-dos' index key; a part's write or delete is not watched.
-    if (key === STORAGE_KEY || key === PROJECTS_KEY || key === FOLDER_STATUS_KEY || key === CONFLICTS_KEY || key === REFS_KEY) {
+    if (key === STORAGE_KEY || key === PROJECTS_KEY || key === FOLDER_STATUS_KEY || key === CONFLICTS_KEY || key === REFS_KEY || key === PEOPLE_KEY || key === SOURCES_KEY || key.startsWith('issues.items.')) {
       if (pending > 0) staleWhilePending = true
       else reloadTodos()
     }
@@ -2749,8 +2986,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     loadOffers()
     void loadDefaultFolder()
     void loadVersion()
-    // A fresh install opens the Guide once; the worker decides and keeps the flag.
-    if (mode === 'panel' && fieldsOf(await orca.plugin.request('guide.firstRun').catch(() => null)).show === true) openPage('guide')
+    // A fresh install opens the setup once; the worker decides and keeps the flag.
+    if (mode === 'panel' && fieldsOf(await orca.plugin.request('guide.firstRun').catch(() => null)).show === true) openPage('setup')
   }
 
   start().catch((error: unknown) => showError(error instanceof Error ? error.message : 'Could not load the to-dos.'))

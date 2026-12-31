@@ -2,6 +2,23 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
+
+## [0.1.0] - 2026-12-31
+
+### Added
+
+- **Issues**: connect GitHub and GitLab repositories, including your own GitLab server. Open issues become to-dos, and later changes follow without overwriting yours. Closing an issue or changing its people from here takes a confirmed click.
+- **People**: give a to-do to yourself or anyone else, by name or login. **Mine** shows only yours.
+- **Setup**: four short steps the first time: your name, your issues, the look and your usual agent. Run it again from Settings.
+- **Colours**: Captain (AI Ship Captains) or Orca (your Orca theme).
+- **Icons**: Outline, Bold or Filled.
+
+### Changed
+
+- The panel follows Orca's light and dark from the start, and the light or dark switch moved from the header to Settings.
+- The large view's file is `.captain/Captain board`, so Captain Kanban and Todo Kanso can be installed together.
+
 ## [0.5.3] - 2026-12-27
 
 ### Fixed

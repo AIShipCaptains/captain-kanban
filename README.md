@@ -1,46 +1,54 @@
-<p align="center"><img src="images/icon.png" alt="" width="128" /></p>
+<p align="center"><img src="images/icon.png" alt="" width="112" /></p>
 
-<h1 align="center">Todo Kanso</h1>
+<h1 align="center">Captain Kanban</h1>
 
-<p align="center">To-do list and kanban board for <a href="https://orca.dev">Orca</a>, with projects, notes and tasks you can hand to your coding agents.</p>
-
-<p align="center">
-  <a href="https://github.com/0xskars/todo-kanso/actions/workflows/ci.yml"><img src="https://github.com/0xskars/todo-kanso/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/0xskars/todo-kanso/releases/latest"><img src="https://img.shields.io/github/v/release/0xskars/todo-kanso?label=release&color=5b8def" alt="Latest release" /></a>
-  <img src="https://img.shields.io/badge/license-MIT-5b8def" alt="License: MIT" />
-</p>
+<p align="center">Your GitHub and GitLab issues, your people and your agents on one board in <a href="https://orca.dev">Orca</a>.</p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/hero-dark.png" />
-    <img src="images/hero-light.png" alt="Todo Kanso in the Orca sidebar: the list with notes, a to-do sent to a running agent, and projects with a markdown note" width="960" />
+    <img src="images/hero-light.png" alt="The sidebar three ways: choosing repositories in the setup, the list with people on to-dos, and a to-do with its GitHub issue" width="960" />
   </picture>
 </p>
 
-## Features
-
-- **List or board**: Backlog → Ready → In progress → In review → Done, in the sidebar or, one click away, a large tab; drag to move. [Large view →](docs/guide.md#large-view)
-- **Projects, labels, priority**: markdown descriptions, checklists, links to issues and PRs, search with `/`. [Quick add →](docs/guide.md#quick-add)
-- **Addresses**: every to-do gets one like `WEB-12`, so agents can find it. [CLI →](docs/guide.md#cli)
-- **Sub-issues**: split a to-do one level deep with `^WEB-12` in quick add, and hand each piece to its own agent.
-- **Manage projects**: rename, recolour, link a repo or delete; addresses never change. [Projects →](docs/guide.md#projects)
-- **Agent sessions**: start an agent on a to-do or let one claim it; its status follows the agent, one click jumps back.
-- **Notes pane**: quick markdown notes and `.md` files under your to-dos.
-- **Connect folder**: sync a project two ways with a folder of `.md` to-dos. Pick a repo or enter an existing folder’s full path, including a WSL share on Windows. Connect from the folder button in the header or Settings › Projects › Connect folder. [Connect folder →](docs/guide.md#connect-folder)
-- **List files**: many small to-dos in one markdown checklist, opted in with `kanso: list`; sections are statuses and `!high #tag` work as in quick add. [List files →](docs/guide.md#list-files)
-- **Repo-declared folders**: a committed `.kanso/config.json` names a repo's to-do folder, and Todo Kanso offers to connect it in one click. [Repo-declared folders →](docs/guide.md#repo-declared-folders)
-- **Back and forward**: swipe, Cmd+[ / Cmd+], or the mouse buttons.
-- **Guide**: the **?** in the header explains it in short, with instructions to paste into your agent's AGENTS.md. [Guide →](docs/guide.md)
-- **Version and updates**: Settings shows the installed version; **Check for updates** asks GitHub only when clicked and points to Orca for the update. [Version and updates →](docs/guide.md#version-and-updates)
+Free and open source, made by [AI Ship Captains](https://shipcaptains.ai). It is based on [Todo Kanso](https://github.com/0xskars/todo-kanso) by 0xskars.
 
 ## Install
 
-Get Todo Kanso from [Orca plugins](https://orca.dev/plugins/0xskars/todo-kanso), or run:
-
 ```sh
-orca plugin install 0xskars/todo-kanso
+orca plugin install AIShipCaptains/captain-kanban
 ```
 
-## License
+Open **Captain Kanban** in Orca's right sidebar. A short setup asks for your name, your issues, the look and the agent you use most. You can skip any step.
 
-[MIT](LICENSE)
+To read issues, it uses the sign-in of GitHub's and GitLab's own tools. If you don't have them yet, the setup shows the one line to paste in a terminal:
+
+```sh
+gh auth login --hostname github.com       # GitHub, with https://cli.github.com
+glab auth login --hostname gitlab.com     # GitLab, or your own server's address
+```
+
+## What is different from Todo Kanso
+
+- **Issues**: pick the repositories open in Orca and their open issues become to-dos, read again every 5 minutes. Works with GitHub, GitLab and your own GitLab server. [More](docs/guide.md#issues)
+- **People**: give a to-do to yourself or a teammate, not only to an agent. **Mine** shows what is yours. [More](docs/guide.md#people)
+- **Setup** in four short steps, the first time you open it.
+- **Looks**: AI Ship Captains colours or your own Orca theme, with outline, bold or filled icons.
+
+Nothing changes on GitHub or GitLab unless you press a button that says so, and confirm it.
+
+## What it keeps
+
+List or board, projects, labels, priorities, sub-issues, checklists, notes, addresses such as `WEB-12`, agents that start from a to-do and move it as they work, and to-dos kept as `.md` files in your repository. The [guide](docs/guide.md) covers all of it.
+
+## Updating
+
+Update it in Orca under **Settings › Plugins**, or run `orca plugin update --all`, which updates every plugin you have. **Check for updates** in Captain Kanban's Settings asks GitHub for the latest version, only when you click.
+
+## Privacy
+
+Your to-dos stay in Orca on your computer. Captain Kanban collects nothing. [SECURITY.md](SECURITY.md) lists what it can reach and why.
+
+## Licence
+
+[MIT](LICENSE). The Archivo font is under the [SIL Open Font License](src/ui/fonts/Archivo-OFL.txt). The AI Ship Captains name and logo are not covered by the licence.

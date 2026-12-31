@@ -3,7 +3,7 @@
 // node shoot.mjs images <captures dir> <images dir>     — board-*.png and settings-*.png
 // node shoot.mjs render <page.html[#hash]> <width> <height> <scale> <png>   — one art page, such as hero.html#dark or cover.html
 import { spawn } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -17,8 +17,26 @@ const PANEL = [420, 800]
 const TALL = [420, 872]
 
 
+const nextStep = (n) => async (tab) => {
+  for (let i = 0; i < n; i++) await tab.click('[data-action="setup-next"]', `[data-action="setup-step"][data-value="${i + 1}"][aria-current], .setup-steps li:nth-child(${i + 2}).is-now`)
+}
 /** Each state as the page opens it (`ui`, `notesUi`: stored view state) and the clicks that follow. */
 const SCENES = {
+  'ck-setup-you': { page: 'panel', notesUi: { collapsed: true }, fresh: true, ready: '.setup', steps: nextStep(0) },
+  'ck-setup-issues': { page: 'panel', notesUi: { collapsed: true }, fresh: true, ready: '.setup', steps: nextStep(1) },
+  'ck-setup-look': { page: 'panel', notesUi: { collapsed: true }, fresh: true, ready: '.setup', steps: nextStep(2) },
+  'ck-setup-agent': { page: 'panel', notesUi: { collapsed: true }, fresh: true, ready: '.setup', steps: nextStep(3) },
+  'ck-setup-issues-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 800], fresh: true, access: 'missing', ready: '.setup', steps: nextStep(1) },
+  'ck-list': { page: 'panel', notesUi: { collapsed: true }, ready: '.who' },
+  'ck-list-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 800], ready: '.who' },
+  'ck-list-orca': { page: 'panel', notesUi: { collapsed: true }, ui: { look: 'orca', icons: 'filled' }, ready: '.who' },
+  'ck-mine': { page: 'panel', notesUi: { collapsed: true }, ready: '.who', steps: (tab) => tab.click('[data-action="mine"]', '.mine-btn.is-on') },
+  'ck-details': { page: 'panel', notesUi: { collapsed: true }, steps: async (tab) => (await openTodo(tab, 'web-3'), tab.click('[data-action="issue-ask"]', '.issue-ask')) },
+  'ck-details-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 900], steps: (tab) => openTodo(tab, 'web-3') },
+  'ck-issues': { page: 'panel', notesUi: { collapsed: true }, steps: (tab) => tab.click('[data-action="issues"]', '.repo-list') },
+  'ck-settings': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1000], ui: { icons: 'bold' }, steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
+  'ck-board': { page: 'board', size: [1280, 800], scale: 1, ready: '.who' },
+  'ck-board-orca': { page: 'board', size: [1280, 800], scale: 1, ui: { look: 'orca', icons: 'filled' }, ready: '.who' },
   'r3-header': { page: 'panel', size: [420, 360], notesUi: { collapsed: true } },
   'r3-header-300': { page: 'panel', size: [300, 360], notesUi: { collapsed: true } },
   'r3-connect': { page: 'panel', ui: { scope: 'project:Web' }, notesUi: { collapsed: true }, steps: openConnect },
@@ -359,8 +377,8 @@ async function keyboardUpdate(tab) {
   await tab.key('Enter')
   await tab.waitFor(() => globalThis.demo.opened.length === 2)
   const opened = await tab.call(() => globalThis.demo.opened)
-  if (opened[0] !== 'https://orca.dev/plugins/0xskars/todo-kanso') throw new Error(`Get update opened ${opened[0]}`)
-  if (opened[1] !== 'https://github.com/0xskars/todo-kanso/releases/latest') throw new Error(`Release notes opened ${opened[1]}`)
+  if (opened[0] !== 'https://github.com/AIShipCaptains/captain-kanban#updating') throw new Error(`Get update opened ${opened[0]}`)
+  if (opened[1] !== 'https://github.com/AIShipCaptains/captain-kanban/releases/latest') throw new Error(`Release notes opened ${opened[1]}`)
   await tab.fit('.setting-version')
 }
 
@@ -369,13 +387,6 @@ async function openGuide(tab) {
   await tab.click('[data-action="guide"]', '.guide')
 }
 
-const COMPOSITES = {
-  settings: [
-    ['settings', 'Settings'],
-    ['projects', 'Projects'],
-    ['focus', 'Focus']
-  ]
-}
 
 /** Repo files relative to the repo, others in full. */
 const shown = (file) => (relative(root, file).startsWith('..') ? file : relative(root, file))
@@ -529,31 +540,11 @@ async function captures(bundles, out, only = []) {
     for (const [name, scene] of Object.entries(SCENES)) {
       if (only.length && !only.includes(name)) continue
       for (const theme of THEMES) {
-        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update }))
+        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access }))
         await tab.open(`${pages[scene.page]}#${seed}`, scene.size ?? PANEL, scene.scale)
         if (!scene.ready) await tab.waitFor(() => document.querySelector('[data-action="open"]'))
         else await tab.waitFor((s) => document.querySelector(s), scene.ready)
         await scene.steps?.(tab)
-        await tab.shot(join(out, `${name}-${theme}.png`))
-      }
-    }
-  } finally {
-    await tab.close()
-  }
-}
-
-async function images(caps, out) {
-  for (const theme of THEMES) {
-    copyFileSync(join(caps, `board-${theme}.png`), join(out, `board-${theme}.png`))
-    console.log(`  ${shown(join(out, `board-${theme}.png`))}`)
-  }
-  const tab = await openChrome()
-  try {
-    for (const [name, cards] of Object.entries(COMPOSITES)) {
-      for (const theme of THEMES) {
-        await tab.open(pathToFileURL(join(here, 'composite.html')).href, [1280, 800])
-        const list = cards.map(([scene, caption]) => ({ src: pathToFileURL(join(caps, `${scene}-${theme}.png`)).href, caption }))
-        await tab.call((t, l) => layout(t, l), theme, list)
         await tab.shot(join(out, `${name}-${theme}.png`))
       }
     }
@@ -577,6 +568,5 @@ async function render(page, width, height, scale, out) {
 const real = (dir) => (mkdirSync(dir, { recursive: true }), realpathSync(dir))
 const [command, ...args] = process.argv.slice(2)
 if (command === 'captures') await captures(real(args[0]), real(args[1]), args.slice(2))
-else if (command === 'images') await images(real(args[0]), real(args[1]))
 else if (command === 'render') await render(...args)
-else throw new Error('usage: node shoot.mjs captures <bundle dir> <captures dir> [scene…] | images <captures dir> <images dir> | render <page.html[#hash]> <w> <h> <scale> <png>')
+else throw new Error('usage: node shoot.mjs captures <bundle dir> <captures dir> [scene…] | render <page.html[#hash]> <w> <h> <scale> <png>')

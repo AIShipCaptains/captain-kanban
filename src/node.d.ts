@@ -15,6 +15,17 @@ declare module 'node:fs/promises' {
   export function stat(path: string): Promise<{ isDirectory(): boolean; isFile(): boolean; size: number; mtimeMs: number }>
 }
 
+declare module 'node:child_process' {
+  export function execFile(
+    file: string,
+    args: readonly string[],
+    options: { timeout: number; maxBuffer: number; env: Record<string, string | undefined> },
+    done: (error: { code?: string | number } | null, stdout: string, stderr: string) => void
+  ): void
+}
+
+declare const process: { platform: string; env: Record<string, string | undefined> }
+
 declare module 'node:os' {
   export function platform(): string
   export function tmpdir(): string

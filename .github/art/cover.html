@@ -1,81 +1,28 @@
 <!doctype html>
-<!-- The catalog cover (images/cover.png), 1600×1000: the name and what it is on the left; on the right one tall panel, a to-do on its way to an agent,
-     standing by the icon's three stones, on soft colour. One accent, the panel's own violet. make.sh renders it dark; #light renders the light preview. -->
+<!-- The cover (images/cover.png), 1600×1000: the logo, the name and what it does beside the list. make.sh renders it. -->
 <html>
 <head>
 <meta charset="utf-8" />
-<link rel="stylesheet" href="backdrop.css" />
 <style>
-  html, body { margin: 0; width: 1600px; height: 1000px; overflow: hidden; }
-  body { position: relative; font-family: -apple-system, "SF Pro Display", system-ui, sans-serif; }
-  .dark { color: #f0f0f2; }
-  .light { color: #16171b; }
-
-  .text { position: absolute; left: 120px; top: 270px; width: 720px; }
-  .kicker { font-size: 21px; font-weight: 700; letter-spacing: 0.32em; text-transform: uppercase; margin-bottom: 22px; }
-  .dark .kicker { color: #8b93ee; }
-  .light .kicker { color: #5e6ad2; }
-  /* Pulled left by the K's side bearing, so its stem lines up with every line of text. */
-  h1 { font-size: 150px; line-height: 0.95; letter-spacing: -0.045em; margin: 0 0 16px -0.035em; font-weight: 800; }
-  .reading { font-weight: 300; font-size: 40px; letter-spacing: 0.01em; margin-bottom: 40px; }
-  .dark .reading { color: #b4b5bb; }
-  .light .reading { color: #4a4d56; }
-  p { font-size: 31px; line-height: 1.32; margin: 0; letter-spacing: -0.01em; }
-  .dark p { color: #a3a5ad; }
-  .light p { color: #5d616c; }
-  b { font-weight: 600; }
-  .dark b { color: #f0f0f2; }
-  .light b { color: #16171b; }
-
-  .stones { position: absolute; left: 0; top: 0; }
-
-  .panel { position: absolute; left: 1064px; top: 84px; width: 400px; height: 831px; border-radius: 14px; overflow: hidden; }
-  .dark .panel { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 40px 100px rgba(0, 0, 0, 0.6); }
-  .light .panel { box-shadow: 0 0 0 1px rgba(20, 20, 40, 0.1), 0 30px 80px rgba(40, 40, 80, 0.18); }
-  .panel img { display: block; width: 100%; }
+  @font-face { font-family: Archivo; src: url(../../src/ui/fonts/Archivo-latin.woff2); font-weight: 100 900; }
+  body { position: relative; margin: 0; width: 1600px; height: 1000px; overflow: hidden; background: #0b0e12; color: #f6f4eb; font-family: Archivo, sans-serif; }
+  .text { position: absolute; left: 112px; top: 232px; width: 800px; }
+  .mark { width: 96px; height: 96px; fill: currentColor; }
+  h1 { margin: 48px 0 24px; font-size: 112px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; }
+  p { margin: 0; color: #c9c8c0; font-size: 36px; line-height: 1.35; }
+  .by { margin-top: 40px; color: #a3a6a3; font-size: 24px; }
+  img { position: absolute; left: 1040px; top: 96px; width: 448px; border-radius: 24px; }
+  .frame { position: absolute; left: 1024px; top: 80px; width: 480px; height: 1000px; border-radius: 40px; background: #1b2229; }
 </style>
 </head>
 <body>
-  <div class="backdrop">
-    <i style="--x: 1240px; --y: 520px; --s: 900px"></i>
-    <i style="--x: 380px; --y: 1060px; --s: 760px"></i>
-    <i style="--x: 1520px; --y: 1000px; --s: 520px"></i>
-    <i style="--x: 760px; --y: -40px; --s: 520px"></i>
-  </div>
-
-  <!-- The icon's three stones, large and soft: a charcoal base, porcelain, and a small charcoal stone on top. -->
-  <svg class="stones" width="1600" height="1000" aria-hidden="true">
-    <defs>
-      <linearGradient id="char" x1="0.15" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#3d3f46" /><stop offset="0.5" stop-color="#202126" /><stop offset="1" stop-color="#131417" /></linearGradient>
-      <linearGradient id="porcelain" x1="0.2" y1="0" x2="0.65" y2="1"><stop offset="0" stop-color="#e4e4e8" /><stop offset="0.55" stop-color="#b9bac1" /><stop offset="1" stop-color="#6f717a" /></linearGradient>
-      <filter id="shadow" x="-20%" y="-30%" width="140%" height="180%">
-        <feGaussianBlur in="SourceAlpha" stdDeviation="14" /><feOffset dy="18" result="b" />
-        <feFlood id="shade" flood-color="#000" flood-opacity="0.6" /><feComposite in2="b" operator="in" result="s" />
-        <feMerge><feMergeNode in="s" /><feMergeNode in="SourceGraphic" /></feMerge>
-      </filter>
-    </defs>
-    <g transform="translate(246 -209) scale(1.55)" filter="url(#shadow)">
-      <path fill="url(#char)" d="M237 683.7C237 598.9 325 573.6 490 573.6C677 573.6 787 609.7 787 678.3C787 736 655 754 523 754C347 754 237 739.6 237 683.7Z" />
-      <path fill="url(#porcelain)" d="M350 537.6C350 485 431 469.3 521 469.3C623 469.3 650 491.7 650 534.2C650 570.1 578 581.3 489.5 581.3C410 581.3 350 572.3 350 537.6Z" />
-      <path fill="url(#char)" d="M430 431.7C430 396.9 456.4 386.6 509.2 386.6C569 386.6 606 401.4 606 429.5C606 453.2 563.8 460.6 522.4 460.6C465.2 460.6 430 454.6 430 431.7Z" />
-    </g>
-  </svg>
-
   <div class="text">
-    <div class="kicker">To-do list for Orca</div>
-    <h1>Kanso</h1>
-    <div class="reading">To-do list for you and your agents.</div>
-    <p>Plan the work, <b>hand it to your agents</b>,<br />see it <b>done</b>.</p>
+    <svg class="mark" viewBox="0 0 64 64"><path fill-rule="evenodd" d="M14 0H50A14 14 0 0 1 64 14V50A14 14 0 0 1 50 64H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0ZM45.76 10.5V36.3H38.45L33.03 45.33H23.57L28.99 36.3H19.1ZM4.48 44.04L13.94 53.5H50.06L59.52 44.04Z"/></svg>
+    <h1>Captain Kanban</h1>
+    <p>Your GitHub and GitLab issues, your people and your agents on one board in Orca.</p>
+    <p class="by">Free and open source, by AI Ship Captains</p>
   </div>
-
-  <div class="panel"><img alt="" /></div>
-
-  <script>
-    const theme = location.hash.slice(1) === 'light' ? 'light' : 'dark'
-    document.body.className = theme
-    document.querySelector('.panel img').src = `demo/captures/details-${theme}.png`
-    // On light, the stones' shadow softens.
-    if (theme === 'light') document.getElementById('shade').setAttribute('flood-opacity', '0.22')
-  </script>
+  <div class="frame"></div>
+  <img src="demo/captures/ck-list-dark.png" alt="" />
 </body>
 </html>

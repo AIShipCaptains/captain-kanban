@@ -107,6 +107,7 @@ import {
   type Synced,
   type SyncRecord
 } from './todofile'
+import { issueWork } from './issuework'
 import { kebabName, parseTodoTxt } from './todotxt'
 import { readChunked, writeChunked } from './store'
 
@@ -148,7 +149,7 @@ function hostFailed(what: string, error: unknown): Error {
   const reason = error instanceof Error ? error.message : String(error)
   const hint =
     code === 'capability_denied' || code === 'consent_required'
-      ? ' Allow Todo Kanso its workspace and agent permissions in Orca, then try again.'
+      ? ' Allow Captain Kanban its workspace and agent permissions in Orca, then try again.'
       : ''
   return Object.assign(new Error(`Could not ${what}: ${reason}.${hint}`), { code })
 }
@@ -166,10 +167,10 @@ const focusedIn = <W extends { id: string; name: string; branch: string | null }
   list.find((w) => w.id === context?.workspaceId) ?? list.find((w) => w.name === context?.displayName && w.branch === context?.branch)
 
 /** The large view's tab: an empty file the board editor opens by name (the manifest's `filenames`), the same path in every workspace. */
-export const BOARD_FILE = '.kanso/To-dos'
+export const BOARD_FILE = '.captain/Captain board'
 /** Keeps that file, and itself, out of git; written once and never overwritten. */
-const BOARD_IGNORE = '.kanso/.gitignore'
-const BOARD_IGNORE_TEXT = '# Todo Kanso: the large view opens To-dos as a tab; it stays empty and out of git.\nTo-dos\n.gitignore\n'
+const BOARD_IGNORE = '.captain/.gitignore'
+const BOARD_IGNORE_TEXT = '# Captain Kanban: the large view opens Captain board as a tab; it stays empty and out of git.\nCaptain board\n.gitignore\n'
 
 const FILES_DEBOUNCE_MS = 300
 /** How often connected folders are looked at while files change or Kanso is used, how often after IDLE_MS of neither, and how long a changed file must be still before it is read. */
@@ -246,10 +247,12 @@ export function pollPacer(
 
 let stopFiles: (() => Promise<void>) | undefined
 let stopPoll: (() => void) | undefined
+let stopIssues: (() => void) | undefined
 
 /** Stops looking at the folders and writes pending files before the worker stops. */
 export async function deactivate(): Promise<void> {
   stopPoll?.()
+  stopIssues?.()
   await stopFiles?.()
 }
 
@@ -523,6 +526,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         await forget(project.name.toLowerCase())
       }
       if (moved) await renameRecords(project.name.toLowerCase(), checked.name.toLowerCase())
+      if (renamed) await issues.moveProject(project.name, checked.name)
       if (!renamed) await orca.storage.set(PROJECTS_KEY, next)
       else {
         if (moved) await orca.storage.set(REFS_KEY, renamePrefix(await loadRefs(), project.name, checked.name))
@@ -543,6 +547,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       const removed = removeProject(await load(), projects, project)
       await orca.storage.set(REFS_KEY, retirePrefix(await loadRefs(), project.name))
       await save(removed.todos, removed.projects)
+      await issues.moveProject(project.name, null)
       return { removed: 1, moved: removed.moved }
     })
   )
@@ -813,7 +818,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { workspaces: list, focused: focusedIn(list, context)?.id ?? null }
   })
 
-  // The large view: the board editor in a tab of the focused workspace, on an empty `.kanso/To-dos` kept out of git.
+  // The large view: the board editor in a tab of the focused workspace, on an empty `.captain/Captain board` kept out of git.
   handle('board.open', async () => {
     const [{ workspaces: rows }, context] = await Promise.all([
       host('list workspaces', orca.host.call('workspace.list')),
@@ -1048,6 +1053,21 @@ export default function activate(orca: OrcaWorkerApi): void {
     const local = workspaces.filter((w) => w.project && (w.hostId === null || w.hostId === 'local'))
     return Promise.all(local.map(async (w) => ({ project: w.project!, path: w.path, branch: w.branch, primary: await isMainCheckout(w.path) })))
   }
+
+  const issues = issueWork({
+    orca,
+    handle,
+    serial,
+    load,
+    save: (before, after, projects) => {
+      noteEdits(before, after)
+      return save(after, projects)
+    },
+    loadProjects,
+    checkouts,
+    newId
+  })
+  stopIssues = issues.stop
 
   /** Direct folders keep syncing independently of workspace discovery. */
   const foldersFor = async (projects: readonly Project[]): Promise<Folders> =>
@@ -1778,8 +1798,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (project !== undefined && !name) throw invalid('project must be a project name from projects.list')
     return (await refreshFiles(name)).summary
   })
-  orca.commands.register('kanso.refresh', async () => {
+  orca.commands.register('captain.refresh', async () => {
     poller.wake()
+    const read = (await issues.any()) ? await issues.sync() : null
+    const fromIssues = read
+      ? `issues: ${read.added} added, ${read.updated} updated${read.errors.map((e) => `; ${e.repo} not read: ${e.error}`).join('')}`
+      : ''
+    if (read && !(await loadProjects()).some(isConnected)) return `Captain Kanban: ${fromIssues}`
     const { summary, map } = await refreshFiles()
     const { added, updated, removed, errors } = summary
     const groups = new Map<string, string[]>()
@@ -1789,7 +1814,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       groups.set(name, [...(groups.get(name) ?? []), `${folder ? baseName(e.file) : e.file} (${e.error})`])
     }
     const failed = errors.length ? `; ${errors.length} file(s) not read: ${[...groups].map(([name, list]) => `${name}: ${list.join(', ')}`).join('; ')}` : ''
-    return `Todo Kanso: ${added} added, ${updated} updated, ${removed} removed${failed}`
+    return `Captain Kanban: ${added} added, ${updated} updated, ${removed} removed${failed}${fromIssues && `; ${fromIssues}`}`
   })
 
   // Writes one new .md per task of a listed todo.txt into the project's folder, never touching the .txt, then reads the folder.
@@ -2177,7 +2202,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     })).catch((error: unknown) => {
       shipped = null
       orca.log(`Could not read the version: ${error instanceof Error ? error.message : 'failed'}`)
-      throw Object.assign(new Error('Could not read this version of Todo Kanso.'), { code: 'unavailable' })
+      throw Object.assign(new Error('Could not read this version of Captain Kanban.'), { code: 'unavailable' })
     })
   handle('version.get', async () => ({ version: await version() }))
 

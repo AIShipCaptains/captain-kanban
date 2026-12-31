@@ -1,5 +1,7 @@
 // Pure to-do rules, shared by the worker and the UI.
 
+import { cleanPeople } from './people'
+
 export type Priority = 'high' | 'med' | 'low'
 export type Status = 'backlog' | 'ready' | 'doing' | 'review' | 'done'
 
@@ -17,6 +19,8 @@ export type Todo = {
   links: string[]
   /** Agent sessions working on it, newest first. */
   sessions: Session[]
+  /** People it is given to: names, or GitHub and GitLab logins; absent for nobody. */
+  assignees?: string[]
   /** Matched case-insensitively. */
   project: string | null
   /** The to-do this one is a sub-issue of; one level deep. */
@@ -201,6 +205,7 @@ export type TodoPatch = {
   description?: string
   notes?: string
   links?: string[]
+  assignees?: string[]
   project?: string | null
 }
 
@@ -240,6 +245,11 @@ export function parsePatch(input: unknown): TodoPatch | string {
     const name = typeof project === 'string' ? project.replace(/\s+/g, ' ').trim() : ''
     if (name.length > PROJECT_MAX) return `project must be at most ${PROJECT_MAX} characters`
     patch.project = name || null
+  }
+  if ('assignees' in r) {
+    const people = r.assignees
+    if (!Array.isArray(people) || !people.every((p) => typeof p === 'string')) return 'assignees must be a list of names'
+    patch.assignees = cleanPeople(people)
   }
   if ('links' in r) {
     const links = r.links
@@ -414,7 +424,7 @@ export function handoffText(todo: Todo, file?: string | null, all: readonly Todo
     : children.length
       ? `Sub-issues:\n${children.map((c) => `- ${c.ref || c.id} (${STATUS_NAME[c.status]}): ${c.title}`).join('\n')}`
       : ''
-  return [`Todo Kanso to-do ${todo.ref || todo.id}: ${todo.title}`, file ? `File: ${file}` : '', ...promptDetails(todo), family]
+  return [`Captain Kanban to-do ${todo.ref || todo.id}: ${todo.title}`, file ? `File: ${file}` : '', ...promptDetails(todo), family]
     .filter(Boolean)
     .join('\n\n')
 }
@@ -461,6 +471,7 @@ export function visibleTodos(
         t.description.toLowerCase().includes(q) ||
         t.notes.toLowerCase().includes(q) ||
         t.links.some((url) => url.toLowerCase().includes(q)) ||
+        !!t.assignees?.some((a) => a.toLowerCase().includes(q)) ||
         t.sessions.some((s) => s.workspace.toLowerCase().includes(q) || !!s.agent?.toLowerCase().includes(q))
       )
     })
@@ -633,7 +644,7 @@ export function statusBarText(todos: readonly Todo[]): { text: string; tooltip: 
   const parts = [n.open ? `${n.open} open` : 'No open to-dos']
   if (n.doing) parts.push(`${n.doing} in progress`)
   if (n.review) parts.push(`${n.review} in review`)
-  return { text: parts.join(' · '), tooltip: 'Todo Kanso: toggle sidebar' }
+  return { text: parts.join(' · '), tooltip: 'Captain Kanban: toggle sidebar' }
 }
 
 /** Group 1: marker and indent; group 2: the tick. */
@@ -761,6 +772,7 @@ export function parseTodos(value: unknown): Todo[] {
             })
           : [],
         sessions: parseSessions(r.sessions),
+        ...(Array.isArray(r.assignees) && r.assignees.length ? { assignees: cleanPeople(r.assignees) } : {}),
         project: typeof r.project === 'string' && r.project.trim() ? r.project.trim().slice(0, PROJECT_MAX) : null,
         parentId: typeof r.parentId === 'string' && r.parentId ? r.parentId : null,
         order: typeof r.order === 'number' && Number.isFinite(r.order) ? r.order : index,

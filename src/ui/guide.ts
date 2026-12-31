@@ -1,4 +1,4 @@
-// The Guide page: what Todo Kanso does, in short sections, and instructions to hand an agent.
+// The Guide page: what Captain Kanban does, in short sections, and instructions to hand an agent.
 import { esc } from './html'
 import { inline } from './markdown'
 import { BOARD_ICON, COPY, copyButton, EXPAND_ICON, type Copied } from './view'
@@ -22,19 +22,19 @@ export const LIST_EXAMPLE = [
 ]
 
 /** Ready to paste into AGENTS.md, CLAUDE.md or a prompt; true for installed plugins (see model.ts handoffText, todofile.ts). */
-export const AGENT_BRIEF = `## Todo Kanso
+export const AGENT_BRIEF = `## Captain Kanban
 
-The user keeps to-dos in Todo Kanso, a to-do list in Orca.
+The user keeps to-dos in Captain Kanban, a to-do list in Orca.
 
-- A to-do handed to you starts with \`Todo Kanso to-do <ADDRESS>: <title>\`, then its description (what done looks like), \`Notes:\` and \`Links:\`.
+- A to-do handed to you starts with \`Captain Kanban to-do <ADDRESS>: <title>\`, then its description (what done looks like), \`Notes:\` and \`Links:\`.
 - Name the address, such as WEB-12, when you report on a to-do.
 
 In a project connected to a folder, each to-do is also a \`.md\` file in that folder of its repo; the hand-off names it on a \`File:\` line.
 
-- Files keep their names; to-dos created in Todo Kanso are named \`<ADDRESS>.md\`. \`README\`, \`INDEX\`, \`CHANGELOG\`, \`AGENTS\` and \`CLAUDE\` files, and names starting with \`_\` or \`.\`, are not to-dos.
+- Files keep their names; to-dos created in Captain Kanban are named \`<ADDRESS>.md\`. \`README\`, \`INDEX\`, \`CHANGELOG\`, \`AGENTS\` and \`CLAUDE\` files, and names starting with \`_\` or \`.\`, are not to-dos.
 - Front matter: \`id\`, \`ref\`, \`parent\`, \`title\`, \`status\`, \`priority\`, \`labels\`, \`links\`, \`created\`, \`updated\`, \`completed\`. Other keys are kept. The description follows; notes go under \`## Notes\`.
 - You may change \`status\` (backlog, ready, doing, review, done) and the notes; then set \`updated\` to the current UTC time. Never change \`id\` or \`ref\`.
-- An address a file already has is kept as written; Todo Kanso adds one only when it is missing.
+- An address a file already has is kept as written; Captain Kanban adds one only when it is missing.
 - When you finish, set \`status: review\`.
 - A sub-issue is a file with \`parent: <ADDRESS>\`, its parent's address; a sub-issue cannot have its own.
 - To add a to-do, create a new \`.md\` file in the folder; only \`title\` is needed:
@@ -56,7 +56,7 @@ ${LIST_EXAMPLE.join('\n')}
 - Lines indented two spaces under it are its description; an indented checkbox is a sub-issue.
 - A line \`Notes:\` under the description starts its notes: the lines after it, indented the same.
 - A done line carries \`done:YYYY-MM-DD\`, the day it was done; keep a \`created:\` date as written.
-- To add a to-do, add one line at the end of its section, without an address; Todo Kanso gives it one.
+- To add a to-do, add one line at the end of its section, without an address; Captain Kanban gives it one.
 - To update a to-do, change only its own lines. Keep every address as written; never renumber or reuse one.
 - When you finish one, move its lines under \`## Review\`; for a sub-issue, add \`@review\`.
 
@@ -68,9 +68,9 @@ Common mistakes in a list file:
 - Renumbering addresses: an address never changes, even out of order.
 - Deleting a finished line: check it with \`[x]\` instead; a deleted line deletes its to-do.
 
-Todo Kanso reads file changes within a few seconds. A line it cannot read is shown to the user, and its to-do stays as it was until the line reads again.
+Captain Kanban reads file changes within a few seconds. A line it cannot read is shown to the user, and its to-do stays as it was until the line reads again.
 
-Optional, on development loads only: \`orca plugin dev request local.todo-kanso todos.list --json\`
+Optional, on development loads only: \`orca plugin dev request local.captain-kanban todos.list --json\`
 `
 
 /** Quick add examples, as typed. */
@@ -109,6 +109,16 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     ]
   },
   {
+    id: 'issues',
+    title: 'Issues and people',
+    items: [
+      'The issues button in the header connects a GitHub or GitLab repository. Its open issues become to-dos and are read again every 5 minutes.',
+      'What you change here stays; what you leave alone follows the issue. An issue closed there is ticked here.',
+      'Nothing changes on GitHub or GitLab until you click **Close it on GitHub too** or **Send people to GitHub** in the details, and confirm.',
+      'Under **People** in the details, give a to-do to yourself or anyone else. **Mine** beside Priority shows only yours.'
+    ]
+  },
+  {
     id: 'keys',
     title: 'Keys and gestures',
     keys: [
@@ -131,24 +141,24 @@ export const GUIDE_SECTIONS: readonly Section[] = [
       'Linked agents show their live state; click one to jump back or resume it.',
       'Status follows the agent: working → In progress, done → In review.',
       'An agent running in Orca can also claim a to-do itself, through the CLI on development loads.',
-      'In a project connected to a folder, the hand-off names the to-do’s file. Files Todo Kanso cannot read show under the project in Manage projects; **Send to agent** or **Copy brief** has an agent convert them.',
-      'A todo.txt in the folder or at the repo root shows there too; **Import** writes one file per task and leaves the original. Once an agent splits a file with many tasks, the original stays: list its name in `.kansoignore` and Todo Kanso stops reading it.',
+      'In a project connected to a folder, the hand-off names the to-do’s file. Files Captain Kanban cannot read show under the project in Manage projects; **Send to agent** or **Copy brief** has an agent convert them.',
+      'A todo.txt in the folder or at the repo root shows there too; **Import** writes one file per task and leaves the original. Once an agent splits a file with many tasks, the original stays: list its name in `.kansoignore` and Captain Kanban stops reading it.',
       'Split a large to-do into sub-issues and hand each to its own agent; each hand-off names its parent.'
     ]
   },
   {
     id: 'files',
     title: 'To-dos as files',
-    lead: 'A project can keep its to-dos in a folder of its repo: each `.md` file is one to-do, and Todo Kanso keeps both in sync. A file looks like this:',
+    lead: 'A project can keep its to-dos in a folder of its repo: each `.md` file is one to-do, and Captain Kanban keeps both in sync. A file looks like this:',
     code: ['---', 'title: Fix login on Safari', 'status: ready', 'priority: high', '---', 'Done when Safari logs in.'],
     items: [
       'The lines between the `---` marks are the front matter: short `key: value` settings. Only `title` is needed; the text below is the description.',
       'To connect, click the folder button in the header, or **Connect folder** in Settings › Projects. Pick the repo, a folder and the project.',
       'Repo missing? Use **Enter folder path** (automatic with no repos). Enter an existing to-do folder. For WSL, use the share path starting with `\\\\wsl.localhost` and your distro name. For a symlink use its target. Pick a project and **Connect**.',
-      'Todo Kanso suggests folders that hold files with front matter, or are named like todos or tasks, plus `.kanso/todos` as a new one.',
+      'Captain Kanban suggests folders that hold files with front matter, or are named like todos or tasks, plus `.kanso/todos` as a new one.',
       'A repo can name its folder in a committed `.kanso/config.json`: `{ "todos": "agent/todos" }`. Open repos with it, or with the **Default folder** from Settings, are offered for connecting at the top of the list.',
       'The same file can set `prefix` (2–6 uppercase letters or digits, starting with a letter) and `project`, the project an offer creates. The prefix applies to new to-dos, in Settings › Projects too; existing ones keep their addresses.',
-      'A file with several tasks shows to convert. **Use as list** reads it as a list file; or an agent splits it, and listing the original in `.kansoignore` stops Todo Kanso reading it.',
+      'A file with several tasks shows to convert. **Use as list** reads it as a list file; or an agent splits it, and listing the original in `.kansoignore` stops Captain Kanban reading it.',
       'A todo.txt shows under the project too; **Import** writes one file per task and leaves the original.',
       '**Let an agent set it up** has an agent find your existing lists and move them into the folder. The details of each to-do show its file under **File**, with **Open**.'
     ]
@@ -163,8 +173,8 @@ export const GUIDE_SECTIONS: readonly Section[] = [
       'On a line, after the address and title: `!high` `!med` `!low` priority · `#label` · links · `@review` status · `key:value` kept as written.',
       'Indented lines are the description; an indented checkbox is a sub-issue. A `Notes:` line under the description starts the notes, indented the same.',
       '`done:2026-12-06` is written when a to-do is done; `created:` is kept when a line has it.',
-      'Editing a to-do rewrites only its lines; a new one goes to the end of its section. Agents and other dates stay in Todo Kanso.',
-      'Todo Kanso reads a changed file within a few seconds; Refresh reads at once.',
+      'Editing a to-do rewrites only its lines; a new one goes to the end of its section. Agents and other dates stay in Captain Kanban.',
+      'Captain Kanban reads a changed file within a few seconds; Refresh reads at once.',
       'Lines it cannot read show in a bar at the top of the list, with **Open**; their to-dos stay as they were until the line reads again. A warning is a line read, maybe not as meant.',
       'Common mistakes: `- [] ` for `- [ ] `; `!urgent` (only `!high` `!med` `!low`); `@done` for `[x]`; renumbering addresses; deleting a finished line instead of checking it, which deletes its to-do.',
       'When a to-do outgrows its line, **Move to its own file** under **File** in its details.',
