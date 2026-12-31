@@ -16,6 +16,8 @@ Captain Kanban is a `trusted-worker` plugin: its worker runs as a Node.js proces
 - It changes an issue in two cases only, each after a second click that confirms it: **Close issue** closes it, and **Send people** sets who it is given to.
 - Issue text is written by other people. It is shown as text through a small markdown renderer that never runs HTML, but it becomes part of the to-do, so an agent you start on that to-do reads it. Read an issue from a stranger before you hand it to an agent.
 
+**Your computers.** Off until you choose a folder. Then the worker writes one file there (`captain-<id>.json`: this computer's name, its open workspaces' names, to-dos, notes, projects, labels, columns and connected issues, as plain text) and reads the same file from your other computers, every 3 seconds. Captain Kanban sends nothing over the network itself; the folder's own app, such as Dropbox, does. Anyone who can write to that folder can change your to-dos, so use one only you can open.
+
 **Check for updates** (`version.check`) makes one anonymous HTTPS request to `https://api.github.com/repos/AIShipCaptains/captain-kanban/releases/latest`. It sends no token, cookie or to-do data, follows no redirects and times out after 8 seconds. GitHub sees the host’s IP address. It never checks for updates in the background.
 
 **Get update** and **Release notes** open fixed pages (`https://github.com/AIShipCaptains/captain-kanban#updating`, `https://github.com/AIShipCaptains/captain-kanban/releases/latest`) in your browser through Orca, which may ask you first. Captain Kanban never downloads or installs an update itself.

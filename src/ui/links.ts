@@ -50,7 +50,7 @@ function gitlab(parts: string[]): LinkInfo | null {
   if (!project || !repo) return null
   if (dash === -1) return { kind: 'repo', label: project, short: repo }
   const [kind, id] = parts.slice(dash + 1)
-  if (kind === 'issues' && id) return { kind: 'issue', label: `${project}#${id}`, short: `${repo}#${id}` }
+  if ((kind === 'issues' || kind === 'work_items') && id) return { kind: 'issue', label: `${project}#${id}`, short: `${repo}#${id}` }
   if (kind === 'merge_requests' && id) return { kind: 'pr', label: `${project}!${id}`, short: `${repo}!${id}` }
   if (kind === 'commit' && id) return { kind: 'commit', label: `${project}@${id.slice(0, 7)}`, short: id.slice(0, 7) }
   return { kind: 'repo', label: project, short: repo }
@@ -69,7 +69,7 @@ export function describeLink(href: string): LinkInfo {
   const known =
     host === 'github.com'
       ? github(parts)
-      : host === 'gitlab.com' || (host !== 'linear.app' && /^\/.+\/-\/(issues|merge_requests|commit)\//.test(url.pathname))
+      : host === 'gitlab.com' || (host !== 'linear.app' && /^\/.+\/-\/(issues|work_items|merge_requests|commit)\//.test(url.pathname))
         ? gitlab(parts)
         : host === 'linear.app' && parts[1] === 'issue' && parts[2]
           ? { kind: 'issue' as const, label: parts[2], short: parts[2] }

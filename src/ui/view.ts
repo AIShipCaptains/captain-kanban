@@ -1,6 +1,9 @@
 // Pure HTML builders for the panel and the board; app.ts wires the events.
+import { COLUMN_NAME_MAX, isShown, parseColumns, type Columns } from '../columns'
 import {
+  COLUMN_DEFAULT,
   counts,
+  followScope,
   parseScope,
   isDone,
   matchesStatus,
@@ -15,6 +18,7 @@ import {
   scopesOf,
   tagColor,
   todoChecklist,
+  useColumns,
   visibleTodos,
   type AgentState,
   type Filter,
@@ -33,7 +37,7 @@ import { folderOwner, isConnected, projectColors, type Project, type ProjectInfo
 import { TODO_DIR, type FileTodo, type FolderStatus, type RefreshSummary } from '../todofile'
 import type { CheckFailure, UpdateCheck } from '../version'
 import type { People } from '../people'
-import { linkIcon, linkChip } from './links'
+import { describeLink, linkIcon, linkChip } from './links'
 import { ICONS, iconChoicesHtml, ISSUES_ICON, lookChoicesHtml, whoHtml, type Icons, type Look } from './setup'
 import { esc, renderMarkdown } from './markdown'
 
@@ -43,6 +47,14 @@ type Colors = Readonly<Record<string, TagColor>>
 
 /** Who is who for the round marks on rows and cards; app.ts keeps it current. */
 let known: People = { me: '', logins: [], list: [] }
+let columns: Columns = parseColumns(null)
+/** The columns to show, for every view. */
+export const setColumns = (next: Columns): void => {
+  columns = next
+  useColumns(next)
+}
+const shownStatuses = (): Status[] => STATUSES.filter((s) => isShown(columns, s))
+
 export const setPeople = (people: People): void => {
   known = people
 }
@@ -155,10 +167,17 @@ export function canNest(todos: readonly Todo[], id: string, parentId: string): b
 const labelsHtml = (todo: Todo, colors: Colors): string =>
   todo.tags.length ? `<span class="labels">${todo.tags.map((t) => labelHtml(t, colors)).join('')}</span>` : ''
 
+/** A repository, or an issue in one, says what the project already does; the details show it. */
+const isHome = (href: string): boolean => {
+  const { kind, label } = describeLink(href)
+  return kind === 'repo' || (kind === 'issue' && label.includes('#'))
+}
+
 function linksHtml(todo: Todo, max: number): string {
-  if (todo.links.length === 0) return ''
-  const shown = todo.links.slice(0, max).map((href) => linkChip(href, 'short')).join('')
-  const more = todo.links.length - max
+  const links = todo.links.filter((href) => !isHome(href))
+  if (links.length === 0) return ''
+  const shown = links.slice(0, max).map((href) => linkChip(href, 'short')).join('')
+  const more = links.length - max
   return `<span class="links">${shown}${more > 0 ? `<span class="more" title="${more} more in the details">+${more}</span>` : ''}</span>`
 }
 
@@ -304,9 +323,10 @@ ${summaryHtml(todos)}`
 export function tabsHtml(todos: readonly Todo[], current: Filter): string {
   const n = counts(todos)
   return (['active', 'backlog', 'done', 'all'] as const)
+    .filter((f) => f !== 'backlog' || isShown(columns, 'backlog'))
     .map(
       (f) =>
-        `<button class="tab" type="button" role="tab" aria-selected="${f === current}" data-action="filter" data-value="${f}">${f[0].toUpperCase()}${f.slice(1)}<span class="n">${n[f]}</span></button>`
+        `<button class="tab" type="button" role="tab" aria-selected="${f === current}" data-action="filter" data-value="${f}">${f === 'backlog' || f === 'done' ? esc(STATUS_NAME[f]) : f === 'all' ? 'All' : 'Active'}<span class="n">${n[f]}</span></button>`
     )
     .join('')
 }
@@ -430,7 +450,7 @@ export function boardHtml(
 ): string {
   const shown = visibleTodos(placed(todos, leaving), 'all', query, priority)
   const byId = new Map(todos.map((t) => [t.id, t]))
-  return STATUSES.map((status) => {
+  return shownStatuses().map((status) => {
     const items = shown.filter((t) => t.status === status)
     const cards = items.map((t) => {
       const real = byId.get(t.id) ?? t
@@ -642,7 +662,7 @@ export function detailsHtml(todo: Todo, mode: 'panel' | 'board'): string {
 }
 
 export function detailsStatusHtml(todo: Todo): string {
-  return STATUSES.map((s) => {
+  return shownStatuses().map((s) => {
     const on = todo.status === s
     return `<button class="chip${on ? '' : ' is-off'}" type="button" role="radio" aria-checked="${on}" data-color="${STATUS_COLOR[s]}" data-action="set-status" data-value="${s}">${STATUS_NAME[s]}</button>`
   }).join('')
@@ -753,7 +773,7 @@ export function pageNavHtml(mode: 'panel' | 'board', from: 'Settings' | 'Project
 
 /** Where sub-issues show in the list: their own status group, or under their parent. */
 export type SubsMode = 'status' | 'parent'
-export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; version?: VersionView; look?: Look; icons?: Icons; me?: string; issues?: number }
+export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; version?: VersionView; look?: Look; icons?: Icons; me?: string; issues?: number; columns?: Columns; share?: boolean }
 
 /** The Version row: the shipped version (null until read) and the check the person last asked for, if any. */
 export type VersionView = { version: string | null; check: UpdateCheck | 'checking' | null }
@@ -809,6 +829,17 @@ export function versionHtml(v: VersionView, timeOf: (at: number) => string = clo
   </div>`
 }
 
+/** Each column: its name to change, and whether it shows. Done always does, and so does the last open one. */
+export function columnsHtml(c: Columns): string {
+  const open = STATUSES.filter((s) => s !== 'done' && isShown(c, s))
+  const rows = STATUSES.map((s) => {
+    const on = isShown(c, s)
+    const fixed = s === 'done' || (on && open.length === 1)
+    return `<li class="col-row${on ? '' : ' is-off'}"><span class="dot" data-color="${esc(STATUS_COLOR[s])}"></span><input id="col-${s}" class="setting-input col-name" value="${esc(c.names[s] ?? '')}" placeholder="${esc(COLUMN_DEFAULT[s])}" maxlength="${COLUMN_NAME_MAX}" autocomplete="off" spellcheck="false" data-status="${s}" aria-label="Name of the ${esc(COLUMN_DEFAULT[s])} column" /><button class="switch" type="button" role="switch" aria-checked="${on}" aria-label="Show ${esc(c.names[s] ?? COLUMN_DEFAULT[s])}"${fixed ? ' disabled' : ` data-action="set-column" data-value="${s}"`}><span class="switch-knob"></span></button></li>`
+  }).join('')
+  return `<div class="setting setting-wide"><span class="setting-name">Columns</span><ul class="col-list">${rows}</ul><span class="setting-hint">Hiding a column moves its to-dos to the one before it, or after it if there is none. Showing it again does not move them back.</span></div>`
+}
+
 /** One row per setting: its name, a one-line hint and its control. */
 export function settingsHtml(s: SettingsView, nav: string): string {
   const subs = s.subs ?? 'status'
@@ -833,6 +864,10 @@ export function settingsHtml(s: SettingsView, nav: string): string {
     <span class="setting-text"><span class="setting-name">Issues</span><span class="setting-hint">GitHub and GitLab repositories.</span></span>
     <span class="setting-value">${s.issues || 'None yet'}${NEXT_ICON}</span>
   </button>
+  <button class="setting setting-link" type="button" data-action="share">
+    <span class="setting-text"><span class="setting-name">Your computers</span><span class="setting-hint">The same to-dos on each one.</span></span>
+    <span class="setting-value">${s.share ? 'On' : 'Off'}${NEXT_ICON}</span>
+  </button>
   <div class="setting">
     <span class="setting-text"><span class="setting-name" id="s-me-name">Your name</span><span class="setting-hint">To-dos given to you show under Mine.</span></span>
     <input id="i-me" class="setting-input" value="${esc(s.me ?? '')}" placeholder="Your name" maxlength="60" autocomplete="off" spellcheck="false" aria-labelledby="s-me-name" />
@@ -855,6 +890,7 @@ export function settingsHtml(s: SettingsView, nav: string): string {
     <span class="setting-text"><span class="setting-name" id="s-folder-name">Default folder</span><span class="setting-hint">Repos with this folder are offered to connect.</span></span>
     <input id="s-folder" class="setting-input" value="${esc(s.folder ?? '')}" placeholder="agent/todos" maxlength="200" autocomplete="off" spellcheck="false" aria-labelledby="s-folder-name" />
   </div>
+  ${columnsHtml(s.columns ?? parseColumns(null))}
   <button class="setting setting-link" type="button" data-action="open-projects">
     <span class="setting-text"><span class="setting-name">Projects</span><span class="setting-hint">Names, colours, repos and folders.</span></span>
     <span class="setting-value">${s.projects}${NEXT_ICON}</span>
@@ -917,6 +953,27 @@ export function parseSuggestions(value: unknown): FolderSuggestion[] {
 
 /** A repo whose declared (or default) folder can be connected in one click. */
 export type Offer = { repo: string; folder: string; project: string; source: 'config' | 'default' }
+
+/** The open workspace, as `workspaces.list` answers: `computer` when it is on another one, `known` when its repository is. */
+export type Here = { name: string; branch: string | null; project: string | null; computer: string | null; known: boolean }
+
+/** One quiet line over the list: the open workspace and the project its repository is linked to, or a button to link one. */
+export function hereHtml(here: Here | null, projects: readonly Project[], scope: Scope, busy = false): string {
+  if (!here) return ''
+  const linked = here.project ? followScope({ project: here.project }, projects, []) : 'all'
+  const project = linked.startsWith('project:') ? linked.slice('project:'.length) : null
+  const where = here.computer ? ` on ${here.computer}` : ''
+  const what = project
+    ? scope === linked
+      ? `Linked to ${esc(project)}`
+      : `Linked to <button class="link-btn" type="button" data-action="here-show" data-value="${esc(project)}" title="Show only its to-dos">${esc(project)}</button>`
+    : here.project
+      ? `Not linked <button class="link-btn" type="button" data-action="here-link"${busy ? ' disabled' : ''} title="Link it to the project ${esc(repoLabel(here.project))}">Link it</button>`
+      : here.known
+        ? 'Not in a repository'
+        : 'On another computer <button class="link-btn" type="button" data-action="share">Sync with it</button>'
+  return `<div class="here" title="${esc(`Open workspace: ${here.name}${here.branch ? ` (${here.branch})` : ''}${where}`)}">${WORKSPACE_ICON}<span class="here-name">${esc(here.name)}${esc(where)}</span><span class="here-link">${what}</span></div>`
+}
 
 /** One quiet line over the list: `2 repos keep to-dos in agent/todos · Connect · ×`; nothing without offers. */
 export function offersBarHtml(offers: readonly Offer[], busy = false): string {

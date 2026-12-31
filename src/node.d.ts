@@ -28,6 +28,8 @@ declare const process: { platform: string; env: Record<string, string | undefine
 
 declare module 'node:os' {
   export function platform(): string
+  export function hostname(): string
+  export function homedir(): string
   export function tmpdir(): string
 }
 

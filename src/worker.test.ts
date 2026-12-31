@@ -295,7 +295,8 @@ test('workspaces are named by their project, else their own name, with the branc
       { id: 'wt1', name: 'web', branch: 'feat', project: 'web' },
       { id: 'folder:f1', name: 'Notes workspace', branch: null, project: null }
     ],
-    focused: 'folder:f1'
+    focused: 'folder:f1',
+    here: { name: 'Notes workspace', branch: null, project: null, computer: null, known: true }
   })
 })
 

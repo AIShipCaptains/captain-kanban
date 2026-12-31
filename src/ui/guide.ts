@@ -119,6 +119,15 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     ]
   },
   {
+    id: 'computers',
+    title: 'Computers and columns',
+    items: [
+      'Each computer keeps its own to-dos. To have the same on all, choose one synced folder, such as Dropbox, in **Settings › Your computers** on each.',
+      'The line above the list names the open workspace and the project it is linked to.',
+      'Under **Columns** in Settings, hide a column you don’t use or give it another name.'
+    ]
+  },
+  {
     id: 'keys',
     title: 'Keys and gestures',
     keys: [

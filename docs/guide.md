@@ -20,6 +20,23 @@ Reading changes nothing on GitHub or GitLab. In a to-do's details, the **Issue**
 
 In a to-do's details, **People** takes a name or a login, and offers the people who can be given that repository's issues. **+ Me** gives it to you. Rows and cards show round marks with initials; yours are filled in. **Mine**, beside **Priority**, shows only what is given to you, by name or by the login you are signed in with.
 
+## Your computers
+
+Each computer keeps its own to-dos until you turn this on. In **Settings › Your computers**, choose a folder both computers already have, such as Dropbox or iCloud Drive, and choose the same one on each. A change shows on the other as soon as that folder has synced.
+
+- To-dos already on both are put together. If the same to-do changed on both, the newest change stays.
+- To-dos, projects, labels, notes, columns and connected issues are shared. Your name, the look, agent sessions and folders on disk stay on each computer.
+- Each computer writes only its own file there, and reads the others'. Anyone who can open the folder can read your to-dos.
+- **Stop on this computer** keeps the to-dos here and leaves its file in the folder.
+
+## The open workspace
+
+The line above the list names the workspace open in Orca and the project linked to its repository. Click the project to see only its to-dos, or **Link it** if there is none. A workspace on another computer is recognised once both sync.
+
+## Columns
+
+In **Settings › Columns**, switch off a column you don't use, or type another name for it. Its to-dos move to the column before it, or after it if there is none; showing it again does not move them back. Done always shows, and so does at least one other. With Ready hidden, **Active** includes the backlog. Agents and files still use the usual names, such as `ready` and `doing`.
+
 ## Quick add
 
 ```
@@ -56,6 +73,8 @@ orca plugin dev request $K todos.claim --data "{\"id\":\"<id>\",\"workspace\":\"
 | Labels | `tags.colors`, `tags.setColor` (`tag`, `color`) |
 | Projects | `projects.list`, `projects.add` (`name`, `color?`, `repo?`), `projects.update` (`name` plus any of `rename`, `color`, `repo`; `repo: null` unlinks), `projects.setPrefix` (`name`, `prefix`), `projects.remove` (`name`), `projects.folders` (`name`, `repo?`), `projects.connect` (`name`, `repo?`, `folder?` or `name`, `path`), `projects.setup` (`name`, `repo?`, `folder?`, `terminalId`), `projects.disconnect` (`name`), `projects.convert` (`name`, `terminalId`), `projects.importTodoTxt` (`name`, `file`), `projects.makeList` (`name`, `file`) |
 | Folders | `folders.offers`, `folders.connectOffers` (`repos?`), `folders.dismissOffer` (`repo`), `folders.default`, `folders.setDefault` (`folder`; `null` clears it), `files.open` (`project`, `file` relative to its folder) |
+| Columns | `columns.set` (`hidden`: a list of statuses, `names`: a name per status) |
+| Your computers | `share.status`, `share.start` (`folder`), `share.now`, `share.stop` |
 | Views | `board.open` (the large view, in the focused workspace) |
 
 `parent` is a to-do's id or address, or `null` to clear it. Sub-issues go one level deep: a sub-issue cannot have its own, and a to-do with sub-issues cannot become one. `todos.get` adds `parent` and `children`; removing a parent keeps its sub-issues as plain to-dos.

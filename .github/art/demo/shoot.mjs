@@ -37,6 +37,11 @@ const SCENES = {
   'ck-settings': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1000], ui: { icons: 'bold' }, steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
   'ck-board': { page: 'board', size: [1280, 800], scale: 1, ready: '.who' },
   'ck-board-orca': { page: 'board', size: [1280, 800], scale: 1, ui: { look: 'orca', icons: 'filled' }, ready: '.who' },
+  'ck-columns': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1250], columns: { hidden: ['ready'], names: { doing: 'At sea' } }, steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
+  'ck-columns-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1350], steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
+  'ck-share-off': { page: 'panel', notesUi: { collapsed: true }, steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="share"]', '.repo-list')) },
+  'ck-share-on': { page: 'panel', notesUi: { collapsed: true }, share: true, size: [300, 800], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="share"]', '.share-actions')) },
+  'ck-board-columns': { page: 'board', size: [1280, 800], scale: 1, columns: { hidden: ['ready'], names: { doing: 'At sea' } }, ready: '.who' },
   'r3-header': { page: 'panel', size: [420, 360], notesUi: { collapsed: true } },
   'r3-header-300': { page: 'panel', size: [300, 360], notesUi: { collapsed: true } },
   'r3-connect': { page: 'panel', ui: { scope: 'project:Web' }, notesUi: { collapsed: true }, steps: openConnect },
@@ -540,7 +545,7 @@ async function captures(bundles, out, only = []) {
     for (const [name, scene] of Object.entries(SCENES)) {
       if (only.length && !only.includes(name)) continue
       for (const theme of THEMES) {
-        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access }))
+        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, columns: scene.columns }))
         await tab.open(`${pages[scene.page]}#${seed}`, scene.size ?? PANEL, scene.scale)
         if (!scene.ready) await tab.waitFor(() => document.querySelector('[data-action="open"]'))
         else await tab.waitFor((s) => document.querySelector(s), scene.ready)

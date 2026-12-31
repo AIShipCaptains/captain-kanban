@@ -4,7 +4,7 @@ import type { Note, NotesUi } from '../../../src/notes'
 import type { Project } from '../../../src/projects'
 import type { Todo } from '../../../src/model'
 
-type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string; fresh?: boolean; access?: 'missing' | 'signed-out' }
+type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string; fresh?: boolean; access?: 'missing' | 'signed-out'; share?: boolean; columns?: unknown }
 const seed: Seed = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {}
 document.documentElement.classList.add(seed.theme === 'dark' ? 'dark' : 'light')
 
@@ -99,6 +99,7 @@ const storage: Record<string, unknown> = {
   'issues.items.s-api': { items: { 'api-2': item(7, ['ana']) }, ignored: [] },
   notes,
   tagColors: {},
+  columns: seed.columns ?? null,
   refs: { prefixes: { web: 'WEB', api: 'API', docs: 'DOC', mobile: 'MOB' }, next: { WEB: 8, API: 3, DOC: 2 } },
   'folders.status': {
     web: {
@@ -140,7 +141,8 @@ const requests: Record<string, unknown> = {
       { id: 'ws-api', name: 'api', branch: 'main', project: 'acme/api' },
       { id: 'ws-docs', name: 'docs', branch: 'main', project: 'acme/docs' }
     ],
-    focused: 'ws-web'
+    focused: 'ws-web',
+    here: { name: 'relaunch', branch: 'feat/login', project: 'acme/web', computer: null, known: true }
   },
   'sessions.recent': [],
   'agents.running': [
@@ -226,6 +228,12 @@ const replies: Record<string, (input: Record<string, unknown>) => unknown> = {
       { repo: 'docs', provider: 'github', host: 'github.com', path: 'acme/docs', access: 'ok', source: null }
     ],
     without: ['scratch']
+  }),
+  'share.status': () => ({
+    share: seed.share ? { name: 'MacBook Pro', folder: '/Users/demo/Dropbox/Captain Kanban' } : null,
+    name: 'MacBook Pro',
+    state: { at: now, error: null, peers: [{ id: 'a', name: 'Mac Studio', at: now - 3 * min }] },
+    places: [{ label: 'Dropbox', folder: '/Users/demo/Dropbox/Captain Kanban', computers: ['Mac Studio'] }, { label: 'iCloud Drive', folder: '/Users/demo/iCloud/Captain Kanban', computers: [] }]
   }),
   'version.get': () => ({ version: current }),
   'version.check': async () => {

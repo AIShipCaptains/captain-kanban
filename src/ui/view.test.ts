@@ -105,7 +105,10 @@ test('links show as chips that open on a click: one on a row, all in the details
   const row = listHtml([todo({ id: 'a', links })], 'active', '', 'any', {})
   assert.deepEqual(actions(row), ['toggle', 'open', 'link', 'cycle'])
   assert.match(row, /data-action="link" data-href="https:\/\/github.com\/acme\/web\/pull\/7"[^>]*>.*<span>web#7<\/span>/)
-  assert.match(row, /class="more"[^>]*>\+2</)
+  assert.match(row, /class="more"[^>]*>\+1</, 'the repository itself is left to the details')
+  const issue = 'https://gitlab.acme.dev/a/web/-/work_items/4'
+  assert.ok(!boardHtml([todo({ links: [issue] })], '', 'any', {}).includes('link-chip'))
+  assert.match(detailsLinksHtml(todo({ links: [issue] })), /<span>a\/web#4<\/span>/)
   assert.equal(actions(detailsLinksHtml(todo({ links }))).filter((a) => a === 'link-remove').length, 3)
   assert.match(detailsLinksHtml(todo({ links })), /<span>acme\/web#7<\/span>/)
   assert.match(boardHtml([todo({ links })], '', 'any', {}), /data-action="link"/)
@@ -621,7 +624,7 @@ test('the header’s ? opens the Guide and its gear Settings, each lit while its
 
 test('settings: one row each with a hint and its control; a page goes back to the list or to Settings', () => {
   const html = settingsHtml({ notes: false, projects: 3 }, pageNavHtml('panel', null))
-  assert.deepEqual(actions(html), ['close', 'issues', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'open-projects', 'setup', 'guide', 'check-update'])
+  assert.deepEqual(actions(html), ['close', 'issues', 'share', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'set-column', 'set-column', 'set-column', 'set-column', 'open-projects', 'setup', 'guide', 'check-update'])
   assert.match(html, /id="s-theme">Theme<\/span><span class="setting-hint">Light or dark for this panel\.<\/span>/)
   assert.match(html, /aria-checked="true" data-action="set-theme" data-value="auto">Match Orca<.*aria-checked="false" data-action="set-theme" data-value="light">Light</s)
   const light = settingsHtml({ notes: false, projects: 0, appearance: 'light' }, '')

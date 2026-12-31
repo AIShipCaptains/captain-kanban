@@ -9,6 +9,7 @@ import {
   parseRemote,
   parseSources,
   PROVIDER_NAME,
+  remoteKey,
   signInCommand,
   SOURCES_KEY,
   type Access,
@@ -20,12 +21,16 @@ import {
 import { accessTo, assignIssue, closeIssue, oneIssue, openIssues, peopleOf, remoteOf, whoAmI } from './issuetools'
 import type { Todo } from './model'
 import { addPeople, cleanPerson, parsePeople, PEOPLE_KEY, type People, type Person } from './people'
+import { hashText } from './share'
 import { checkProjectName, findProject, randomProjectColor, repoOwner, type Project } from './projects'
 
 export const SYNC_MS = 5 * 60_000
 const FIRST_MS = 5_000
 /** Issues that left the open list, asked one by one per read. */
 const ASK_MAX = 40
+
+/** The same id on every computer, so two that read an issue before they sync still hold one to-do. */
+const issueTodoId = (r: Remote, number: number): string => `i-${hashText(`${remoteKey(r)}#${number}`)}`
 
 export type IssueSummary = { added: number; updated: number; done: number; errors: { repo: string; error: string }[] }
 
@@ -86,7 +91,7 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
       if (!now) return
       const todos = await load()
       const known = parseItems(await orca.storage.get(itemsKey(source.id)))
-      const result = applyIssues(todos, now.project, known, [...read.issues, ...asked], Date.now(), newId)
+      const result = applyIssues(todos, now.project, known, [...read.issues, ...asked], Date.now(), (issue) => issueTodoId(source, issue.number))
       if (result.added || result.updated) await save(todos, result.todos)
       if (JSON.stringify(result.items) !== JSON.stringify(known)) await keep(itemsKey(source.id), result.items)
       await patchSource(source.id, { at: Date.now(), error: null, open: read.issues.length, truncated: read.truncated })
@@ -268,6 +273,8 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
 
   return {
     sync,
+    /** Reads soon: a repository came in from another computer. */
+    wake: (): void => plan(FIRST_MS),
     any: async (): Promise<boolean> => (await loadSources()).length > 0,
     /** Inside `serial`: a renamed project keeps its repositories; `to` null when it is deleted. */
     moveProject: async (from: string, to: string | null): Promise<void> => {

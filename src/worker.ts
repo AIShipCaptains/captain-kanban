@@ -28,6 +28,7 @@ import {
   TAG_COLORS_KEY,
   unlinkSession,
   updateTodo,
+  useColumns,
   visibleTodos,
   type AgentState,
   type Filter,
@@ -108,6 +109,8 @@ import {
   type SyncRecord
 } from './todofile'
 import { issueWork } from './issuework'
+import { shareWork } from './sharework'
+import { COLUMNS_KEY, landTodos, parseColumns, type Columns } from './columns'
 import { kebabName, parseTodoTxt } from './todotxt'
 import { readChunked, writeChunked } from './store'
 
@@ -248,11 +251,13 @@ export function pollPacer(
 let stopFiles: (() => Promise<void>) | undefined
 let stopPoll: (() => void) | undefined
 let stopIssues: (() => void) | undefined
+let stopShare: (() => void) | undefined
 
 /** Stops looking at the folders and writes pending files before the worker stops. */
 export async function deactivate(): Promise<void> {
   stopPoll?.()
   stopIssues?.()
+  stopShare?.()
   await stopFiles?.()
 }
 
@@ -268,6 +273,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   const windows = platform() === 'win32'
   const loadProjects = async (): Promise<Project[]> => parseProjects(await orca.storage.get(PROJECTS_KEY), windows)
   const loadRefs = async (): Promise<RefState> => parseRefState(await orca.storage.get(REFS_KEY))
+  const loadColumns = async (): Promise<Columns> => {
+    const columns = parseColumns(await orca.storage.get(COLUMNS_KEY))
+    useColumns(columns)
+    return columns
+  }
 
   function serial<T>(fn: () => Promise<T>): Promise<T> {
     const run = queue.then(fn)
@@ -279,7 +289,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const save = async (todos: Todo[], projects?: Project[]): Promise<Todo[]> => {
     const synced = syncProjects(todos, projects ?? (await loadProjects()))
     if (projects || synced.added) await orca.storage.set(PROJECTS_KEY, synced.projects)
-    const refs = withRefs(synced.todos, await loadRefs())
+    const refs = withRefs(landTodos(synced.todos, await loadColumns()), await loadRefs())
     await writeChunked(orca.storage, STORAGE_KEY, refs.todos)
     if (refs.changed) await orca.storage.set(REFS_KEY, refs.state)
     scheduleFiles()
@@ -815,7 +825,15 @@ export default function activate(orca: OrcaWorkerApi): void {
       workspaces(),
       orca.host.call('workspace.readContext').catch(() => null)
     ])
-    return { workspaces: list, focused: focusedIn(list, context)?.id ?? null }
+    const here = focusedIn(list, context)
+    if (here || !context) return { workspaces: list, focused: here?.id ?? null, here: here ? { name: context?.displayName || here.name, branch: here.branch, project: here.project, computer: null, known: true } : null }
+    // Orca does not list a paired computer's workspaces to plug-ins; that computer's own file does.
+    const there = share.find(context)
+    return {
+      workspaces: list,
+      focused: null,
+      here: { name: context.displayName, branch: context.branch || null, project: there?.workspace.project ?? null, computer: there?.computer ?? null, known: there !== null }
+    }
   })
 
   // The large view: the board editor in a tab of the focused workspace, on an empty `.captain/Captain board` kept out of git.
@@ -1068,6 +1086,37 @@ export default function activate(orca: OrcaWorkerApi): void {
     newId
   })
   stopIssues = issues.stop
+
+  const share = shareWork({
+    orca,
+    handle,
+    serial,
+    load,
+    save: (before, after, projects) => {
+      noteEdits(before, after)
+      return save(after, projects)
+    },
+    loadProjects,
+    flush: () => flush(),
+    forget: (key) => forget(key),
+    renameRecords: (from, to) => renameRecords(from, to),
+    wakeIssues: issues.wake,
+    newId
+  })
+  stopShare = share.stop
+
+  // `hidden`: columns not shown; their to-dos move to the column beside them. `names`: your own names for some.
+  handle('columns.set', (input) =>
+    serial(async () => {
+      const columns = parseColumns(input)
+      const before = await load()
+      await orca.storage.set(COLUMNS_KEY, columns)
+      const after = landTodos(before, columns).map((t, i) => (t === before[i] ? t : { ...t, updatedAt: Date.now() }))
+      noteEdits(before, after)
+      await save(after)
+      return columns
+    })
+  )
 
   /** Direct folders keep syncing independently of workspace discovery. */
   const foldersFor = async (projects: readonly Project[]): Promise<Folders> =>
@@ -2217,12 +2266,13 @@ export default function activate(orca: OrcaWorkerApi): void {
   )
 
   const refreshStatus = (): void => {
-    load()
+    loadColumns()
+      .then(load)
       .then((todos) => orca.host.call('statusBar.update', { id: STATUS_ITEM, ...statusBarText(todos), visible: true }))
       .catch((error: unknown) => orca.log(`Could not update the status bar item: ${error instanceof Error ? error.message : 'failed'}`))
   }
   orca.storage.onDidChange(({ key }) => {
-    if (key === STORAGE_KEY) refreshStatus()
+    if (key === STORAGE_KEY || key === COLUMNS_KEY) refreshStatus()
   })
   refreshStatus()
 }

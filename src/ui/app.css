@@ -3964,7 +3964,7 @@ html.dark[data-appearance='auto'] .segmented::before {
   gap: 6px;
   min-width: 0;
   margin: 2px 0 8px;
-  padding: 0 4px 0 8px;
+  padding: 0 8px;
   color: var(--text-3);
   font-size: 12px;
 }
@@ -5119,4 +5119,76 @@ body:has(.setup) :is(.notes, .notes-divider) {
 :is(.mine-btn, .person-add, .choice):focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 1px;
+}
+
+/* Columns, in Settings */
+.col-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.col-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.col-row .setting-input::placeholder {
+  color: var(--text);
+}
+
+.col-row.is-off .setting-input,
+.col-row.is-off .setting-input::placeholder {
+  color: var(--text-3);
+}
+
+.switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Your computers */
+.share-path {
+  overflow-wrap: anywhere;
+}
+
+.share-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+/* The open workspace and its project, over the list */
+.here {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 2px 0 8px;
+  padding: 0 4px 0 8px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.here svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.here-name {
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.here-link {
+  flex: none;
+  margin-left: auto;
 }

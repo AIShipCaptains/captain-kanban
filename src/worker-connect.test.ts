@@ -59,7 +59,7 @@ test('no workspaces: connect a folder by path, keep it over restart and write ed
   await writeFile(path, FIX_LOGIN)
   const results = { 'workspace.list': listing() }
   worker = await mountWorker(workerModule, { host: mockHost({ results }) })
-  assert.deepEqual(await worker.request('workspaces.list'), { workspaces: [], focused: null })
+  assert.deepEqual(await worker.request('workspaces.list'), { workspaces: [], focused: null, here: null })
   await worker.request('projects.add', { name: 'Web' })
   const connected = (await worker.request('projects.connect', { name: 'Web', path: dir })) as Connected
   assert.deepEqual([connected.project.repo, connected.project.folder, connected.read.added], [null, normalize(dir), 1])

@@ -2,6 +2,7 @@
 import { issuesUrl, PROVIDER_NAME, signInCommand, type IssueItem, type IssueRepo, type IssueSource } from '../issues'
 import type { Todo } from '../model'
 import { initials, isMe, isMine, peopleToAdd, personName, type People } from '../people'
+import type { ShareState } from '../share'
 import { esc } from './markdown'
 
 const icon = (inner: string, cls = ''): string => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`
@@ -117,7 +118,7 @@ function setupStep(v: SetupView, ago: (at: number) => string): { title: string; 
     return {
       title: 'Welcome aboard. What should we call you?',
       lead: 'So a to-do can be yours, and not only an agent’s.',
-      body: `<label class="field-label" for="i-me">Your name</label><input id="i-me" class="field" autocomplete="off" maxlength="60" placeholder="Your name" value="${esc(v.people.me)}" />${found}`
+      body: `<label class="field-label" for="i-me">Your name</label><input id="i-me" class="field" autocomplete="off" maxlength="60" placeholder="Your name" value="${esc(v.people.me)}" />${found}<p class="setup-note">Already using it on another computer? <button class="link-btn" type="button" data-action="share">Bring its to-dos here</button></p>`
     }
   }
   if (v.step === 1) {
@@ -155,6 +156,41 @@ export function setupHtml(v: SetupView, ago: (at: number) => string): string {
 <div class="setup-foot">${v.step ? '<button class="text-btn" type="button" data-action="setup-back">Back</button>' : '<span></span>'}<button class="start-btn is-main" type="button" data-action="${last ? 'setup-done' : 'setup-next'}">${last ? 'Open my to-dos' : v.step === 1 && !v.connected ? 'Not now' : 'Next'}</button></div>
 </div>`
 }
+
+// ── Your computers ──
+
+/** `share`: null while off, undefined while asking. */
+export type ShareView = {
+  share: { name: string; folder: string } | null | undefined
+  name: string
+  places: readonly { label: string; folder: string; computers: readonly string[] }[]
+  state: ShareState
+  busy: boolean
+}
+const COMPUTER = icon('<rect class="can-fill" x="2" y="3" width="12" height="8" rx="1.5"/><path d="M5.5 13.5h5"/>')
+
+function shareOnHtml(v: ShareView, share: { name: string; folder: string }, ago: (at: number) => string): string {
+  const row = (name: string, hint: string): string => `<li class="repo-row"><span class="repo-mark">${COMPUTER}</span><span class="setting-text"><span class="setting-name">${esc(name)}</span><span class="setting-hint">${esc(hint)}</span></span></li>`
+  const peers = v.state.peers.map((p) => row(p.name, `Last change ${ago(p.at)}`)).join('')
+  const alone = peers ? '' : '<p class="setup-note">No other computer here yet. On the other one, open Captain Kanban, then Settings › Your computers, and choose the same folder.</p>'
+  return `<ul class="repo-list">${row(share.name, 'This computer')}${peers}</ul>${alone}
+${v.state.error ? `<p class="setup-note is-error" role="alert">${esc(v.state.error)}</p>` : ''}
+<p class="setup-note">Folder: <span class="share-path">${esc(share.folder)}</span></p>
+<div class="share-actions"><button class="start-btn is-plain" type="button" data-action="share-now"${v.busy ? ' disabled' : ''}>${v.busy ? 'Syncing…' : 'Sync now'}</button><button class="text-btn" type="button" data-action="share-stop" title="Your to-dos stay on this computer"${v.busy ? ' disabled' : ''}>Stop on this computer</button></div>`
+}
+
+function shareOffHtml(v: ShareView): string {
+  const places = v.places.map((p) => `<li class="repo-row"><span class="repo-mark">${COMPUTER}</span><span class="setting-text"><span class="setting-name">${esc(p.label)}</span><span class="setting-hint" title="${esc(p.folder)}">${p.computers.length ? `Already used by ${esc(p.computers.join(', '))}` : 'A Captain Kanban folder'}</span></span><button class="start-btn is-plain" type="button" data-action="share-start" data-value="${esc(p.folder)}"${v.busy ? ' disabled' : ''}>${v.busy ? 'Syncing…' : 'Use this'}</button></li>`).join('')
+  return `${places ? `<ul class="repo-list">${places}</ul>` : ''}
+<label class="field-label" for="i-share">${places ? 'Another folder' : 'A folder both computers have'}</label>
+<div class="field-row"><input id="i-share" class="field" autocomplete="off" spellcheck="false" placeholder="~/Dropbox/Captain Kanban" maxlength="500"${v.busy ? ' disabled' : ''} /><button class="start-btn is-plain" type="button" data-action="share-start-path"${v.busy ? ' disabled' : ''}>Use this</button></div>
+<p class="setup-note">To-dos already on both computers are put together; nothing is replaced. Anyone who can open that folder can read them.</p>`
+}
+
+export const sharePageHtml = (nav: string, v: ShareView, ago: (at: number) => string): string => `${nav}
+<h1 class="page-title">Your computers</h1>
+<p class="connect-lead">Have the same to-dos on each computer. They go through a folder you already keep in sync, such as Dropbox or iCloud Drive. Choose the same one on each.</p>
+${v.share === undefined ? '<p class="setup-note" role="status">Looking for your synced folders…</p>' : v.share ? shareOnHtml(v, v.share, ago) : shareOffHtml(v)}`
 
 // ── People ──
 

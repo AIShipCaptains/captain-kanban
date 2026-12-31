@@ -128,7 +128,7 @@ export type SyncResult = { todos: Todo[]; items: IssueItems; added: number; upda
  * changed on the issue follows only while the to-do still holds what the issue last said; a closed issue ticks its
  * to-do, a reopened one makes it ready again. A to-do deleted here stays deleted. Nothing here changes an issue.
  */
-export function applyIssues(todos: readonly Todo[], project: string, known: IssueItems, issues: readonly Issue[], now: number, newId: () => string): SyncResult {
+export function applyIssues(todos: readonly Todo[], project: string, known: IssueItems, issues: readonly Issue[], now: number, newId: (issue: Issue) => string): SyncResult {
   const byId = new Map(todos.map((t) => [t.id, t]))
   const items: Record<string, IssueItem> = {}
   const ignored = new Set(known.ignored)
@@ -160,8 +160,11 @@ export function applyIssues(todos: readonly Todo[], project: string, known: Issu
     if (!id) {
       if (issue.state === 'closed' || ignored.has(issue.number)) continue
       const { priority, status, tags } = readLabels(issue.labels)
+      const wanted = newId(issue)
+      let fresh = wanted
+      for (let i = 2; next.some((t) => t.id === fresh); i++) fresh = `${wanted}-${i}`
       const todo: Todo = {
-        id: newId(),
+        id: fresh,
         ref: '',
         title: issue.title,
         status,
@@ -252,3 +255,6 @@ export function parseIssueRepos(value: unknown): IssueRepo[] {
 /** What the person types in a terminal to let the tool in. */
 export const signInCommand = (r: Pick<Remote, 'provider' | 'host'>, access: Access): string =>
   `${access === 'missing' ? `brew install ${TOOL[r.provider]} && ` : ''}${TOOL[r.provider]} auth login --hostname ${r.host}`
+
+/** One name for a repository, the same on every computer. */
+export const remoteKey = (r: Remote): string => `${r.provider} ${r.host} ${r.path.toLowerCase()}`

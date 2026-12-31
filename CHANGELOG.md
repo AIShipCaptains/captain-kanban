@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.2.0] - 2026-12-31
+
+### Added
+
+- **Your computers**: the same to-dos, projects, notes and columns on each computer, through a folder you already keep in sync, such as Dropbox or iCloud Drive. Turn it on in Settings, on each one.
+- **Columns**: hide the ones you don't use and give the others your own names, in Settings.
+- The open workspace now shows above the list, with the project it is linked to, or a button to link it.
+
+### Changed
+
+- Rows and cards no longer show a link to the repository or the issue; it is in the details.
+
 ## [0.1.0] - 2026-12-31
 
 ### Added

@@ -67,7 +67,15 @@ export const STATUS_NAME: Record<Status, string> = {
   review: 'In review',
   done: 'Done'
 }
-export const ACTIVE: readonly Status[] = ['ready', 'doing', 'review']
+export const COLUMN_DEFAULT: Readonly<Record<Status, string>> = { ...STATUS_NAME }
+/** What Active shows; without a Ready column the backlog is what is next, so it counts too. */
+let active: readonly Status[] = ['ready', 'doing', 'review']
+
+/** Puts the columns' names, and what Active means, into effect. */
+export function useColumns(columns: { hidden: readonly Status[]; names: Partial<Record<Status, string>> }): void {
+  Object.assign(STATUS_NAME, COLUMN_DEFAULT, columns.names)
+  active = columns.hidden.includes('ready') ? ['backlog', 'doing', 'review'] : ['ready', 'doing', 'review']
+}
 
 export const TEXT_FIELDS = ['description', 'notes'] as const
 export type TextField = (typeof TEXT_FIELDS)[number]
@@ -450,7 +458,7 @@ export function matchesPriority(todo: Todo, priority: PriorityFilter): boolean {
 
 export function matchesStatus(todo: Todo, filter: Filter): boolean {
   if (filter === 'all') return true
-  if (filter === 'active') return ACTIVE.includes(todo.status)
+  if (filter === 'active') return active.includes(todo.status)
   return todo.status === filter
 }
 
@@ -628,7 +636,7 @@ export function counts(todos: readonly Todo[]): Record<Filter | Status | 'open',
   const done = by('done')
   const backlog = by('backlog')
   return {
-    active: todos.length - done - backlog,
+    active: todos.filter((t) => matchesStatus(t, 'active')).length,
     backlog,
     done,
     all: todos.length,
@@ -642,8 +650,8 @@ export function counts(todos: readonly Todo[]): Record<Filter | Status | 'open',
 export function statusBarText(todos: readonly Todo[]): { text: string; tooltip: string } {
   const n = counts(todos)
   const parts = [n.open ? `${n.open} open` : 'No open to-dos']
-  if (n.doing) parts.push(`${n.doing} in progress`)
-  if (n.review) parts.push(`${n.review} in review`)
+  if (n.doing) parts.push(`${n.doing} ${STATUS_NAME.doing.toLowerCase()}`)
+  if (n.review) parts.push(`${n.review} ${STATUS_NAME.review.toLowerCase()}`)
   return { text: parts.join(' · '), tooltip: 'Captain Kanban: toggle sidebar' }
 }
 

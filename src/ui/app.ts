@@ -60,10 +60,12 @@ import { parseRefState, REFS_KEY, type RefState } from '../refs'
 import { CONFLICTS_KEY, FOLDER_STATUS_KEY, parseConflicts, parseFolderStatuses, TODO_DIR, type Conflict, type FolderStatuses, type RefreshSummary } from '../todofile'
 import { coalesceReload, readChunked } from '../store'
 import { CATALOG_URL, parseUpdateCheck, RELEASES_URL, type UpdateCheck } from '../version'
+import { COLUMNS_KEY, isShown, landing, landTodos, parseColumns, type Columns } from '../columns'
+import { parseShareState, SHARE_STATE_KEY } from '../share'
 import { itemsKey, parseIssueRepos, parseItems, parseSources, SOURCES_KEY, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
 import { cleanPeople, isMe, isMine, parsePeople, PEOPLE_KEY, type People } from '../people'
 import { copyText } from './clipboard'
-import { detailsIssueHtml, detailsPeopleHtml, ICONS, issuesPageHtml, mineHtml, SETUP_STEPS, setupHtml, type IssueView, type RepoView } from './setup'
+import { detailsIssueHtml, detailsPeopleHtml, ICONS, issuesPageHtml, mineHtml, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
 import { AGENT_BRIEF, guideHtml } from './guide'
 import { continueList, lineEndOffset } from './markdown'
 import {
@@ -105,6 +107,9 @@ import {
   ago,
   refreshOf,
   setPeople,
+  setColumns,
+  hereHtml,
+  type Here,
   listHtml,
   parentItems,
   parentLinkHtml,
@@ -197,11 +202,11 @@ function parseWorkspaces(value: unknown): { workspaces: WorkspaceOption[]; focus
   return { workspaces, focused: typeof r.focused === 'string' ? r.focused : null }
 }
 
-/** The focused row of `workspaces.list`, with its repo (`project`). */
-function focusedRow(value: unknown): { project: string | null } | null {
-  const { workspaces, focused } = fieldsOf(value)
-  const row = Array.isArray(workspaces) ? workspaces.map(fieldsOf).find((w) => typeof focused === 'string' && w.id === focused) : undefined
-  return row ? { project: typeof row.project === 'string' && row.project ? row.project : null } : null
+/** The open workspace of `workspaces.list`, with its repo (`project`). */
+function parseHere(value: unknown): Here | null {
+  const h = fieldsOf(fieldsOf(value).here)
+  const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+  return typeof h.name === 'string' ? { name: h.name, branch: text(h.branch), project: text(h.project), computer: text(h.computer), known: h.known === true } : null
 }
 
 function parseRecent(value: unknown): PastSession[] {
@@ -324,6 +329,11 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   /** The repository picker, on the Issues page and in the setup. */
   let repoView: RepoView = { repos: null, without: [], error: null, busy: null, copied: null }
   let repoLooks = 0
+  let shareView: ShareView = { share: undefined, name: '', places: [], state: parseShareState(null), busy: false }
+  let columns: Columns = parseColumns(null)
+  /** The open workspace, and whether its project is being linked. */
+  let here: Here | null = null
+  let linking = false
   let setupStep = 0
   /** The issue change waiting for its second click. */
   let issueAsk: { id: string; what: 'close' | 'assign'; busy: boolean } | null = null
@@ -446,7 +456,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
   const page = (): Page | null => {
     const { kind } = current(history)
-    return kind === 'settings' || kind === 'projects' || kind === 'guide' || kind === 'connect' || kind === 'issues' || kind === 'setup' ? kind : null
+    return kind === 'settings' || kind === 'projects' || kind === 'guide' || kind === 'connect' || kind === 'issues' || kind === 'setup' || kind === 'share' ? kind : null
   }
 
   const layoutNow = (): Layout => (mode === 'panel' ? ui.layout : ui.tabLayout)
@@ -538,7 +548,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       // A focused project not yet connected offers a folder when it has no to-dos.
       const focused = scope.startsWith('project:') ? projects.find((p) => `project:${p.name}`.toLowerCase() === scope.toLowerCase()) : undefined
       const offer = focused && !isConnected(focused) ? focused.name : null
-      paint(list, offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer))
+      paint(list, hereHtml(here, projects, scope, linking) + offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer))
       const footer = asBoard ? '' : footHtml({ done: inScope.filter((t) => t.status === 'done').length, clearing: confirmingClear, none: scope === 'none' ? inScope.length : 0, confirmingNone: confirmingDeleteAll })
       paint(foot, footer)
       foot.hidden = footer === ''
@@ -564,7 +574,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const fresh = detailsView.dataset.id !== key
     if (fresh) detailsView.dataset.id = key
     if (kind !== 'projects') {
-      const typing = detailsView.querySelector('#c-new, #c-folder, #s-folder, #i-me:focus, #i-url:focus')
+      const typing = detailsView.querySelector('#c-new, #c-folder, #s-folder, #i-me:focus, #i-url:focus, #i-share:focus, .col-name:focus')
       if (!fresh && typing && document.activeElement === typing && (typing.id !== 'c-new' || connectPage?.naming)) return
       const html =
         kind === 'guide'
@@ -573,13 +583,15 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
             ? connectHtml(nav)
             : kind === 'issues'
               ? issuesPageHtml(nav, repoView, agoNow)
+              : kind === 'share'
+              ? sharePageHtml(nav, shareView, agoNow)
               : kind === 'setup'
                 ? setupHtml({ step: setupStep, people, repos: repoView, look: ui.look, icons: ui.icons, agent: ui.agent, agents: agentItems(), connected: sources.length }, agoNow)
-                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version }, nav)
+                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version, columns, share: shareView.share != null }, nav)
       if (fresh) {
         detailsView.innerHTML = html
         // A long page starts at its top, wherever the view before was scrolled.
-        if ((kind === 'guide' && !guideSection) || kind === 'setup' || kind === 'issues') for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
+        if ((kind === 'guide' && !guideSection) || kind === 'setup' || kind === 'issues' || kind === 'share') for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
       } else if (drawn.get(detailsView) !== html) morphTo(detailsView, html)
       drawn.set(detailsView, html)
       if (kind === 'guide' && guideSection) {
@@ -682,6 +694,71 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         lookForRepos()
         render()
       })
+  }
+
+  function loadShare(): void {
+    orca.plugin.request('share.status').then(
+      (answer) => {
+        const r = fieldsOf(answer)
+        const on = fieldsOf(r.share)
+        const places = (Array.isArray(r.places) ? r.places : []).map(fieldsOf).flatMap((p) =>
+          typeof p.label === 'string' && typeof p.folder === 'string' ? [{ label: p.label, folder: p.folder, computers: Array.isArray(p.computers) ? p.computers.filter((c): c is string => typeof c === 'string') : [] }] : []
+        )
+        shareView = {
+          ...shareView,
+          share: typeof on.folder === 'string' ? { folder: on.folder, name: String(on.name ?? '') } : null,
+          name: typeof r.name === 'string' ? r.name : '',
+          places,
+          state: parseShareState(r.state)
+        }
+        render()
+      },
+      () => undefined
+    )
+  }
+
+  function askShare(name: 'share.start' | 'share.stop' | 'share.now', input: { folder?: string } = {}): void {
+    if (shareView.busy) return
+    shareView = { ...shareView, busy: true }
+    render()
+    run(
+      orca.plugin.request(name, input, { timeoutMs: 60_000 }).finally(() => {
+        shareView = { ...shareView, busy: false }
+        reloadTodos()
+        loadShare()
+      })
+    )
+  }
+
+  function shareTyped(): void {
+    const folder = detailsView.querySelector<HTMLInputElement>('#i-share')?.value.trim()
+    if (folder) askShare('share.start', { folder })
+  }
+
+  /** Shown at once; the worker moves the to-dos of a hidden column. */
+  function saveColumns(next: Columns): void {
+    columns = parseColumns(next)
+    setColumns(columns)
+    todos = landTodos(todos, columns)
+    render()
+    run(orca.plugin.request('columns.set', columns))
+  }
+
+  /** Links the open workspace's repository to the project named like it, or a new one. */
+  function linkHere(): void {
+    const repo = here?.project
+    if (!repo || linking) return
+    const name = repo.slice(repo.lastIndexOf('/') + 1)
+    const old = projects.find((p) => p.name.toLowerCase() === name.toLowerCase())
+    if (old?.repo) return openPage('projects')
+    linking = true
+    render()
+    run(
+      orca.plugin.request(old ? 'projects.update' : 'projects.add', { name: old?.name ?? name, repo }).finally(() => {
+        linking = false
+        reloadTodos()
+      })
+    )
   }
 
   function connectTyped(): void {
@@ -1629,7 +1706,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   /** Ticking done shows the tick where the to-do is for a beat, then it leaves (`leave`); ticking again in the beat restores its status. Unticking is immediate. */
   function toggle(todo: Todo, box: HTMLElement): void {
     const focused = document.activeElement === box
-    const status = leaving.get(todo.id) ?? toggledStatus(todo)
+    const status = leaving.get(todo.id) ?? landing(columns, toggledStatus(todo))
     release(todo.id)
     if (status === 'done') {
       leaving.set(todo.id, todo.status)
@@ -1697,20 +1774,24 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   /** The to-dos, the project records, their folder status and skipped edits, which change together. */
   async function loadTodos(): Promise<void> {
-    const [stored, records, status, skipped, refs, who, from] = await Promise.all([
+    const [stored, records, status, skipped, refs, who, from, cols] = await Promise.all([
       readChunked(orca.storage, STORAGE_KEY),
       orca.storage.get(PROJECTS_KEY),
       orca.storage.get(FOLDER_STATUS_KEY),
       orca.storage.get(CONFLICTS_KEY),
       orca.storage.get(REFS_KEY),
       orca.storage.get(PEOPLE_KEY),
-      orca.storage.get(SOURCES_KEY)
+      orca.storage.get(SOURCES_KEY),
+      orca.storage.get(COLUMNS_KEY)
     ])
     const next = parseSources(from)
     const held = await Promise.all(next.map(async (s) => [s.id, parseItems(await orca.storage.get(itemsKey(s.id)))] as const))
     sources = next
     issueItems = Object.fromEntries(held)
     people = parsePeople(who)
+    columns = parseColumns(cols)
+    setColumns(columns)
+    if (ui.filter === 'backlog' && !isShown(columns, 'backlog')) ui = { ...ui, filter: 'active' }
     // The picker shows each repository as last read.
     if (repoView.repos) repoView = { ...repoView, repos: repoView.repos.map((r) => ({ ...r, source: sources.find((s) => s.provider === r.provider && s.host === r.host && s.path === r.path) ?? null })) }
     todos = parseTodos(stored)
@@ -1772,6 +1853,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       if (id) loadWorkspaces()
       if (to === 'projects' || to === 'connect') loadRepos()
       if (to === 'issues' || to === 'setup') lookForRepos()
+      if (to === 'share') loadShare()
       issueAsk = null
     }
     // The closing drawer and scrim are hidden by `render`; copies of them slide away.
@@ -2229,6 +2311,31 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       case 'set-agent':
         saveUi({ agent: parseUi({ agent: value }).agent })
         break
+      case 'share':
+        openPage('share')
+        break
+      case 'share-start':
+        if (value) askShare('share.start', { folder: value })
+        break
+      case 'share-start-path':
+        shareTyped()
+        break
+      case 'share-stop':
+        askShare('share.stop')
+        break
+      case 'share-now':
+        askShare('share.now')
+        break
+      case 'set-column':
+        if (isStatus(value)) saveColumns({ ...columns, hidden: isShown(columns, value) ? [...columns.hidden, value] : columns.hidden.filter((s) => s !== value) })
+        break
+      case 'here-show':
+        if (value) pickMenu('scope', `project:${value}`)
+        render()
+        break
+      case 'here-link':
+        linkHere()
+        break
       case 'issues-look':
         lookForRepos()
         render()
@@ -2441,6 +2548,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (event.target instanceof HTMLInputElement && event.target.id === 'd-project') saveProject(event.target)
     if (event.target instanceof HTMLInputElement && event.target.id === 's-folder') saveDefaultFolder(event.target)
     if (event.target instanceof HTMLInputElement && event.target.id === 'i-me') saveMe(event.target)
+    if (event.target instanceof HTMLInputElement && isStatus(event.target.dataset.status) && event.target.classList.contains('col-name')) {
+      saveColumns({ ...columns, names: { ...columns.names, [event.target.dataset.status]: event.target.value } })
+    }
     if (event.target instanceof HTMLInputElement && event.target.classList.contains('proj-prefix-input')) savePrefix(event.target)
   })
   detailsView.addEventListener('focusin', (event) => {
@@ -2481,8 +2591,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       }
       return
     }
-    // Enter saves the Default folder, through its change on blur.
-    if (field instanceof HTMLInputElement && field.id === 's-folder') {
+    if (field instanceof HTMLInputElement && field.id === 'i-share') {
+      if (event.key === 'Enter' && !event.isComposing) shareTyped()
+      return
+    }
+    // Enter saves the Default folder or a column's name, through its change on blur.
+    if (field instanceof HTMLInputElement && (field.id === 's-folder' || field.classList.contains('col-name'))) {
       if (event.key === 'Enter' && !event.isComposing) field.blur()
       return
     }
@@ -2927,13 +3041,18 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   // External changes wait for our in-flight writes (see `run`), so nothing flips back.
   orca.storage.onDidChange(({ key }) => {
     // Only the to-dos' index key; a part's write or delete is not watched.
-    if (key === STORAGE_KEY || key === PROJECTS_KEY || key === FOLDER_STATUS_KEY || key === CONFLICTS_KEY || key === REFS_KEY || key === PEOPLE_KEY || key === SOURCES_KEY || key.startsWith('issues.items.')) {
+    if (key === STORAGE_KEY || key === PROJECTS_KEY || key === FOLDER_STATUS_KEY || key === CONFLICTS_KEY || key === REFS_KEY || key === PEOPLE_KEY || key === SOURCES_KEY || key === COLUMNS_KEY || key.startsWith('issues.items.')) {
       if (pending > 0) staleWhilePending = true
       else reloadTodos()
     }
     // A project connected elsewhere is no longer offered.
     if (key === PROJECTS_KEY) loadOffers()
     if (key === TAG_COLORS_KEY) void loadColors()
+    if (key === SHARE_STATE_KEY) {
+      loadShare()
+      followed = null
+      loadFollow()
+    }
     if (key === UI_KEY) void syncFollow()
   })
   orca.settings.onDidChange(({ key }) => {
@@ -2947,17 +3066,18 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     loadFollow()
   })
 
-  /** While following, lists the workspaces once per focused workspace for its repo. */
+  /** Lists the workspaces once per focused workspace, for its repository. */
   function loadFollow(): void {
     const key = focusKey
-    if (!ui.follow || key === undefined || followed?.key === key) return
+    if (key === undefined || followed?.key === key) return
     orca.plugin
       .request('workspaces.list')
       .catch(() => null)
       .then((result) => {
         if (key !== focusKey) return
         const before = scopeNow()
-        followed = { key, row: focusedRow(result) }
+        here = parseHere(result)
+        followed = { key, row: here }
         // A new focus starts unfiltered.
         if (scopeNow() !== before) {
           priority = 'any'
@@ -2986,6 +3106,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     loadOffers()
     void loadDefaultFolder()
     void loadVersion()
+    loadShare()
     // A fresh install opens the setup once; the worker decides and keeps the flag.
     if (mode === 'panel' && fieldsOf(await orca.plugin.request('guide.firstRun').catch(() => null)).show === true) openPage('setup')
   }
