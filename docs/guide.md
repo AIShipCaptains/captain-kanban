@@ -51,6 +51,10 @@ The line above the list names the workspace open in Orca and the project linked 
 
 In **Settings › Columns**, switch off a column you don't use, or type another name for it. Its to-dos move to the column before it, or after it if there is none; showing it again does not move them back. Done always shows, and so does at least one other. With Ready hidden, **Active** includes the backlog. Agents and files still use the usual names, such as `ready` and `doing`.
 
+## The `<>` button
+
+Orca shows two buttons beside the path of a board tab: the board, and `<>`, the text of the file behind it. They are Orca's own. That file is empty on purpose, because your to-dos are not kept in it, so `<>` has nothing to show. Press the other button to come back to the board.
+
 ## For agents
 
 A column that hands its to-dos to agents. Turn it on in **Settings › For agents column**.
@@ -265,7 +269,7 @@ Change them in Orca's Settings or on Captain Kanban's own Settings page, behind 
 
 ### Version and updates
 
-The last row of Captain Kanban's Settings, in the sidebar and the large view, shows the installed version, as written in the `orca-plugin.json` it shipped with. **Check for updates** asks GitHub for this repository's latest stable release (pre-releases and drafts never count) and says:
+**Settings › Info**, in the sidebar and the large view, shows the installed version, as written in the `orca-plugin.json` it shipped with. **Check for updates** asks GitHub for this repository's latest stable release (pre-releases and drafts never count) and says:
 
 - **Up to date**: this copy is the latest release.
 - **vX.Y.Z is out**: a newer release exists. **Get update** opens the steps: update it in Orca under **Settings › Plugins**. **Release notes** opens the release on GitHub.

@@ -4537,7 +4537,74 @@ html.dark[data-appearance='auto'] .segmented::before {
   white-space: nowrap;
 }
 
-/* Settings: the Version row; its button, and a newer release's actions, wrap under the text when narrow. */
+/* Settings and Info: two tabs in place of the page title. */
+.page-tabs {
+  display: flex;
+  gap: 18px;
+}
+
+.page-tab {
+  padding: 0 0 4px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-3);
+}
+
+.page-tab:hover {
+  color: var(--text);
+}
+
+.page-tab.is-on {
+  border-color: currentColor;
+  color: var(--text);
+}
+
+.info-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 12px;
+  padding: 10px 6px 14px;
+}
+
+.info-head .mark {
+  grid-row: span 2;
+  width: 40px;
+  height: 40px;
+}
+
+.info-name,
+.info-head .setting-hint {
+  margin: 0;
+}
+
+.info-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.info-h {
+  margin: 26px 6px 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.info-text {
+  margin: 0 6px 8px;
+  color: var(--text-2);
+}
+
+.info-credit {
+  margin-top: 18px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+a.setting-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Info: the Version row; its button, and a newer release's actions, wrap under the text when narrow. */
 .setting-version {
   flex-wrap: wrap;
   row-gap: 8px;

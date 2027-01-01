@@ -48,7 +48,7 @@ List or board, projects, labels, priorities, sub-issues, checklists, notes, addr
 
 ## Updating
 
-Update it in Orca under **Settings › Plugins**, or run `orca plugin update --all`, which updates every plugin you have. **Check for updates** in Captain Kanban's Settings asks GitHub for the latest version, only when you click.
+Update it in Orca under **Settings › Plugins**, or run `orca plugin update --all`, which updates every plugin you have. **Check for updates** in Captain Kanban's **Settings › Info** asks GitHub for the latest version, only when you click.
 
 ## Privacy
 

@@ -68,6 +68,7 @@ import { copyText } from './clipboard'
 import { cardText } from './links'
 import { commentsHtml, type CommentsView, detailsIssueHtml, detailsPeopleHtml, type IssueAction, newIssueHtml, replyActionsHtml, ICONS, issuesPageHtml, mineHtml, phonePageHtml, type PhoneView, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
 import { AGENT_BRIEF, guideHtml } from './guide'
+import { infoHtml } from './info'
 import { continueList, lineEndOffset, renderMarkdown } from './markdown'
 import {
   agentItems,
@@ -482,7 +483,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
   const page = (): Page | null => {
     const { kind } = current(history)
-    return kind === 'settings' || kind === 'projects' || kind === 'guide' || kind === 'connect' || kind === 'issues' || kind === 'setup' || kind === 'share' || kind === 'phone' ? kind : null
+    return kind === 'settings' || kind === 'projects' || kind === 'guide' || kind === 'connect' || kind === 'issues' || kind === 'setup' || kind === 'share' || kind === 'phone' || kind === 'info' ? kind : null
   }
 
   const layoutNow = (): Layout => (mode === 'panel' ? ui.layout : ui.tabLayout)
@@ -614,15 +615,17 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
               ? issuesPageHtml(nav, repoView, agoNow)
               : kind === 'share'
               ? sharePageHtml(nav, shareView, agoNow)
+              : kind === 'info'
+              ? infoHtml(nav, version)
               : kind === 'phone'
               ? phonePageHtml(nav, phoneView, shareView.name, shareView.share ? shareView.state.peers.map((p) => p.name) : [])
               : kind === 'setup'
                 ? setupHtml({ step: setupStep, people, repos: repoView, look: ui.look, icons: ui.icons, agent: ui.agent, agents: agentItems(), connected: sources.length }, agoNow)
-                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version, columns, share: shareView.share != null, phone: phoneView.on === true, computer: shareView.name, computers, menu }, nav)
+                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, columns, share: shareView.share != null, phone: phoneView.on === true, computer: shareView.name, computers, menu }, nav)
       if (fresh) {
         detailsView.innerHTML = html
         // A long page starts at its top, wherever the view before was scrolled.
-        if ((kind === 'guide' && !guideSection) || kind === 'setup' || kind === 'issues' || kind === 'share' || kind === 'phone') for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
+        if ((kind === 'guide' && !guideSection) || kind === 'setup' || kind === 'issues' || kind === 'share' || kind === 'phone' || kind === 'info') for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
       } else if (drawn.get(detailsView) !== html) morphTo(detailsView, html)
       drawn.set(detailsView, html)
       if (kind === 'guide' && guideSection) {
@@ -2619,6 +2622,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         break
       case 'settings':
         openPage('settings')
+        break
+      case 'info':
+        openPage('info')
         break
       case 'open-projects':
         openPage('projects')

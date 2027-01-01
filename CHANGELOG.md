@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.7.0] - 2027-01-01
+
+### Added
+
+- **Info**, a tab in Settings: the version and its update check, help, and who makes Captain Kanban.
+- The guide explains Orca's `<>` button beside a board tab, which shows the empty file behind it.
+
 ## [0.6.0] - 2027-01-01
 
 Update every computer that shares a board together: 0.5.0 does not know the new column and would move its to-dos to Ready.

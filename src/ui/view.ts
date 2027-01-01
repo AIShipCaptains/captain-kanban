@@ -836,7 +836,7 @@ export function paletteHtml(tag: string, current: TagColor, action = 'tag-color'
 
 const BACK_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>'
 const CLOSE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>'
-const NEXT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>'
+export const NEXT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>'
 const DOTS_ICON = '<svg class="dots" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="0.9"/><circle cx="8" cy="8" r="0.9"/><circle cx="12.5" cy="8" r="0.9"/></svg>'
 const PLUS_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>'
 const PENCIL_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 3.4a1.4 1.4 0 0 1 2 2L6 12l-2.5.5L4 10z"/></svg>'
@@ -855,7 +855,7 @@ export function pageNavHtml(mode: 'panel' | 'board', from: 'Settings' | 'Project
 
 /** Where sub-issues show in the list: their own status group, or under their parent. */
 export type SubsMode = 'status' | 'parent'
-export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; version?: VersionView; look?: Look; icons?: Icons; me?: string; issues?: number; columns?: Columns; share?: boolean; phone?: boolean; computer?: string; computers?: Computers; menu?: { name: string; active: number } | null }
+export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; look?: Look; icons?: Icons; me?: string; issues?: number; columns?: Columns; share?: boolean; phone?: boolean; computer?: string; computers?: Computers; menu?: { name: string; active: number } | null }
 
 /** The Version row: the shipped version (null until read) and the check the person last asked for, if any. */
 export type VersionView = { version: string | null; check: UpdateCheck | 'checking' | null }
@@ -889,7 +889,7 @@ export function versionStatus(v: VersionView, timeOf: (at: number) => string): s
 
 const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-/** The last Settings row: the version and Check for updates; a newer release adds Get update and Release notes. */
+/** The Info page's version row: the version and Check for updates; a newer release adds Get update and Release notes. */
 export function versionHtml(v: VersionView, timeOf: (at: number) => string = clock): string {
   const check = v.check
   const checking = check === 'checking'
@@ -942,6 +942,15 @@ export function agentSettingsHtml(on: boolean, c: Computers, menu: { name: strin
   return `<div class="setting"><span class="setting-text"><span class="setting-name" id="s-agents">For agents column</span><span class="setting-hint">Move a card there and an agent starts on it, in its own copy of the project. It is told not to merge or publish.${on && !isShown(columns, 'review') ? ` ${esc(COLUMN_DEFAULT.review)} is hidden, so finished cards stay in ${esc(STATUS_NAME.doing)}, marked Finished.` : ''}</span></span><button class="switch" type="button" role="switch" aria-checked="${on}" aria-labelledby="s-agents" data-action="set-agents"><span class="switch-knob"></span></button></div>${more}`
 }
 
+/** The two tabs at the top of Settings and Info. */
+export const settingsTabs = (now: 'settings' | 'info'): string =>
+  `<div class="page-tabs">${(['settings', 'info'] as const)
+    .map((t) => {
+      const name = t === 'info' ? 'Info' : 'Settings'
+      return t === now ? `<h1 class="page-title page-tab is-on">${name}</h1>` : `<button class="page-title page-tab" type="button" data-action="${t}">${name}</button>`
+    })
+    .join('')}</div>`
+
 /** One row per setting: its name, a one-line hint and its control. */
 export function settingsHtml(s: SettingsView, nav: string): string {
   const subs = s.subs ?? 'status'
@@ -960,7 +969,7 @@ export function settingsHtml(s: SettingsView, nav: string): string {
     )
     .join('')
   return `${nav}
-<h1 class="page-title">Settings</h1>
+${settingsTabs('settings')}
 ${s.computer ? `<p class="on-computer"><span>On <b>${esc(s.computer)}</b></span></p>\n` : ''}<div class="settings">
   <button class="setting setting-link" type="button" data-action="issues">
     <span class="setting-text"><span class="setting-name">Issues</span><span class="setting-hint">GitHub and GitLab repositories.</span></span>
@@ -1010,7 +1019,6 @@ ${s.computer ? `<p class="on-computer"><span>On <b>${esc(s.computer)}</b></span>
     <span class="setting-text"><span class="setting-name">Guide</span><span class="setting-hint">How it works, and instructions for your agent.</span></span>
     <span class="setting-value">${NEXT_ICON}</span>
   </button>
-  ${versionHtml(s.version ?? { version: null, check: null })}
 </div>`
 }
 

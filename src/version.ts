@@ -5,7 +5,9 @@ export const REPO = 'AIShipCaptains/captain-kanban'
 /** GitHub's latest release: never a draft or a pre-release. */
 export const LATEST_API = `https://api.github.com/repos/${REPO}/releases/latest`
 export const RELEASES_URL = `https://github.com/${REPO}/releases/latest`
-/** How to update; it is not in Orca's plugin directory. */
+export const SOURCE_URL = `https://github.com/${REPO}`
+export const ISSUES_PAGE = `https://github.com/${REPO}/issues`
+/** How to update. */
 export const CATALOG_URL = `https://github.com/${REPO}#updating`
 export const CHECK_TIMEOUT_MS = 8000
 /** A release answer is a few KB; anything past this is not one. */

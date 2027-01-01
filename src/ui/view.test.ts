@@ -1,4 +1,5 @@
 import { assert, test } from 'orca/testing'
+import { infoHtml } from './info'
 import { TAG_COLORS, tagColor, type Session, type Status, type Todo } from '../model'
 import type { FileTodo } from '../todofile'
 import { linkIcon } from './links'
@@ -625,7 +626,7 @@ test('the header’s ? opens the Guide and its gear Settings, each lit while its
 
 test('settings: one row each with a hint and its control; a page goes back to the list or to Settings', () => {
   const html = settingsHtml({ notes: false, projects: 3 }, pageNavHtml('panel', null))
-  assert.deepEqual(actions(html), ['close', 'issues', 'share', 'phone', 'set-look', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'set-column', 'set-column', 'set-column', 'set-column', 'set-agents', 'open-projects', 'setup', 'guide', 'check-update'])
+  assert.deepEqual(actions(html), ['close', 'info', 'issues', 'share', 'phone', 'set-look', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'set-column', 'set-column', 'set-column', 'set-column', 'set-agents', 'open-projects', 'setup', 'guide'])
   assert.match(html, /id="s-theme">Theme<\/span><span class="setting-hint">Light or dark for this panel\.<\/span>/)
   assert.match(html, /aria-checked="true" data-action="set-theme" data-value="auto">Match Orca<.*aria-checked="false" data-action="set-theme" data-value="light">Light</s)
   const light = settingsHtml({ notes: false, projects: 0, appearance: 'light' }, '')
@@ -1193,7 +1194,7 @@ test('settings: the Version row shows the shipped version and each check’s out
   assert.equal(button(idle), 'Check for updates')
   assert.match(idle, /<button class="version-check" type="button" data-action="check-update" aria-describedby="s-version-status">/)
   assert.equal(status(at(null, null)), '', 'nothing until the version is read')
-  assert.match(settingsHtml({ notes: true, projects: 0, version: { version: '0.5.1', check: null } }, ''), /Version<\/span><span class="setting-hint" id="s-version-status"[^>]*>v0\.5\.1</)
+  assert.match(infoHtml('', { version: '0.5.1', check: null }), /Version<\/span><span class="setting-hint" id="s-version-status"[^>]*>v0\.5\.1</)
 
   const checking = at('checking')
   assert.equal(status(checking), 'v0.5.1 · Checking GitHub…')
@@ -1278,4 +1279,15 @@ test('folder suggestions parse: lists and sampled survive, malformed entries go'
   ])
   assert.deepEqual(parsed.map(folderHint), ['1 list · 12 to-dos', '19 files · some need converting', 'Empty — new folder'])
   assert.deepEqual(parseSuggestions('nope'), [])
+})
+
+test('info: the version, help and AI Ship Captains, every link to a fixed https address', () => {
+  const html = infoHtml('', { version: '0.7.0', check: null })
+  assert.match(html, /v0\.7\.0/)
+  assert.match(html, /<h1 class="page-title page-tab is-on">Info<\/h1>/)
+  assert.match(html, /data-action="settings">Settings</)
+  const hrefs = [...html.matchAll(/data-href="([^"]*)"/g)].map((m) => m[1])
+  assert.ok(hrefs.length >= 8)
+  for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/(AIShipCaptains\/captain-kanban|0xskars\/todo-kanso))[^?]*$/)
+  assert.match(html, /Based on .*Todo Kanso<\/a> by 0xskars/)
 })

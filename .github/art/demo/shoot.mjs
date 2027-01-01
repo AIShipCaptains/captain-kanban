@@ -49,6 +49,9 @@ const SCENES = {
   'ck-phone': { page: 'panel', notesUi: { collapsed: true }, size: [420, 900], phone: true, steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="phone"]', '.qr')) },
   'ck-board-orca': { page: 'board', size: [1280, 800], scale: 1, ui: { look: 'orca', icons: 'filled' }, ready: '.who' },
   'ck-columns': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1250], columns: { hidden: ['ready'], names: { doing: 'At sea' } }, steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
+  'ck-info': { page: 'panel', notesUi: { collapsed: true }, size: [436, 1000], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
+  'ck-info-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1050], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
+  'ck-info-board': { page: 'board', size: [1280, 900], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
   'ck-columns-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1350], steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
   'ck-share-off': { page: 'panel', notesUi: { collapsed: true }, steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="share"]', '.repo-list')) },
   'ck-share-on': { page: 'panel', notesUi: { collapsed: true }, share: true, size: [300, 800], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="share"]', '.share-actions')) },
@@ -362,9 +365,10 @@ async function followingWeb(tab) {
   await tab.waitFor(() => document.querySelector('.scope-name')?.textContent === 'Web')
 }
 
-/** Settings, scrolled to its Version row. */
+/** Settings › Info, scrolled to its Version row. */
 async function openVersion(tab) {
-  await tab.click('[data-action="settings"]', '.setting-version')
+  await tab.click('[data-action="settings"]', '.settings')
+  await tab.click('[data-action="info"]', '.setting-version')
   await tab.waitFor(() => document.querySelector('#s-version-status')?.textContent.startsWith('v'))
   await tab.fit('.setting-version')
 }
@@ -383,7 +387,7 @@ async function checkUpdates(tab, settle = true) {
 /** Keyboard only: Tab to Check for updates, Enter, then Tab to Get update and Enter; focus stays put while it checks. */
 async function keyboardUpdate(tab) {
   await openVersion(tab)
-  await tab.call(() => document.querySelector('.setting-link[data-action="guide"]').focus())
+  await tab.call(() => document.querySelector('.page-tab[data-action="settings"]').focus())
   await tab.key('Tab')
   await tab.waitFor(() => document.activeElement?.dataset.action === 'check-update')
   await tab.key('Enter')

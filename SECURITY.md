@@ -24,6 +24,8 @@ Captain Kanban is a `trusted-worker` plugin: its worker runs as a Node.js proces
 
 **Check for updates** (`version.check`) makes one anonymous HTTPS request to `https://api.github.com/repos/AIShipCaptains/captain-kanban/releases/latest`. It sends no token, cookie or to-do data, follows no redirects and times out after 8 seconds. GitHub sees the host’s IP address. It never checks for updates in the background.
 
+**Settings › Info** links to this repository, Todo Kanso and shipcaptains.ai. Each is a fixed address with nothing about you in it, and opens in your browser only when you click it.
+
 **Get update** and **Release notes** open fixed pages (`https://github.com/AIShipCaptains/captain-kanban#updating`, `https://github.com/AIShipCaptains/captain-kanban/releases/latest`) in your browser through Orca, which may ask you first. Captain Kanban never downloads or installs an update itself.
 
 It asks Orca for:
