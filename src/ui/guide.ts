@@ -203,7 +203,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     items: [
       'One to-do per agent task, with the outcome in its description: the hand-off is all the agent gets.',
       'Use the address when you talk to an agent about a to-do.',
-      'Notes for scratch, to-dos for work.',
+      'Notes for scratch, to-dos for work, Links for addresses you open often. Paste one into the pane to keep it. Never one with a password or key in it.',
       'Connect a project to a folder (the folder button in the header, or Settings › Projects › Connect folder) when its to-dos belong in the repo; edits agents make there show within seconds.',
       'Look over In review before you mark it Done.'
     ]

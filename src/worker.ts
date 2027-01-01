@@ -43,6 +43,7 @@ import {
 } from './model'
 import { makeNote, NOTE_MAX, NOTES_KEY, readNotes, updateNote, type Note } from './notes'
 import { CONFIG_FILE, decideOffers, declaredFolder, DEFAULT_FOLDER_KEY, DISMISSED_KEY, parseConfig, parseDefaultFolder, parseDismissed, type RepoFolder } from './offers'
+import { cleanTitle, LINKS_KEY, moveLinks, ownerOf, readLinks, readUrl, type SavedLink } from './linkbook'
 import { findByRef, parseRefState, REFS_KEY, renamePrefix, retirePrefix, setPrefix, withRefs, type RefState } from './refs'
 import {
   absoluteFolder,
@@ -556,6 +557,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
       if (moved) await renameRecords(project.name.toLowerCase(), checked.name.toLowerCase())
       if (renamed) await issues.moveProject(project.name, checked.name)
+      if (renamed) await keepLinks(moveLinks(await readLinks(orca.storage), project.name, checked.name, Date.now()))
       if (!renamed) await orca.storage.set(PROJECTS_KEY, next)
       else {
         if (moved) await orca.storage.set(REFS_KEY, renamePrefix(await loadRefs(), project.name, checked.name))
@@ -577,6 +579,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       await orca.storage.set(REFS_KEY, retirePrefix(await loadRefs(), project.name))
       await save(removed.todos, removed.projects)
       await issues.moveProject(project.name, null)
+      await keepLinks(moveLinks(await readLinks(orca.storage), project.name, null, Date.now()))
       return { removed: 1, moved: removed.moved }
     })
   )
@@ -2297,6 +2300,62 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { notes: notes.filter((n) => n.id !== id), result: { removed: 1 } }
     })
   })
+
+  const keepLinks = async (links: SavedLink[]): Promise<void> => {
+    if (links.length || (await orca.storage.get(LINKS_KEY)) !== null) await writeChunked(orca.storage, LINKS_KEY, links)
+  }
+  /** What a request says of a link; what it leaves out is not changed. */
+  const linkPatch = async (input: unknown): Promise<Partial<Pick<SavedLink, 'url' | 'title' | 'project'>>> => {
+    const { url, title, project } = fields(input)
+    const read = url === undefined ? null : typeof url === 'string' ? readUrl(url) : 'url must be a web address'
+    if (typeof read === 'string') throw invalid(read)
+    if (title !== undefined && typeof title !== 'string') throw invalid('title must be a string')
+    const owner = project === undefined ? undefined : ownerOf(await loadProjects(), project)
+    if (project !== undefined && owner === undefined) throw invalid(`no project named ${String(project)}`)
+    return { ...(read ? { url: read.url } : {}), ...(title === undefined ? {} : { title: cleanTitle(title) }), ...(project === undefined ? {} : { project: owner }) }
+  }
+  const linkId = (input: unknown, links: readonly SavedLink[]): string => {
+    const { id } = fields(input)
+    if (!links.some((l) => l.id === id)) throw invalid('id must be a link id from links.list')
+    return id as string
+  }
+
+  handle('links.list', async (input) => {
+    const { project } = fields(input)
+    const links = await readLinks(orca.storage)
+    return project === undefined ? links : links.filter((l) => (l.project ?? '').toLowerCase() === String(project ?? '').toLowerCase())
+  })
+
+  handle('links.add', (input) =>
+    serial(async () => {
+      const { url, title = '', project = null } = await linkPatch(input)
+      if (!url) throw invalid('url must be a web address')
+      const now = Date.now()
+      const link: SavedLink = { id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, project, url, title, createdAt: now, updatedAt: now }
+      await keepLinks([...(await readLinks(orca.storage)), link])
+      return link
+    })
+  )
+
+  handle('links.update', (input) =>
+    serial(async () => {
+      const links = await readLinks(orca.storage)
+      const id = linkId(input, links)
+      const patch = await linkPatch(input)
+      const next = links.map((l) => (l.id === id ? { ...l, ...patch, updatedAt: Date.now() } : l))
+      await keepLinks(next)
+      return next.find((l) => l.id === id) ?? null
+    })
+  )
+
+  handle('links.remove', (input) =>
+    serial(async () => {
+      const links = await readLinks(orca.storage)
+      const id = linkId(input, links)
+      await keepLinks(links.filter((l) => l.id !== id))
+      return { removed: 1 }
+    })
+  )
 
   // Asked once by the panel: a fresh install (no to-dos, no notes) gets the Guide; an upgrade only gets the flag.
   handle('guide.firstRun', () =>

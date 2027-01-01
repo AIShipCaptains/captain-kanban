@@ -179,6 +179,7 @@ import {
 } from './view'
 import { parsePilot, parseRuns, PILOT_KEY, RUNS_KEY } from '../agentqueue'
 import { back, canBack, canForward, current, currentId, forward, LIST, previous, prune, push, startHistory, type Entry, type History, type Page } from './history'
+import type { LinkPane } from './linkpane'
 import type { NotesNav } from './notes'
 import { logoFrom } from './logo'
 import { morphTo, repaint } from './paint'
@@ -328,7 +329,7 @@ function scrollsAlong(target: EventTarget | null, sign: number): boolean {
 }
 
 /** `notes`: the panel's Notes pane, whose own back and forward get the swipes, keys and mouse buttons aimed at it. */
-export function startApp(mode: Mode, notes?: NotesNav): void {
+export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   const head = element('#head')
   const errorBar = element('#error')
   const detailsView = element('#details-view')
@@ -503,6 +504,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const repoOf = projectRepos(projects)
     return todos.filter((t) => matchesScope(t, scope, repoOf) && (!mine || isMine(people, t)))
   }
+  /** The project whose links show: null for no project, undefined for all of them. */
+  const linksOf = (scope: Scope): string | null | undefined => {
+    const [kind, name] = [scope.split(':', 1)[0], scope.slice(scope.indexOf(':') + 1).toLowerCase()]
+    if (kind === 'none') return null
+    return projects.find((p) => (kind === 'project' ? p.name : kind === 'repo' ? p.repo : null)?.toLowerCase() === name)?.name
+  }
   const page = (): Page | null => {
     const { kind } = current(history)
     return kind === 'settings' || kind === 'projects' || kind === 'guide' || kind === 'connect' || kind === 'issues' || kind === 'setup' || kind === 'share' || kind === 'phone' || kind === 'info' ? kind : null
@@ -563,6 +570,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     }
     const scope = scopeNow()
     const inScope = scoped(scope)
+    links.show(linksOf(scope), projects.map((p) => p.name))
     const showProject = !scope.startsWith('project:')
     const asBoard = layoutNow() === 'board'
     const scopeActive = menu?.name === 'scope' ? menu.active : null

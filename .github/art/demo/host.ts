@@ -76,6 +76,15 @@ const projects: Project[] = [
 ]
 
 const note = (id: string, title: string, body: string, ago: number): Note => ({ id, title, body, source: null, createdAt: now - ago, updatedAt: now - ago })
+const addLink = (id: string, project: string | null, url: string, title: string, n: number) => ({ id, project, url, title, createdAt: n, updatedAt: n })
+const links = [
+  addLink('l1', 'Web', 'https://staging.acme.example/', 'Staging', 1),
+  addLink('l2', 'Web', 'https://www.figma.com/design/acme-web', 'Designs', 2),
+  addLink('l3', 'Web', 'http://localhost:3000/', 'Local app', 3),
+  addLink('l4', 'API', 'https://status.acme.example/api', 'Uptime', 4),
+  addLink('l5', 'API', 'https://docs.acme.example/reference', '', 5),
+  addLink('l6', null, 'https://mail.acme.example/', 'Team inbox', 6)
+]
 const notes: Note[] = [
   note('release', 'Release checklist', '# Release checklist\n\n- [x] Bump the version\n- [x] Update the changelog\n- [ ] Tag the release\n\n```sh\ngit tag v0.3.0 && git push --tags\n```', 2 * 60 * min),
   note('api-ideas', 'API ideas', '# API ideas\n\n- Cursor pagination for list endpoints\n- ETags on reads', day),
@@ -103,6 +112,7 @@ const storage: Record<string, unknown> = {
   'issues.items.s-web': { items: { 'web-1': item(41, ['sam']), 'web-3': item(38, ['ana']), 'web-4': item(30, ['sam']) }, ignored: [] },
   'issues.items.s-api': { items: { 'api-2': item(7, ['ana']) }, ignored: [] },
   notes,
+  links: seed.fresh ? [] : links,
   tagColors: {},
   columns: seed.columns ?? null,
   'agents.pilot': { paused: seed.agents === 'paused', why: null, runner: 'a', runnerName: 'Mac Studio', agent: 'claude', max: 2 },

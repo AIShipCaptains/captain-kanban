@@ -63,6 +63,7 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 - **List or board**, in the sidebar or as a large tab, for one project or all of them. It can follow the project you have open.
 - **Checklists, sub-issues, labels, links** and an address such as `WEB-12` for each to-do.
 - **Notes** beside your to-dos, in Markdown.
+- **Links** for each project: staging, designs, dashboards.
 - **Projects** with their own colour or logo.
 - **Files**: keep to-dos as `.md` files in your repository, where your agents can read and change them.
 

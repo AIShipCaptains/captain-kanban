@@ -29,7 +29,7 @@ In a to-do's details, **People** takes a name or a login, and offers the people 
 Each computer keeps its own to-dos until you turn this on. In **Settings › Your computers**, choose a folder both computers already have, such as Dropbox or iCloud Drive, and choose the same one on each. A change shows on the other as soon as that folder has synced.
 
 - To-dos already on both are put together. If the same to-do changed on both, the newest change stays.
-- To-dos, projects, labels, notes, columns and connected issues are shared. Your name, the look, agent sessions and folders on disk stay on each computer.
+- To-dos, projects, labels, notes, links, columns and connected issues are shared. Your name, the look, agent sessions and folders on disk stay on each computer.
 - Each computer writes only its own file there, and reads the others'. Anyone who can open the folder can read your to-dos.
 - **Stop on this computer** keeps the to-dos here and leaves its file in the folder.
 
@@ -120,6 +120,7 @@ orca plugin dev request $K todos.claim --data "{\"id\":\"<id>\",\"workspace\":\"
 | --- | --- |
 | To-dos | `todos.list` (`filter?`, `priority?`, `size?`, `query?`, `project?`, `repo?`), `todos.get` (`ref` or `id`), `todos.add` (`text`, `project?`, `status?`, `parent?`), `todos.update` (`id` plus any of `title`, `status`, `priority`, `size`, `tags`, `description`, `notes`, `project`, `links`, `parent`), `todos.move` (`id`, `status?`, `beforeId?`), `todos.remove` (`id`), `todos.clearDone` (`ids?`), `todos.projects`, `todos.refresh` (`project?`), `todos.moveToFile` (`id`), `todos.resolveConflict` (`id`, `use`: `mine` or `file`) |
 | Agents | `todos.start` (`id`, `workspaceId`, `agent`, `computer?`), `agents.status`, `agents.give` (`id`, `agent?`), `agents.take` (`id`), `agents.set` (any of `paused`, `runner`, `agent`, `max`), `agents.retry` (`id`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.chat` (`id`, `terminalId?`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
+| Links | `links.list` (`project?`), `links.add` (`url`, `title?`, `project?`), `links.update` (`id`, `url?`, `title?`, `project?`), `links.remove` (`id`) |
 | Notes | `notes.list`, `notes.add` (`body`, `title?`, `source?`), `notes.update` (`id`, `title?`, `body?`), `notes.remove` (`id`) |
 | Labels | `tags.colors`, `tags.setColor` (`tag`, `color`) |
 | Projects | `projects.list`, `projects.add` (`name`, `color?`, `repo?`), `projects.update` (`name` plus any of `rename`, `color`, `repo`; `repo: null` unlinks), `projects.setPrefix` (`name`, `prefix`), `projects.remove` (`name`), `projects.folders` (`name`, `repo?`), `projects.connect` (`name`, `repo?`, `folder?` or `name`, `path`), `projects.setup` (`name`, `repo?`, `folder?`, `terminalId`), `projects.disconnect` (`name`), `projects.convert` (`name`, `terminalId`), `projects.importTodoTxt` (`name`, `file`), `projects.makeList` (`name`, `file`) |

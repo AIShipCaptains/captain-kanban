@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.13.0] - 2027-01-01
+
+### Added
+
+- **Links**: a pane for each project's useful addresses, such as staging, designs and dashboards. It sits under the notes in the sidebar and under the board in its tab, shows the project in view, and is shared between your computers. Update every computer before you add links: an older version deletes them from the shared folder.
+
 ## [0.12.0] - 2027-01-01
 
 ### Added

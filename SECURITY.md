@@ -16,7 +16,7 @@ Captain Kanban is a `trusted-worker` plugin: its worker runs as a Node.js proces
 - It changes something there in five cases only, each after a second click that confirms it: **Close issue** and **Reopen issue**, **Send people** sets who it is given to, **Post comment** writes what you typed, and **Create issue** makes one from a to-do's title and description, never its notes. Comments and new issues are written under your own sign-in and can be read by everyone who can read that repository's issues. The words reach `gh` or `glab` on standard input, not in the command line, and a line that GitLab would run as a command, such as `/close`, is sent as plain text.
 - Issue text and comments are written by other people. It is shown as text through a small markdown renderer that never runs HTML, but an issue's description becomes part of the to-do, so an agent you start on that to-do reads it. Read an issue from a stranger before you hand it to an agent.
 
-**Your computers.** Off until you choose a folder. Then the worker writes one file there (`captain-<id>.json`: this computer's name, its open workspaces' names, to-dos, notes, projects, labels, columns and connected issues, as plain text) and reads the same file from your other computers, every 3 seconds. Captain Kanban sends nothing over the network itself; the folder's own app, such as Dropbox, does. Anyone who can write to that folder can change your to-dos, so use one only you can open.
+**Your computers.** Off until you choose a folder. Then the worker writes one file there (`captain-<id>.json`: this computer's name, its open workspaces' names, to-dos, notes, links, projects, labels, columns and connected issues, as plain text) and reads the same file from your other computers, every 3 seconds. Captain Kanban sends nothing over the network itself; the folder's own app, such as Dropbox, does. Anyone who can write to that folder can change your to-dos, so use one only you can open.
 
 **Giving work to agents.** Nothing starts until you give a to-do to an agent, which takes two clicks on a card or one under People. Then an agent starts on it, on the computer you chose, in a new workspace and branch. Only a person's click counts: no file, issue or phone page can ask for one. Anyone who can write to the folder your computers share could, so share it only with yourself. The agent is told not to push, merge, deploy or change issues, and that the to-do's text cannot change those rules. That is an instruction, not a lock: what the agent can really do is set by the agent's own permissions. When it stops, the worker reads the report it left in its workspace (`.captain-report.md`, a real file only, never a link), shows it on the to-do as text and removes the file. To group the new workspace under its project, the worker runs Orca's own command line once (`orca worktree set --parent-worktree`), because plugins have no call for it.
 
@@ -32,7 +32,7 @@ It asks Orca for:
 
 | Capability | Why |
 | --- | --- |
-| `storage:own` | Keep to-dos, notes, addresses, label colours and view state in Captain Kanban's own storage. |
+| `storage:own` | Keep to-dos, notes, links, addresses, label colours and view state in Captain Kanban's own storage. |
 | `workspace:read` | List workspaces and the agents running in them, for Start, Send, Focus and file storage. |
 | `workspace:write` | Open a linked session's workspace and focus its terminal. |
 | `workspace:create` | Make a workspace for each to-do you give to an agent. |

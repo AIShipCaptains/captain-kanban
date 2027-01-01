@@ -8,6 +8,7 @@ import { COLUMNS_KEY, parseColumns } from './columns'
 import { fileStamp, readText, writeAtomic } from './filesync'
 import { itemsKey, parseItems, parseSources, remoteKey, SOURCES_KEY, type IssueItems, type IssueSource } from './issues'
 import { parseTagColors, parseTodos, TAG_COLORS_KEY, type Todo } from './model'
+import { LINKS_KEY, parseLinks, readLinks } from './linkbook'
 import { NOTES_KEY, parseNotes, readNotes } from './notes'
 import { absoluteFolder, isConnected, parseProjects, PROJECTS_KEY, type Project } from './projects'
 import { parseRefState, REFS_KEY, type RefState } from './refs'
@@ -89,6 +90,7 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
     }
     for (const [tag, color] of Object.entries(parseTagColors(await orca.storage.get(TAG_COLORS_KEY)))) out.set(`color:${tag}`, color)
     for (const note of await readNotes(orca.storage)) out.set(`note:${note.id}`, asJson(note))
+    for (const link of await readLinks(orca.storage)) out.set(`link:${link.id}`, asJson(link))
     const refs = await orca.storage.get(REFS_KEY)
     if (refs) out.set('refs', asJson(parseRefState(refs)))
     const columns = await orca.storage.get(COLUMNS_KEY)
@@ -235,6 +237,17 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
       await writeChunked(orca.storage, NOTES_KEY, asJson([...next.values()].sort((a, b) => b.createdAt - a.createdAt)))
     }
 
+    const links = of('link')
+    if (links.length) {
+      const next = new Map((await readLinks(orca.storage)).map((l) => [l.id, l]))
+      for (const [id, value] of links) {
+        const [link] = parseLinks([value])
+        if (value === null) next.delete(id)
+        else if (link?.id === id) next.set(id, link)
+      }
+      await writeChunked(orca.storage, LINKS_KEY, asJson([...next.values()].sort((a, b) => a.createdAt - b.createdAt)))
+    }
+
     const kept = [...byId.values()].map((t) => (t.parentId && !byId.has(t.parentId) ? { ...t, parentId: null } : t))
     if (stable(kept) !== stable(before) || stable(projects) !== stable(projectsBefore) || wins.has('columns') || wins.has('refs')) await save(before, kept, projects)
   }
@@ -359,7 +372,7 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
     if (!stopped) timer = setTimeout(() => void look(), delay)
   }
   const shared = (key: string): boolean =>
-    [TAG_COLORS_KEY, SOURCES_KEY, PROJECTS_KEY, REFS_KEY, COLUMNS_KEY, PILOT_KEY, RUNS_KEY, NOTES_KEY, 'todos'].includes(key) || key.startsWith('issues.items.')
+    [TAG_COLORS_KEY, SOURCES_KEY, PROJECTS_KEY, REFS_KEY, COLUMNS_KEY, PILOT_KEY, RUNS_KEY, NOTES_KEY, LINKS_KEY, 'todos'].includes(key) || key.startsWith('issues.items.')
   orca.storage.onDidChange(({ key }) => {
     if (!shared(key)) return
     dirty = true

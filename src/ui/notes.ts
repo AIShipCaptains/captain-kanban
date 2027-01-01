@@ -158,7 +158,6 @@ export function startNotes(): NotesNav {
   }
 
   function render(): void {
-    document.body.classList.toggle('has-notes', enabled)
     document.body.style.setProperty('--notes-split', String(ui.split))
     pane.hidden = !enabled
     if (!enabled) settleFold()
@@ -467,7 +466,7 @@ export function startNotes(): NotesNav {
     divider.classList.add('is-dragging')
   })
   divider.addEventListener('pointermove', (event) => {
-    if (divider.hasPointerCapture(event.pointerId)) setSplit((innerHeight - event.clientY) / innerHeight, false)
+    if (divider.hasPointerCapture(event.pointerId)) setSplit((pane.getBoundingClientRect().bottom - event.clientY) / innerHeight, false)
   })
   divider.addEventListener('pointerup', (event) => {
     if (!divider.hasPointerCapture(event.pointerId)) return
