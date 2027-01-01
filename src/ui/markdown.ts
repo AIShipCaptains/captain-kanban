@@ -49,8 +49,8 @@ const cells = (line: string): string[] =>
     .split(/(?<!\\)\|/)
     .map((c) => c.trim().replace(/\\\|/g, '|'))
 
-/** Each block carries `data-line`, the source line a click puts the caret on. Notes (`field` 'note') get a copy button per code block. */
-export function renderMarkdown(markdown: string, field: TextField | 'note'): string {
+/** Each block carries `data-line`, the source line a click puts the caret on. Notes (`field` 'note') get a copy button per code block; a 'comment' is only read. */
+export function renderMarkdown(markdown: string, field: TextField | 'note' | 'comment'): string {
   const out: string[] = []
   const lines = markdown.split('\n')
   let list: 'ul' | 'ol' | null = null
@@ -150,7 +150,7 @@ export function renderMarkdown(markdown: string, field: TextField | 'note'): str
       openList('ul')
       const done = task[2] !== ' '
       out.push(
-        `<li class="md-task d${depth(task[1])}${done ? ' is-done' : ''}" data-line="${i}"><button class="check sm" type="button" role="checkbox" aria-checked="${done}" aria-label="${esc(task[3] || 'Checklist item')}" data-action="check-item" data-field="${field}" data-index="${checkIndex}">${CHECK_ICON}</button><span>${inline(task[3])}</span></li>`
+        `<li class="md-task d${depth(task[1])}${done ? ' is-done' : ''}" data-line="${i}"><button class="check sm" type="button" role="checkbox" aria-checked="${done}" aria-label="${esc(task[3] || 'Checklist item')}"${field === 'comment' ? ' disabled' : ` data-action="check-item" data-field="${field}" data-index="${checkIndex}"`}>${CHECK_ICON}</button><span>${inline(task[3])}</span></li>`
       )
       return
     }

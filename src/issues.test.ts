@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { applyIssues, missingOpen, parseIssue, parseItems, parseRemote, parseSources, readLabels, signInCommand, type Issue, type IssueItems } from './issues'
+import { applyIssues, missingOpen, parseComments, parseIssue, parseItems, parseRemote, parseSources, readLabels, signInCommand, type Issue, type IssueItems } from './issues'
 import type { Todo } from './model'
 
 const none: IssueItems = { items: {}, ignored: [] }
@@ -93,4 +93,34 @@ test('stored sources with a bad host or path are dropped', () => {
   const good = { id: 'a', project: 'Web', repo: 'web', provider: 'github', host: 'github.com', path: 'acme/web', at: 0, error: null, open: 0, truncated: false }
   assert.deepEqual(parseSources([good, { ...good, host: '-x' }, { ...good, path: 'acme/web --flag' }, null]), [good])
   assert.equal(signInCommand({ provider: 'gitlab', host: 'gitlab.acme.dev' }, 'missing'), 'brew install glab && glab auth login --hostname gitlab.acme.dev')
+})
+
+test('a label changed on the issue moves the to-do and its labels; an edit made here stays', () => {
+  const a = applyIssues([], 'Web', none, [issue(1, { labels: ['bug', 'priority: low'] })], 10, id)
+  const at = a.todos[0].id
+  const mine = change(a.todos, at, { priority: 'high', tags: ['bug', 'own'] })
+  const stored = parseItems(JSON.parse(JSON.stringify(a.items)))
+  const b = applyIssues(mine, 'Web', stored, [issue(1, { labels: ['Doing', 'ui', 'priority: med'] })], 20, id)
+  assert.deepEqual([b.todos[0].status, b.todos[0].tags, b.todos[0].priority], ['doing', ['own', 'ui'], 'high'])
+  const same = applyIssues(b.todos, 'Web', b.items, [issue(1, { labels: ['ui', 'Doing', 'priority: med'] })], 30, id)
+  assert.equal(same.updated, 0)
+  const closed = applyIssues(b.todos, 'Web', b.items, [issue(1, { state: 'closed', labels: ['In review'] })], 30, id)
+  assert.equal(closed.todos[0].status, 'done', 'closing wins over a column')
+})
+
+test('an issue read before its labels were kept is only noted, not moved', () => {
+  const a = applyIssues([], 'Web', none, [issue(1)], 10, id)
+  const at = a.todos[0].id
+  const { labels: _, ...old } = a.items.items[at]
+  const b = applyIssues(a.todos, 'Web', { items: { [at]: old }, ignored: [] }, [issue(1, { labels: ['Doing'] })], 20, id)
+  assert.deepEqual([b.updated, b.items.items[at].labels], [0, ['Doing']])
+})
+
+test('comments read alike from both, without GitLab’s own notes', () => {
+  const at = '2026-12-01T10:00:00Z'
+  const gh = parseComments('github', [{ id: 2, body: 'Hi', created_at: at, user: { login: 'ana' } }])
+  const gl = parseComments('gitlab', [{ id: 3, body: 'closed', system: true, created_at: at, author: { username: 'ana' } }, { id: 2, body: 'Hi', system: false, created_at: at, author: { username: 'ana' } }])
+  assert.deepEqual(gh, gl)
+  assert.deepEqual(gh, [{ id: 2, author: 'ana', at: Date.parse(at), body: 'Hi' }])
+  assert.deepEqual(parseComments('github', { message: 'no' }), [])
 })

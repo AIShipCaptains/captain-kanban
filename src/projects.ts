@@ -4,8 +4,13 @@ import type { FolderStatus } from './todofile'
 
 export const PROJECTS_KEY = 'projects'
 
+/** A small picture as a data URL; the panel makes it 64 px, and nothing that can run is a picture (no SVG). */
+export const LOGO_MAX = 16_000
+export const isLogo = (v: unknown): v is string =>
+  typeof v === 'string' && v.length <= LOGO_MAX && /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)
+
 /** `folder`: relative to the linked Orca `repo`, absolute when connected by path without a repo, null for Kanso only. */
-export type Project = { name: string; color: TagColor; repo: string | null; folder: string | null; createdAt: number }
+export type Project = { name: string; color: TagColor; repo: string | null; folder: string | null; createdAt: number; logo?: string }
 /** `sync`: the connected folder's last status, null when not connected. */
 export type ProjectInfo = Project & { open: number; total: number; sync: FolderStatus | null }
 
@@ -30,7 +35,7 @@ export function parseProjects(value: unknown, windows?: boolean): Project[] {
     const cleaned = repo ? cleanFolder(r.folder) : r.folder ? absoluteFolder(r.folder, windows) : null
     const folder = typeof cleaned === 'string' ? cleaned : null
     const createdAt = typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : 0
-    return [{ name, color: isTagColor(r.color) ? r.color : defaultProjectColor(name), repo, folder, createdAt }]
+    return [{ name, color: isTagColor(r.color) ? r.color : defaultProjectColor(name), repo, folder, createdAt, ...(isLogo(r.logo) ? { logo: r.logo } : {}) }]
   })
 }
 

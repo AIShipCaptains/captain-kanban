@@ -55,6 +55,12 @@ export const setColumns = (next: Columns): void => {
 }
 const shownStatuses = (): Status[] => STATUSES.filter((s) => isShown(columns, s))
 
+/** Lower-case project → its logo, for every view. */
+let logos: ReadonlyMap<string, string> = new Map()
+export const setLogos = (projects: readonly Project[]): void => {
+  logos = new Map(projects.flatMap((p) => (p.logo ? [[p.name.toLowerCase(), p.logo] as const] : [])))
+}
+
 export const setPeople = (people: People): void => {
   known = people
 }
@@ -181,12 +187,17 @@ function linksHtml(todo: Todo, max: number): string {
   return `<span class="links">${shown}${more > 0 ? `<span class="more" title="${more} more in the details">+${more}</span>` : ''}</span>`
 }
 
+/** The project's logo, else its dot. */
+const markOf = (name: string): string => {
+  const logo = logos.get(name.toLowerCase())
+  return logo ? `<img class="logo" src="${esc(logo)}" alt="" />` : '<span class="dot"></span>'
+}
 /** A small rounded square, so a project never reads as a label; `colors`: lower-case project → its colour. */
 export const projectMark = (name: string, colors: Colors = {}): string =>
-  `<span class="project" data-color="${esc(tagColor(name.toLowerCase(), colors))}"><span class="dot"></span></span>`
+  `<span class="project" data-color="${esc(tagColor(name.toLowerCase(), colors))}">${markOf(name)}</span>`
 
 export const projectChip = (name: string, colors: Colors = {}): string =>
-  `<span class="project" data-color="${esc(tagColor(name.toLowerCase(), colors))}" title="Project: ${esc(name)}"><span class="dot"></span>${esc(name)}</span>`
+  `<span class="project" data-color="${esc(tagColor(name.toLowerCase(), colors))}" title="Project: ${esc(name)}">${markOf(name)}${esc(name)}</span>`
 
 /** Agents the Start menu offers. */
 export const AGENTS = ['claude', 'codex', 'opencode', 'cursor', 'omp'] as const
@@ -532,7 +543,8 @@ export function scopeItems(todos: readonly Todo[], scope: Scope, records: readon
 /** `follow`: `scope` is the one the open workspace gives, shown with the follow mark. */
 export function scopePickerHtml(todos: readonly Todo[], scope: Scope, open = false, active = -1, records: readonly Project[] = [], follow = false): string {
   const items = scopeItems(todos, scope, records)
-  const label = esc(items.find((i) => i.value === scope)?.label ?? (scope === 'none' ? 'No project' : 'All work'))
+  const name = scope.startsWith('project:') ? scope.slice('project:'.length) : ''
+  const label = `${logos.has(name.toLowerCase()) ? markOf(name) : ''}${esc(items.find((i) => i.value === scope)?.label ?? (scope === 'none' ? 'No project' : 'All work'))}`
   const ariaLabel = 'Focus on a project, repository or workspace'
   if (!follow) return menuHtml('scope', label, items, scope, open, active, 'scope', ariaLabel)
   const labelHtml = `<span class="scope-name">${label}</span><span class="follow-mark">${FOLLOW_ICON}</span>`
@@ -540,7 +552,7 @@ export function scopePickerHtml(todos: readonly Todo[], scope: Scope, open = fal
 }
 
 /** Persisted view preferences; `tabLayout` is the large view's own, so switching it leaves the panel alone; `follow`: the focus follows the open workspace over `scope`. */
-export type Ui = { filter: Filter; appearance: 'light' | 'auto'; scope: Scope; follow: boolean; layout: Layout; tabLayout: Layout; agent: Agent; subs: SubsMode; look: Look; icons: Icons }
+export type Ui = { filter: Filter; appearance: 'light' | 'auto'; scope: Scope; follow: boolean; layout: Layout; tabLayout: Layout; agent: Agent; subs: SubsMode; look: Look; icons: Icons; picked: true }
 
 export function parseUi(value: unknown): Ui {
   const r = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
@@ -548,7 +560,9 @@ export function parseUi(value: unknown): Ui {
     filter: r.filter === 'backlog' || r.filter === 'done' || r.filter === 'all' ? r.filter : 'active',
     appearance: r.appearance === 'light' ? 'light' : 'auto',
     scope: parseScope(r.scope),
-    follow: r.follow === true,
+    // Following is how it starts; only a focus picked since then (`picked`) turns it off.
+    follow: r.picked === true ? r.follow === true : true,
+    picked: true,
     layout: r.layout === 'board' ? 'board' : 'list',
     tabLayout: r.tabLayout === 'list' ? 'list' : 'board',
     agent: AGENTS.find((a) => a === r.agent) ?? 'claude',
@@ -657,6 +671,7 @@ export function detailsHtml(todo: Todo, mode: 'panel' | 'board'): string {
   <div class="prop" id="d-file-row" hidden><span class="prop-name">File</span><span class="prop-value file-edit" id="d-file"></span></div>
   <div id="d-dates"></div>
 </div>
+<section id="d-comments" class="d-comments" hidden></section>
 <section class="d-notes"><h2 class="d-section">Notes</h2><div id="d-notes" class="md-field" data-field="notes"></div></section>
 <div class="d-foot"><button class="text-btn danger" type="button" data-action="delete" data-id="${esc(todo.id)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>Delete to-do</button></div>`
 }
@@ -918,12 +933,15 @@ export const projectActions = (p: Project): MenuItem[] => [
   { value: 'rename', label: 'Rename', mark: PENCIL_ICON },
   { value: 'prefix', label: 'Prefix…' },
   { value: 'color', label: 'Colour', mark: `<span class="menu-dot" data-color="${esc(p.color)}"></span>` },
+  { value: 'logo', label: p.logo ? 'Change logo…' : 'Add logo…', mark: p.logo ? projectMark(p.name) : LOGO_ICON },
+  ...(p.logo ? [{ value: 'logo-remove', label: 'Remove logo' }] : []),
   { value: 'repo', label: 'Repository', mark: linkIcon('repo'), hint: p.repo ? repoLabel(p.repo) : 'None' },
   { value: 'folder', label: 'Folder', mark: FOLDER_ICON, hint: p.folder ?? 'In Captain' },
   ...(isConnected(p) ? [{ value: 'disconnect', label: 'Disconnect folder', mark: UNLINK_ICON }] : []),
   { value: 'delete', label: 'Delete', mark: TRASH_ICON, danger: true, divider: true }
 ]
 
+const LOGO_ICON = icon16('<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><path d="m3 12 3.5-3.5 2 2 2-2 3 3"/>')
 const FOLDER_ICON = icon16('<path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.5 1.5H13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>')
 const UNLINK_ICON = icon16('<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-1.4-4.4M9.2 6.8a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 1.4 4.4M3 3l10 10"/>')
 
@@ -1404,7 +1422,7 @@ export function projectRowsHtml(v: ProjectsView): string {
           : '<span class="proj-repo is-none">—</span>'
       const menuName = projectMenu(p.name)
       const m = v.menu?.name === menuName ? v.menu : null
-      const more = menuHtml(menuName, DOTS_ICON, m?.items ?? [], m?.current ?? '', m !== null, m?.active ?? -1, 'proj-more', `${p.name}: rename, prefix, colour, repository, folder, delete`, m?.empty ?? '')
+      const more = menuHtml(menuName, DOTS_ICON, m?.items ?? [], m?.current ?? '', m !== null, m?.active ?? -1, 'proj-more', `${p.name}: rename, prefix, colour, logo, repository, folder, delete`, m?.empty ?? '')
       const palette = v.palette === key ? paletteHtml(p.name, p.color, 'project-color') : ''
       const status = projectStatusHtml(p, v.problems === key ? (v.convert ?? null) : null, v.importing?.name === key ? v.importing.view : null)
       const info = v.prefixes?.[key]

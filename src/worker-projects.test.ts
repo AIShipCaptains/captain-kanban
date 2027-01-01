@@ -159,3 +159,15 @@ test('renaming a project links the repo named like it; a connected one keeps its
   assert.deepEqual(await worker.request('todos.refresh', { project: 'site' }), { added: 0, updated: 0, removed: 1, errors: [] })
   assert.deepEqual(await todos(), [])
 })
+
+test('a logo is a small picture or nothing; it survives a rename and can be removed', async () => {
+  worker = await mountWorker(workerModule)
+  const logo = 'data:image/png;base64,iVBORw0KGgo='
+  await worker.request('projects.add', { name: 'Web' })
+  await worker.request('projects.update', { name: 'Web', logo })
+  for (const bad of ['https://x.test/a.png', 'data:image/svg+xml;base64,AAAA', `data:image/png;base64,${'A'.repeat(20_000)}`, 'data:image/png;base64,"onerror=']) {
+    await assert.rejects(() => worker!.request('projects.update', { name: 'Web', logo: bad }), /logo must be/)
+  }
+  assert.equal(((await worker.request('projects.update', { name: 'Web', rename: 'Site' })) as { logo?: string }).logo, logo)
+  assert.ok(!('logo' in ((await worker.request('projects.update', { name: 'Site', logo: null })) as object)))
+})

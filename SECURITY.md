@@ -12,9 +12,9 @@ Captain Kanban is a `trusted-worker` plugin: its worker runs as a Node.js proces
 
 **Issues.** The worker runs three command-line tools, never through a shell: `git remote get-url` in the repositories open in Orca, and `gh` (GitHub) and `glab` (GitLab) with the sign-in you already gave them. Captain Kanban never reads, stores or logs a token.
 
-- It reads open issues, their labels and people, who can be assigned, and who you are signed in as. Connected repositories are read when connected, on **Read again**, and every 5 minutes while Orca runs.
+- It reads issues, their labels, people and comments (only of the to-do you have open, and never stored), who can be assigned, and who you are signed in as. Connected repositories are read when connected, on **Read again**, and every 5 minutes while Orca runs; in between, every 30 seconds and when you come back to the board, it asks only for issues that changed.
 - It changes an issue in two cases only, each after a second click that confirms it: **Close issue** closes it, and **Send people** sets who it is given to.
-- Issue text is written by other people. It is shown as text through a small markdown renderer that never runs HTML, but it becomes part of the to-do, so an agent you start on that to-do reads it. Read an issue from a stranger before you hand it to an agent.
+- Issue text and comments are written by other people. It is shown as text through a small markdown renderer that never runs HTML, but an issue's description becomes part of the to-do, so an agent you start on that to-do reads it. Read an issue from a stranger before you hand it to an agent.
 
 **Your computers.** Off until you choose a folder. Then the worker writes one file there (`captain-<id>.json`: this computer's name, its open workspaces' names, to-dos, notes, projects, labels, columns and connected issues, as plain text) and reads the same file from your other computers, every 3 seconds. Captain Kanban sends nothing over the network itself; the folder's own app, such as Dropbox, does. Anyone who can write to that folder can change your to-dos, so use one only you can open.
 

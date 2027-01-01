@@ -62,12 +62,12 @@ import { coalesceReload, readChunked } from '../store'
 import { CATALOG_URL, parseUpdateCheck, RELEASES_URL, type UpdateCheck } from '../version'
 import { COLUMNS_KEY, isShown, landing, landTodos, parseColumns, type Columns } from '../columns'
 import { parseShareState, SHARE_STATE_KEY } from '../share'
-import { itemsKey, parseIssueRepos, parseItems, parseSources, SOURCES_KEY, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
+import { itemsKey, parseIssueRepos, parseItems, parseSources, SOURCES_KEY, type IssueComment, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
 import { cleanPeople, isMe, isMine, parsePeople, PEOPLE_KEY, type People } from '../people'
 import { copyText } from './clipboard'
-import { detailsIssueHtml, detailsPeopleHtml, ICONS, issuesPageHtml, mineHtml, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
+import { commentsHtml, type CommentsView, detailsIssueHtml, detailsPeopleHtml, ICONS, issuesPageHtml, mineHtml, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
 import { AGENT_BRIEF, guideHtml } from './guide'
-import { continueList, lineEndOffset } from './markdown'
+import { continueList, lineEndOffset, renderMarkdown } from './markdown'
 import {
   agentItems,
   agentName,
@@ -108,6 +108,7 @@ import {
   refreshOf,
   setPeople,
   setColumns,
+  setLogos,
   hereHtml,
   type Here,
   listHtml,
@@ -157,6 +158,7 @@ import {
 } from './view'
 import { back, canBack, canForward, current, currentId, forward, LIST, previous, prune, push, startHistory, type Entry, type History, type Page } from './history'
 import type { NotesNav } from './notes'
+import { logoFrom } from './logo'
 import { morphTo, repaint } from './paint'
 import { navPane, type Pane } from './panes'
 import { startSwipe, swipeArmed, swipeDirection, swipeProgress, swipeWheel, type Direction } from './swipe'
@@ -173,6 +175,8 @@ export type Mode = 'panel' | 'board'
 /** Menus that float under a typed field, which keeps focus and handles its own keys. */
 const fieldMenu = (name: string | undefined): boolean => name === 'project' || name === 'parent'
 const UI_KEY = 'ui'
+/** How often an open to-do's comments are read again. */
+const COMMENTS_MS = 30_000
 
 const fieldsOf = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
@@ -335,6 +339,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   let here: Here | null = null
   let linking = false
   let setupStep = 0
+  /** The open to-do's issue comments. */
+  let comments: ({ id: string } & CommentsView) | null = null
   /** The issue change waiting for its second click. */
   let issueAsk: { id: string; what: 'close' | 'assign'; busy: boolean } | null = null
   let searching = false
@@ -501,6 +507,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   function render(): void {
     Object.assign(document.documentElement.dataset, { appearance: ui.appearance, look: ui.look, icons: ui.icons })
     setPeople(people)
+    setLogos(projects)
     // Deleted to-dos leave the history; an open one goes back to the view before it.
     const live = prune(history, (id) => Boolean(findTodo(id)))
     if (live !== history) return navigate(live)
@@ -808,6 +815,41 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     )
   }
 
+  /** The open to-do's comments, read from its issue; the last ones stay while a new read runs. */
+  function loadComments(): void {
+    const todo = selected()
+    if (!todo || !issueOf(todo)) return
+    const { id } = todo
+    if (comments?.id !== id) comments = { id, list: null, error: null }
+    orca.plugin.request('issues.comments', { id }, { timeoutMs: 60_000 }).then(
+      (answer) => {
+        if (comments?.id !== id) return
+        const list = fieldsOf(answer).comments
+        comments = { id, list: Array.isArray(list) ? (list as IssueComment[]) : [], error: null }
+        render()
+      },
+      (error: unknown) => {
+        if (comments?.id !== id) return
+        comments = { ...comments, error: error instanceof Error ? error.message : 'try again later' }
+        render()
+      }
+    )
+  }
+
+  let lookedAt = 0
+  /** Asks for what changed on the issues now, for someone who just came back to the board. */
+  function lookNow(): void {
+    if (document.hidden || !sources.length || Date.now() - lookedAt < 10_000) return
+    lookedAt = Date.now()
+    void orca.plugin.request('issues.look', {}, { timeoutMs: 180_000 }).catch(() => undefined)
+    loadComments()
+  }
+  document.addEventListener('visibilitychange', lookNow)
+  window.addEventListener('focus', lookNow)
+  setInterval(() => {
+    if (!document.hidden) loadComments()
+  }, COMMENTS_MS)
+
   function endSetup(): void {
     setupStep = 0
     navigate(startHistory(), 'back')
@@ -888,6 +930,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const issue = detailsIssueHtml(todo, issueOf(todo))
     paint(element('#d-issue', detailsView), issue)
     element('#d-issue-row', detailsView).hidden = issue === ''
+    const said = commentsHtml(issueOf(todo), comments?.id === todo.id ? comments : null, (text) => renderMarkdown(text, 'comment'), agoNow)
+    paint(element('#d-comments', detailsView), said)
+    element('#d-comments', detailsView).hidden = said === ''
     if (paletteTag && !todo.tags.includes(paletteTag)) paletteTag = null
     paint(element('#d-labels', detailsView), detailsLabelsHtml(todo, colors, paletteTag))
     paint(element('#d-links', detailsView), detailsLinksHtml(todo))
@@ -1494,10 +1539,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
 
   /** Optimistic: shows the change (a rename moves its to-dos and the focus on it), then sends it. */
-  function changeProject(name: string, patch: { rename?: string; color?: TagColor; repo?: string | null }): void {
+  function changeProject(name: string, patch: { rename?: string; color?: TagColor; repo?: string | null; logo?: string | null }): void {
     const p = projects.find((r) => r.name === name)
     if (!p) return
     const next: Project = { ...p, name: patch.rename ?? p.name, color: patch.color ?? p.color, repo: patch.repo === undefined ? p.repo : patch.repo }
+    if (patch.logo === null) delete next.logo
+    else if (patch.logo) next.logo = patch.logo
     projects = projects.map((r) => (r === p ? next : r))
     if (patch.rename) {
       todos = renameTodos(todos, p.name, patch.rename)
@@ -1505,6 +1552,22 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     }
     render()
     run(orca.plugin.request('projects.update', { name, ...patch }))
+  }
+
+  /** Lets the person choose a picture and keeps a 64 px copy of it, never the file. */
+  function chooseLogo(name: string): void {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml'
+    input.addEventListener('change', () => {
+      const file = input.files?.[0]
+      if (!file) return
+      logoFrom(file).then(
+        (logo) => changeProject(name, { logo }),
+        () => showError('That picture could not be read. Use a PNG, JPEG, WebP or SVG.')
+      )
+    })
+    input.click()
   }
 
   /** Enter keeps the field open on a taken name; leaving it gives the rename up. */
@@ -1580,6 +1643,13 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       projectPalette = projectPalette === key ? null : key
       render()
       detailsView.querySelector<HTMLElement>('.proj-list .swatch.is-on')?.focus()
+    } else if (value === 'logo') {
+      render()
+      focusTrigger(name)
+      chooseLogo(p.name)
+    } else if (value === 'logo-remove') {
+      changeProject(p.name, { logo: null })
+      focusTrigger(name)
     } else if (value === 'delete') {
       confirmingProject = key
       render()
@@ -1850,7 +1920,10 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       projectPalette = null
       confirmingProject = null
       adding = null
-      if (id) loadWorkspaces()
+      if (id) {
+        loadWorkspaces()
+        loadComments()
+      }
       if (to === 'projects' || to === 'connect') loadRepos()
       if (to === 'issues' || to === 'setup') lookForRepos()
       if (to === 'share') loadShare()
@@ -3103,6 +3176,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     colors = parseTagColors(await orca.storage.get(TAG_COLORS_KEY))
     notesEnabled = (await orca.settings.get(NOTES_SETTING)) !== false
     await loadTodos()
+    lookNow()
     loadOffers()
     void loadDefaultFolder()
     void loadVersion()

@@ -1,5 +1,5 @@
 // HTML for the first-run setup, the Issues page, people and the look settings; app.ts wires the events.
-import { issuesUrl, PROVIDER_NAME, signInCommand, type IssueItem, type IssueRepo, type IssueSource } from '../issues'
+import { issuesUrl, PROVIDER_NAME, signInCommand, type IssueComment, type IssueItem, type IssueRepo, type IssueSource } from '../issues'
 import type { Todo } from '../model'
 import { initials, isMe, isMine, peopleToAdd, personName, type People } from '../people'
 import type { ShareState } from '../share'
@@ -104,7 +104,7 @@ export function reposHtml(v: RepoView, ago: (at: number) => string): string {
 
 export const issuesPageHtml = (nav: string, v: RepoView, ago: (at: number) => string): string => `${nav}
 <h1 class="page-title">Issues</h1>
-<p class="connect-lead">Open issues become to-dos in their project and are read again every 5 minutes. Nothing changes on GitHub or GitLab unless you press a button that says so.</p>
+<p class="connect-lead">Open issues become to-dos in their project and follow every change there within about half a minute. Nothing changes on GitHub or GitLab unless you press a button that says so.</p>
 ${reposHtml(v, ago)}`
 
 // ── Setup ──
@@ -251,4 +251,21 @@ export function detailsIssueHtml(todo: Todo, v: IssueView | null): string {
       : ''
   ].join('')
   return `<span class="issue-line"><button class="link-chip" type="button" data-action="link" data-href="${esc(url)}" title="Open on ${site}">${ISSUES_ICON}<span>${esc(name)}</span></button><span class="issue-state">${site} · ${item.state}</span></span>${actions}`
+}
+
+/** An issue's comments as last read; `list` null while the first read runs. */
+export type CommentsView = { list: IssueComment[] | null; error: string | null }
+
+/** The issue's comments, oldest first, to read only. `body`: renders one as markdown that runs nothing. */
+export function commentsHtml(v: IssueView | null, c: CommentsView | null, body: (markdown: string) => string, ago: (at: number) => string): string {
+  if (!v || !c) return ''
+  const site = PROVIDER_NAME[v.source.provider]
+  const url = `${issuesUrl(v.source)}/${v.item.number}`
+  const reply = `<button class="link-btn" type="button" data-action="link" data-href="${esc(url)}">Reply on ${site}</button>`
+  const count = c.list?.length ? ` <span class="n">${c.list.length}</span>` : ''
+  const rows = (c.list ?? [])
+    .map((m) => `<li class="comment"><div class="comment-by"><b>${esc(m.author)}</b><span>${esc(ago(m.at))}</span></div><div class="md">${body(m.body)}</div></li>`)
+    .join('')
+  const note = c.error ? `Comments not read: ${esc(c.error)}` : c.list === null ? 'Reading the comments…' : c.list.length ? '' : 'No comments yet.'
+  return `<h2 class="d-section comments-head">Comments on ${site}${count}${reply}</h2>${note ? `<p class="comment-note">${note}</p>` : ''}${rows ? `<ol class="comments">${rows}</ol>` : ''}`
 }

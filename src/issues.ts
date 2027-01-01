@@ -17,10 +17,12 @@ export type Remote = { provider: Provider; host: string; path: string }
 export type IssueSource = Remote & { id: string; project: string; repo: string; at: number; error: string | null; open: number; truncated: boolean }
 
 export type IssueState = 'open' | 'closed'
-export type Issue = { number: number; title: string; body: string; state: IssueState; url: string; labels: string[]; assignees: string[] }
+export type Issue = { number: number; title: string; body: string; state: IssueState; url: string; labels: string[]; assignees: string[]; updatedAt?: string }
+/** A comment as shown in the details; `at` is when it was written. */
+export type IssueComment = { id: number; author: string; at: number; body: string }
 
-/** An issue as last read, on its to-do: what the to-do still holds unchanged follows the issue. */
-export type IssueItem = { number: number; state: IssueState; title: string; body: string; assignees: string[] }
+/** An issue as last read, on its to-do: what the to-do still holds unchanged follows the issue. `labels`: absent when read before they were kept. */
+export type IssueItem = { number: number; state: IssueState; title: string; body: string; assignees: string[]; labels?: string[] }
 /** `items`: by to-do id; `ignored`: numbers whose to-do the person deleted, never brought back. */
 export type IssueItems = { items: Record<string, IssueItem>; ignored: number[] }
 
@@ -77,8 +79,24 @@ export function parseIssue(provider: Provider, value: unknown): Issue | null {
     state: value.state === 'closed' ? 'closed' : 'open',
     url,
     labels: names(value.labels, 'name'),
-    assignees: names(value.assignees, provider === 'github' ? 'login' : 'username')
+    assignees: names(value.assignees, provider === 'github' ? 'login' : 'username'),
+    ...(Number.isNaN(Date.parse(text(value.updated_at))) ? {} : { updatedAt: text(value.updated_at) })
   }
+}
+
+/** The comments people wrote, oldest first; GitLab's own notes ("closed", "changed the title") are left out. */
+export function parseComments(provider: Provider, value: unknown): IssueComment[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .flatMap((v: unknown): IssueComment[] => {
+      if (!isRecord(v) || v.system === true || typeof v.id !== 'number') return []
+      const by = provider === 'github' ? v.user : v.author
+      const body = text(v.body).replace(/\r\n/g, '\n').trim().slice(0, TEXT_MAX)
+      const at = Date.parse(text(v.created_at))
+      if (!body || Number.isNaN(at)) return []
+      return [{ id: v.id, author: (isRecord(by) && text(provider === 'github' ? by.login : by.username)) || 'someone', at, body }]
+    })
+    .sort((a, b) => a.at - b.at || a.id - b.id)
 }
 
 const PRIORITY_LABEL = /^(?:priority|prio|p)?[\s:/_-]*(critical|urgent|highest|high|medium|med|low|lowest)(?:[\s:/_-]*(?:priority|prio))?$/i
@@ -118,14 +136,27 @@ const itemOf = (issue: Issue): IssueItem => ({
   state: issue.state,
   title: hash(issue.title),
   body: hash(issue.body),
-  assignees: issue.assignees
+  assignees: issue.assignees,
+  labels: issue.labels
 })
+
+/** What changed labels bring: a priority or a label still as the issue left it follows; a new column always does, as closing does. */
+function labelPatch(todo: Todo, before: readonly string[], now: readonly string[]): Partial<Todo> {
+  if (same(before, now)) return {}
+  const [was, is] = [readLabels(before), readLabels(now)]
+  const patch: Partial<Todo> = {}
+  if (is.priority !== was.priority && todo.priority === was.priority) patch.priority = is.priority
+  const tags = [...todo.tags.filter((t) => !was.tags.includes(t) || is.tags.includes(t)), ...is.tags.filter((t) => !was.tags.includes(t) && !todo.tags.includes(t))]
+  if (!same(tags, todo.tags)) patch.tags = tags
+  if (is.status !== was.status && todo.status !== 'done' && todo.status !== is.status) patch.status = is.status
+  return patch
+}
 
 export type SyncResult = { todos: Todo[]; items: IssueItems; added: number; updated: number; done: number }
 
 /**
  * Brings what was read into the to-dos of `project`. New open issues become to-dos; a title, description or person
- * changed on the issue follows only while the to-do still holds what the issue last said; a closed issue ticks its
+ * changed on the issue follows only while the to-do still holds what the issue last said; see `labelPatch` for labels; a closed issue ticks its
  * to-do, a reopened one makes it ready again. A to-do deleted here stays deleted. Nothing here changes an issue.
  */
 export function applyIssues(todos: readonly Todo[], project: string, known: IssueItems, issues: readonly Issue[], now: number, newId: (issue: Issue) => string): SyncResult {
@@ -193,6 +224,8 @@ export function applyIssues(todos: readonly Todo[], project: string, known: Issu
     if (hash(issue.title) !== before.title && hash(todo.title) === before.title) patch.title = issue.title
     if (hash(issue.body) !== before.body && hash(todo.description) === before.body) patch.description = issue.body
     if (!same(issue.assignees, before.assignees) && same(todo.assignees ?? [], before.assignees)) patch.assignees = issue.assignees
+    if (before.labels) Object.assign(patch, labelPatch(todo, before.labels, issue.labels))
+    if (patch.status) patch.order = edgeOrder(next, patch.status, 'first', id)
     if (issue.state === 'closed' && before.state === 'open' && todo.status !== 'done') {
       Object.assign(patch, { status: 'done', doneAt: now, order: edgeOrder(next, 'done', 'first', id) })
       result.done++
@@ -231,7 +264,7 @@ export function parseItems(value: unknown): IssueItems {
   const items: Record<string, IssueItem> = {}
   for (const [id, v] of Object.entries(isRecord(r.items) ? r.items : {})) {
     if (!isRecord(v) || typeof v.number !== 'number') continue
-    items[id] = { number: v.number, state: v.state === 'closed' ? 'closed' : 'open', title: text(v.title), body: text(v.body), assignees: names(v.assignees, '') }
+    items[id] = { number: v.number, state: v.state === 'closed' ? 'closed' : 'open', title: text(v.title), body: text(v.body), assignees: names(v.assignees, ''), ...(Array.isArray(v.labels) ? { labels: names(v.labels, '') } : {}) }
   }
   return { items, ignored: Array.isArray(r.ignored) ? r.ignored.filter((n): n is number => typeof n === 'number') : [] }
 }

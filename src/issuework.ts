@@ -18,13 +18,16 @@ import {
   type IssueSource,
   type Remote
 } from './issues'
-import { accessTo, assignIssue, closeIssue, oneIssue, openIssues, peopleOf, remoteOf, whoAmI } from './issuetools'
+import { accessTo, assignIssue, changedIssues, closeIssue, commentsOf, oneIssue, openIssues, peopleOf, remoteOf, whoAmI } from './issuetools'
 import type { Todo } from './model'
 import { addPeople, cleanPerson, parsePeople, PEOPLE_KEY, type People, type Person } from './people'
 import { hashText } from './share'
 import { checkProjectName, findProject, randomProjectColor, repoOwner, type Project } from './projects'
 
+/** The whole list of open issues is read this often, which also finds moved and deleted ones. */
 export const SYNC_MS = 5 * 60_000
+/** In between, only what changed since the last look: one small request for each repository. */
+export const LOOK_MS = 30_000
 const FIRST_MS = 5_000
 /** Issues that left the open list, asked one by one per read. */
 const ASK_MAX = 40
@@ -72,8 +75,38 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
       if (JSON.stringify(people) !== JSON.stringify(before)) await keep(PEOPLE_KEY, people)
     })
 
+  /** The newest change seen in each repository, by its own clock. */
+  const marks = new Map<string, string>()
+  const mark = (id: string, issues: readonly Issue[], fallback: string): void => {
+    let newest = marks.get(id) ?? ''
+    // A quiet repository starts from this read, or every look would bring back all that closed since its last change.
+    if (fallback > newest) newest = fallback
+    for (const { updatedAt } of issues) if (updatedAt && Date.parse(updatedAt) > Date.parse(newest)) newest = new Date(updatedAt).toISOString()
+    marks.set(id, newest)
+  }
+
+  /** What changed in one repository since the last look. Nothing is stored when nothing did; a failed look waits for the full read, which says why. */
+  const lookOne = async (source: IssueSource): Promise<void> => {
+    const since = marks.get(source.id)
+    if (!since || source.error) return
+    const issues = await changedIssues(source, since).catch(() => [])
+    if (issues === null) return syncOne(source, { added: 0, updated: 0, done: 0, errors: [] })
+    if (!issues.length) return
+    await serial(async () => {
+      const now = (await loadSources()).find((s) => s.id === source.id)
+      if (!now) return
+      const todos = await load()
+      const known = parseItems(await orca.storage.get(itemsKey(source.id)))
+      const result = applyIssues(todos, now.project, known, issues, Date.now(), (issue) => issueTodoId(source, issue.number))
+      if (result.added || result.updated) await save(todos, result.todos)
+      if (JSON.stringify(result.items) !== JSON.stringify(known)) await keep(itemsKey(source.id), result.items)
+      mark(source.id, issues, since)
+    })
+  }
+
   /** Reads one repository's issues, then brings them in behind other writes. A failed read changes no to-do. */
   const syncOne = async (source: IssueSource, summary: IssueSummary): Promise<void> => {
+    const began = Date.now()
     let read: { issues: Issue[]; truncated: boolean }
     let asked: Issue[]
     try {
@@ -95,6 +128,7 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
       if (result.added || result.updated) await save(todos, result.todos)
       if (JSON.stringify(result.items) !== JSON.stringify(known)) await keep(itemsKey(source.id), result.items)
       await patchSource(source.id, { at: Date.now(), error: null, open: read.issues.length, truncated: read.truncated })
+      mark(source.id, read.issues, new Date(began - 120_000).toISOString())
       summary.added += result.added
       summary.updated += result.updated
       summary.done += result.done
@@ -112,16 +146,29 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
       syncing = null
     }))
 
+  /** The look between two full reads; one that runs shares it. */
+  let looking: Promise<void> | null = null
+  const look = (): Promise<void> =>
+    (looking ??= (async () => {
+      if (syncing) return void (await syncing)
+      for (const source of await loadSources()) await lookOne(source)
+    })().finally(() => {
+      looking = null
+    }))
+
   let timer: number | undefined
   let stopped = false
+  let fullAt = 0
   const plan = (delay: number): void => {
     clearTimeout(timer)
     if (stopped) return
     timer = setTimeout(() => {
-      void sync()
+      const full = Date.now() >= fullAt
+      if (full) fullAt = Date.now() + SYNC_MS
+      void (full ? sync() : look())
         .catch((error: unknown) => orca.log(`Could not read the issues: ${why(error)}`))
         .then(async () => {
-          if ((await loadSources()).length) plan(SYNC_MS)
+          if ((await loadSources()).length) plan(LOOK_MS)
         })
     }, delay)
   }
@@ -204,7 +251,7 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
     })
     const summary: IssueSummary = { added: 0, updated: 0, done: 0, errors: [] }
     await syncOne(source, summary)
-    plan(SYNC_MS)
+    plan(LOOK_MS)
     void peopleOf(source).then((list) => meet(list)).catch(() => undefined)
     return { ...summary, project: source.project }
   })
@@ -222,6 +269,11 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
   )
 
   handle('issues.sync', () => sync())
+  // Only what changed since the last look.
+  handle('issues.look', async () => {
+    await look()
+    return { ok: true }
+  })
 
   /** The connected issue a to-do stands for. */
   const issueFor = async (input: unknown): Promise<{ todo: Todo; source: IssueSource; number: number }> => {
@@ -234,6 +286,11 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
     }
     throw invalid('This to-do does not come from a connected issue')
   }
+  // Read each time, never stored: comments stay on GitHub or GitLab.
+  handle('issues.comments', async (input) => {
+    const { source, number } = await issueFor(input)
+    return { comments: await commentsOf(source, number) }
+  })
   const noteItem = (source: IssueSource, id: string, patch: { state?: 'closed'; assignees?: string[] }): Promise<void> =>
     serial(async () => {
       const known = parseItems(await orca.storage.get(itemsKey(source.id)))
@@ -274,7 +331,10 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
   return {
     sync,
     /** Reads soon: a repository came in from another computer. */
-    wake: (): void => plan(FIRST_MS),
+    wake: (): void => {
+      fullAt = 0
+      plan(FIRST_MS)
+    },
     any: async (): Promise<boolean> => (await loadSources()).length > 0,
     /** Inside `serial`: a renamed project keeps its repositories; `to` null when it is deleted. */
     moveProject: async (from: string, to: string | null): Promise<void> => {

@@ -4,6 +4,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.3.0] - 2027-01-01
+
+### Added
+
+- **Comments** of a to-do's GitHub or GitLab issue show in its details.
+- **Logos**: give a project its own picture, from its menu in Projects.
+- A label changed on an issue follows here: its priority, its labels, and its column when the label names one, such as `Doing`.
+
+### Changed
+
+- Issues closed, edited, labelled or given to someone on GitHub or GitLab show here within about half a minute, instead of up to 5 minutes, and at once when you come back to the board.
+- The list starts on the project of the workspace open in Orca. Pick anything else in the menu at the top to turn that off.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

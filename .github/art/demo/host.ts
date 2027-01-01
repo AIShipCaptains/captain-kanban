@@ -69,7 +69,7 @@ const todos: Todo[] = [
 ]
 
 const projects: Project[] = [
-  { name: 'Web', color: 'teal', repo: 'acme/web', folder: 'agent/todos', createdAt: now - 30 * day },
+  { name: 'Web', logo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAjUlEQVR42u3Z0Q2AMAhAwQ7WOZzfTeoINrFU0HsJC9wXgXYeffx5GgAAAAAAAAAAAAAAAAAAAAAAAIDgmelzAE8qD7CisgArKwcQURmAyNID7CgtwM4AAEgG8EYAAAAAAAAAAAA2QQAA3ANchNwEXYX9BXyG/AZ9hwEAAAAAAAAAAAAAAAAAAAAAAG7nAruxLUnXqzllAAAAAElFTkSuQmCC', color: 'teal', repo: 'acme/web', folder: 'agent/todos', createdAt: now - 30 * day },
   { name: 'API', color: 'yellow', repo: 'acme/api', folder: '.kanso/todos', createdAt: now - 30 * day },
   { name: 'Docs', color: 'green', repo: null, folder: null, createdAt: now - 30 * day },
   { name: 'Mobile', color: 'blue', repo: null, folder: null, createdAt: now - 2 * day }
@@ -129,7 +129,7 @@ const storage: Record<string, unknown> = {
       }
     }
   }),
-  ui: { filter: 'active', appearance: 'auto', scope: 'all', layout: 'list', tabLayout: 'board', agent: 'claude', ...seed.ui },
+  ui: { picked: true, filter: 'active', appearance: 'auto', scope: 'all', layout: 'list', tabLayout: 'board', agent: 'claude', ...seed.ui },
   notesUi: { split: 0.35, collapsed: false, selected: null, ...seed.notesUi }
 }
 const settings: Record<string, unknown> = { 'notes.enabled': true, 'storage.mode': 'orca' }
@@ -209,6 +209,7 @@ const replies: Record<string, (input: Record<string, unknown>) => unknown> = {
     const slug = t.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     return t.project === 'Web' ? { ...t, file: `/Users/demo/code/web/agent/todos/${slug}.md` } : t
   },
+  'issues.comments': () => ({ comments: [{ id: 1, author: 'ana', at: now - 3 * day, body: 'Fails about one run in ten. Log:\n\n```\ntimeout after 30s\n```' }, { id: 2, author: 'kofi', at: now - 40 * min, body: 'Raising the limit **hid it** for a day. See #41.' }] }),
   'projects.disconnect': ({ name }) => info(String(name)),
   'projects.convert': () => ({ sent: true, files: 2 }),
   'folders.offers': () => ({ offers }),

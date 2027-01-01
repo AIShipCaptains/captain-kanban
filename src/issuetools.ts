@@ -1,7 +1,7 @@
 // GitHub and GitLab issues, Node side: runs git, gh and glab with the sign-in the person already has. No token is read, kept or logged.
 import { execFile } from 'node:child_process'
 import type { Person } from './people'
-import { parseIssue, TOOL, type Access, type Issue, type Provider, type Remote } from './issues'
+import { parseComments, parseIssue, TOOL, type Access, type Issue, type IssueComment, type Provider, type Remote } from './issues'
 
 export type Ran = { ok: boolean; missing: boolean; out: string; err: string }
 export type Runner = (tool: string, args: readonly string[]) => Promise<Ran>
@@ -82,6 +82,20 @@ export async function openIssues(r: Remote): Promise<{ issues: Issue[]; truncate
     if (answer.length < PAGE) return { issues, truncated: false }
   }
   return { issues, truncated: true }
+}
+
+/** Every issue, open or closed, changed at `since` (an ISO time) or later; null when there are more than one page. */
+export async function changedIssues(r: Remote, since: string): Promise<Issue[] | null> {
+  const from = encodeURIComponent(since)
+  const answer = await api(r, [`${base(r)}/issues?state=all&${r.provider === 'github' ? 'since' : 'updated_after'}=${from}&per_page=${PAGE}`])
+  if (!Array.isArray(answer)) throw new Error(`${r.host} gave an answer Captain Kanban cannot read`)
+  return answer.length < PAGE ? answer.flatMap((v) => parseIssue(r.provider, v) ?? []) : null
+}
+
+/** An issue's comments, oldest first: the first 100 on GitHub, the newest 100 notes on GitLab. */
+export async function commentsOf(r: Remote, number: number): Promise<IssueComment[]> {
+  const path = r.provider === 'github' ? 'comments?' : 'notes?sort=desc&order_by=created_at&'
+  return parseComments(r.provider, await api(r, [`${base(r)}/issues/${number}/${path}per_page=${PAGE}`]))
 }
 
 /** One issue, or null when it cannot be read any more. */

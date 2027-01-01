@@ -5192,3 +5192,89 @@ body:has(.setup) :is(.notes, .notes-divider) {
   flex: none;
   margin-left: auto;
 }
+
+/* A project's logo, in place of its dot. */
+.project .logo,
+.scope-name .logo,
+.scope .menu-button .logo {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.scope .menu-button .logo {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 7px;
+  vertical-align: -3px;
+}
+
+.card-meta .project .logo {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -3px;
+}
+
+/* An issue's comments, in a to-do's details. */
+.d-comments {
+  margin-top: 20px;
+}
+
+.comments-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.comments-head .n {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.comments-head .link-btn {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.comments {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.comment-by {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.comment-by b {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.comment-note {
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+#d-project-dot:not(:empty) {
+  display: inline-flex;
+}

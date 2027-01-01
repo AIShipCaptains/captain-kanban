@@ -88,7 +88,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
       'Five statuses: Backlog, Ready, In progress, In review, Done. Click the circle to mark a to-do done; drag to move it.',
       'List or board: {board} in the header switches. {expand} opens either in a large tab of its own.',
       'Click **All work** to focus on one project, repo or workspace.',
-      '**Follow workspace** in that menu shows the repo open in Orca: its project, else its to-dos; any other pick turns it off.',
+      'It starts on **Follow workspace**: the repo open in Orca, as its project, else its to-dos. Any other pick in that menu turns it off.',
       '**Priority** shows one level at a time; the bar on top is your progress by status.',
       'Click a to-do for its details: description, checklists, labels, links and agents.',
       'Sub-issues split a to-do one level deep; `^WEB-12` in quick add files one under WEB-12.',
@@ -112,8 +112,8 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     id: 'issues',
     title: 'Issues and people',
     items: [
-      'The issues button in the header connects a GitHub or GitLab repository. Its open issues become to-dos and are read again every 5 minutes.',
-      'What you change here stays; what you leave alone follows the issue. An issue closed there is ticked here.',
+      'The issues button in the header connects a GitHub or GitLab repository. Its open issues become to-dos, and changes there show here within about half a minute.',
+      'What you change here stays; what you leave alone follows the issue. An issue closed there is ticked here. Its comments show in the details.',
       'Nothing changes on GitHub or GitLab until you click **Close it on GitHub too** or **Send people to GitHub** in the details, and confirm.',
       'Under **People** in the details, give a to-do to yourself or anyone else. **Mine** beside Priority shows only yours.'
     ]

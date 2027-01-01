@@ -7,8 +7,10 @@ The same in short, with instructions for your agent: the **?** in the panel's he
 Click the issues button in the header, or **Settings › Issues**. Each repository open in Orca that has a GitHub or GitLab address is listed; **Connect** reads its open issues into the project linked to that repository, or a new one. A repository that is not open in Orca can be added by its address.
 
 - One read takes the newest 500 entries. Pull requests are left out.
-- Labels become labels. A label such as `priority: high` sets the priority, and one such as `in progress`, `review` or `backlog` sets the column of a new to-do.
+- Labels become labels. A label such as `priority: high` sets the priority, and one such as `in progress`, `review` or `backlog` sets the column. When labels change on the issue, these follow.
 - A title, description or person changed on the issue follows, unless you changed that same field here: then yours stays.
+- Changes show here within about half a minute, and at once when you come back to the board.
+- The issue's comments show in the to-do's details, to read only. They are never stored.
 - An issue closed there is ticked here. One reopened there is ready again.
 - A to-do you delete does not come back.
 - In a project connected to a folder, the to-dos are also written there as files, like any other.
@@ -86,13 +88,14 @@ Statuses are `backlog`, `ready`, `doing`, `review`, `done`.
 **Manage projects…** at the bottom of the focus menu (or **Projects** in Settings) lists every project, even one without to-dos. From a project's `⋯` menu:
 
 - **Rename**: its to-dos follow, keep their addresses, and new ones keep its prefix (`WEB-12` stays `WEB-12`). A project filed in the repo named like it stays linked to that repo.
+- **Add logo…**: a PNG, JPEG, WebP or SVG shown in place of the project's dot. Captain Kanban keeps a 64-pixel copy, which goes along to your other computers.
 - **Colour** and **Repository**: the repository is an Orca workspace's repo (`project` in `workspaces.list`). Focusing on that repo shows the project's to-dos.
 - **Folder**: **In Captain** (the to-dos live only in Orca), a folder in the repo, or **Other folder…**. See [Connect folder](#connect-folder).
 - **Delete**: a connected project's to-dos are deleted from Captain Kanban and its files stay in the folder, so connecting again reads them back; a project without a folder moves its to-dos to No project. **Delete all** in the No project list clears the leftovers.
 
 `+name` in quick add and the details' Project field create a project when it is new.
 
-**Follow workspace** in the focus menu makes the list follow the workspace open in Orca: the project linked to its repo (one with a folder first, then by name), else the repo when to-dos link to it, else All work. Worktrees of a repo show the same list, and the panel and the large view follow together. Picking anything else in the menu turns it off.
+**Follow workspace** in the focus menu is how Captain Kanban starts. It makes the list follow the workspace open in Orca: the project linked to its repo (one with a folder first, then by name), else the repo when to-dos link to it, else All work. Worktrees of a repo show the same list, and the panel and the large view follow together. Picking anything else in the menu turns it off until you pick it again.
 
 ## Connect folder
 

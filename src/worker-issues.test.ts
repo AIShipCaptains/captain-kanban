@@ -14,7 +14,7 @@ const row = (project: string, path: string) => ({ id: project, kind: 'worktree',
 const say = (out: unknown): Ran => ({ ok: true, missing: false, out: typeof out === 'string' ? out : JSON.stringify(out), err: '' })
 const fail = (err: string, missing = false): Ran => ({ ok: false, missing, out: '', err })
 const gh = (number: number, state = 'open', assignees: string[] = []) => ({
-  number, title: `Bug ${number}`, body: 'Text', state, html_url: `https://github.com/acme/web/issues/${number}`, labels: [], assignees: assignees.map((login) => ({ login }))
+  number, title: `Bug ${number}`, body: 'Text', state, html_url: `https://github.com/acme/web/issues/${number}`, labels: [] as string[], assignees: assignees.map((login) => ({ login })), updated_at: new Date().toISOString()
 })
 
 /** A pretend git, gh and glab over `issues`; `calls` keeps each command line. */
@@ -29,6 +29,11 @@ async function start(issues: ReturnType<typeof gh>[], signedIn = true): Promise<
     if (line.endsWith(' user')) return say({ login: 'samr', name: 'Sam Reed' })
     if (line.includes('/assignees?')) return say([{ login: 'ana' }])
     if (line.includes('state=open')) return say(issues.filter((i) => i.state === 'open'))
+    if (line.includes('/comments?')) return say([{ id: 1, body: 'Seen it too', created_at: '2026-12-01T10:00:00Z', user: { login: 'ana' } }])
+    if (line.includes('state=all')) {
+      const since = decodeURIComponent(/since=([^&]+)/.exec(line)![1])
+      return say(issues.filter((i) => i.updated_at >= since))
+    }
     const at = issues.find((i) => line.includes(`/issues/${i.number}`))
     if (!at) return fail('HTTP 404')
     if (line.includes('state=closed')) at.state = 'closed'
@@ -97,4 +102,28 @@ test('disconnecting keeps the to-dos; a renamed project keeps its issues', async
   const { repos } = (await worker!.request('issues.repos')) as { repos: { source: { id: string } | null }[] }
   await worker!.request('issues.disconnect', { id: repos[0].source!.id })
   assert.equal((await list()).length, 2)
+})
+
+test('a look between full reads asks once for what changed, and follows it', async () => {
+  const issues = [gh(1), gh(2)]
+  const calls = await start(issues)
+  await worker!.request('issues.connect', { repo: 'web' })
+  calls.length = 0
+  Object.assign(issues[0], { state: 'closed', updated_at: new Date(Date.now() + 1000).toISOString() })
+  Object.assign(issues[1], { title: 'Renamed', labels: ['Doing'], assignees: [{ login: 'ana' }], updated_at: new Date(Date.now() + 1000).toISOString() })
+  await worker!.request('issues.look')
+  assert.equal(calls.length, 1)
+  assert.ok(calls[0].includes('state=all&since='))
+  const todos = await list()
+  assert.equal(todos.find((t) => t.title === 'Bug 1')?.status, 'done')
+  const two = todos.find((t) => t.title === 'Renamed')
+  assert.deepEqual([two?.status, two?.assignees], ['doing', ['ana']])
+})
+
+test('comments are read for the open to-do only and not stored', async () => {
+  const calls = await start([gh(1)])
+  await worker!.request('issues.connect', { repo: 'web' })
+  assert.ok(!calls.some((c) => c.includes('comments')))
+  const [todo] = await list()
+  assert.deepEqual(await worker!.request('issues.comments', { id: todo.id }), { comments: [{ id: 1, author: 'ana', at: Date.parse('2026-12-01T10:00:00Z'), body: 'Seen it too' }] })
 })

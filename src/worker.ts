@@ -48,6 +48,8 @@ import {
   findProject,
   folderOwner,
   isConnected,
+  isLogo,
+  LOGO_MAX,
   parseProjects,
   projectInfos,
   projectRepos,
@@ -513,6 +515,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       const projects = await loadProjects()
       const project = projectIn(projects, input)
       const color = colorIn(input)
+      const { logo } = fields(input)
+      if (logo !== undefined && logo !== null && !isLogo(logo)) throw invalid(`logo must be a PNG, WebP or JPEG data URL of at most ${LOGO_MAX} characters, or null`)
       const repo = repoIn(input, projects, project)
       const checked = rename === undefined ? { name: project.name } : checkProjectName(projects, rename, project)
       if (typeof checked === 'string') throw invalid(checked.replace(/^name/, 'rename'))
@@ -530,6 +534,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         repo: repo === undefined ? (project.repo ?? guessed) : repo,
         folder: repo === null && project.repo ? null : project.folder
       }
+      if (logo === null) delete updated.logo
+      else if (logo !== undefined) updated.logo = logo as string
       const next = projects.map((p) => (p === project ? updated : p))
       if (relink) {
         await flush()
