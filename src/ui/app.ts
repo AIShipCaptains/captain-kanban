@@ -356,8 +356,6 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   let size: SizeFilter = 'any'
   /** Columns opened with Load more; resets on a new focus. */
   let more: More = {}
-  /** The Send menu was opened to put the to-do in a chat, not to send it. */
-  let drafting = false
   /** Ends the question on a card's Give button. */
   let askTimer: ReturnType<typeof setTimeout> | undefined
   let settingsTab: SettingsTab = 'general'
@@ -1083,7 +1081,6 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
           menu,
           running,
           sending: sendingId === todo.id,
-          drafting: drafting && menu?.name === 'send-session',
           note: sendNote,
           copied: copied?.what === 'handoff' ? copied.result : null
         },
@@ -1204,28 +1201,6 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
         say(error instanceof Error ? error.message : 'Could not list the running agents.', true)
       }
     )
-  }
-
-  /** Copies the to-do and puts it in an agent's chat, unsent; asks which when several run. */
-  async function chat(todo: Todo, button: HTMLElement | null, terminalId?: string): Promise<void> {
-    const file = await fileFor(todo).catch(() => null)
-    const copiedIt = await copyText(handoffText(todo, file?.path ?? null, todos))
-    const then = copiedIt ? ' The text is copied, so you can paste it yourself.' : ''
-    try {
-      const { how } = (await request('todos.chat', { id: todo.id, ...(terminalId ? { terminalId } : {}) })) as { how: string }
-      if (how === 'none') return showError(`No agent is running on this computer.${then}`)
-      if (how === 'choose') {
-        openDetails(todo.id)
-        if (menu?.name !== 'send-session') toggleMenu('send-session')
-        drafting = true
-        return render()
-      }
-      showError(null)
-      button?.classList.add('is-copied')
-      setTimeout(() => button?.classList.remove('is-copied'), 1400)
-    } catch (error) {
-      showError(`${(error instanceof Error ? error.message : 'Could not reach the agent').replace(/\.$/, '')}.${then}`)
-    }
   }
 
   /** Pastes the hand-off into a running agent; the worker links the session. */
@@ -2208,7 +2183,6 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   }
 
   function toggleMenu(name: string): void {
-    drafting = false
     if (menu?.name === name) {
       menu = null
     } else {
@@ -2275,9 +2249,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       if (todo) run(request('todos.linkSession', { id: todo.id, sessionId: value }))
     } else if (name === 'send-session') {
       const todo = selected()
-      if (todo && drafting) void chat(todo, null, value)
-      else if (todo) send(todo, value)
-      drafting = false
+      if (todo) send(todo, value)
     }
     render()
     if (name !== 'project') focusTrigger(name)
@@ -2587,11 +2559,6 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
           })
         }
         break
-      case 'chat': {
-        const todo = todos.find((t) => t.id === target.dataset.id)
-        if (todo) void chat(todo, target)
-        break
-      }
       case 'copy-card': {
         const todo = todos.find((t) => t.id === target.dataset.id)
         if (!todo) break
@@ -3285,7 +3252,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   let nestTimer: ReturnType<typeof setTimeout> | undefined
 
   function clearDropMarks(): void {
-    for (const el of document.querySelectorAll('.drop-before, .drop-end')) el.classList.remove('drop-before', 'drop-end')
+    for (const el of document.querySelectorAll('.drop-before, .drop-end, .is-over')) el.classList.remove('drop-before', 'drop-end', 'is-over')
   }
 
   function clearNest(): void {
@@ -3312,8 +3279,18 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     return null
   }
 
-  const zoneOf = (event: Event): HTMLElement | null =>
-    event.target instanceof Element ? event.target.closest<HTMLElement>('[data-drop-status]') : null
+  /** Where a drop lands. On the board that is the column nearest to the pointer, over its whole height: its title, its cards and the space under them. */
+  function zoneOf(event: DragEvent): HTMLElement | null {
+    const target = event.target instanceof Element ? event.target : null
+    const near = target?.closest<HTMLElement>('[data-drop-status]')
+    if (near) return near
+    if (board.hidden || !target || target.closest('.notes, .details') || event.clientY < board.getBoundingClientRect().top) return null
+    const away = (el: HTMLElement): number => {
+      const box = el.getBoundingClientRect()
+      return Math.max(box.left - event.clientX, event.clientX - box.right, 0)
+    }
+    return [...board.querySelectorAll<HTMLElement>('[data-drop-status]')].sort((a, b) => away(a) - away(b))[0] ?? null
+  }
 
   document.addEventListener('dragstart', (event) => {
     const item = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-drag-id]') : null
@@ -3324,12 +3301,14 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     item.classList.add('is-dragging')
   })
   document.addEventListener('dragover', (event) => {
-    // The middle half of another to-do, held for a beat, nests; its edges reorder as before.
+    // The middle half of another to-do, held for a beat, nests; its edges reorder as before. Between columns a drop only moves.
     const over = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-drag-id]') : null
     const box = over?.getBoundingClientRect()
     const overId = over?.dataset.dragId ?? null
+    const here = over?.closest('.column')
+    const moves = here && !here.querySelector('.is-dragging')
     const body =
-      dragId && overId && box && Math.abs(event.clientY - (box.top + box.height / 2)) < box.height / 4 && canNest(todos, dragId, overId) ? overId : null
+      dragId && overId && box && !moves && Math.abs(event.clientY - (box.top + box.height / 2)) < box.height / 4 && canNest(todos, dragId, overId) ? overId : null
     if (body !== nestHover) {
       clearNest()
       nestHover = body
@@ -3349,6 +3328,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     if (!zone || !dragId) return
     event.preventDefault()
     clearDropMarks()
+    zone.closest('.column')?.classList.add('is-over')
     const before = dropTarget(zone, event.clientY)
     const mark = before ?? zone.querySelector('.load-more')
     if (mark) mark.classList.add('drop-before')

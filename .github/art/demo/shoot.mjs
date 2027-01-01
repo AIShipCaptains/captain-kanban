@@ -67,6 +67,8 @@ const SCENES = {
   'ck-links-web': { page: 'panel', notesUi: { collapsed: true }, ui: { scope: 'project:Web' }, size: [340, 800], ready: '.link-row', steps: (tab) => tab.click('[data-link-action="new"]', '.link-form') },
   'ck-links-board': { page: 'board', size: [1480, 900], scale: 1, ready: '.link-row' },
   'ck-links-notes': { page: 'board', size: [1480, 900], scale: 1, ui: { look: 'notes', scope: 'project:Web' }, ready: '.link-row' },
+  'ck-tools': { page: 'board', size: [1480, 800], scale: 1, agents: 'on', ready: '.run-chip', steps: (tab) => tab.hover('.card[data-drag-id="web-1"]') },
+  'ck-drag': { page: 'board', size: [1480, 900], scale: 1, ready: '.card', steps: (tab) => drags(tab) },
   'ck-give': { page: 'board', size: [1480, 800], scale: 1, ready: '.card', steps: async (tab) => (await tab.hover('.card[data-drag-id="web-1"]'), tab.click('.card[data-drag-id="web-1"] [data-action="agents-ask"]', '.give-ask')) },
   'ck-agents-list-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 800], agents: 'on', ready: '.agents-bar' },
   'ck-more': { page: 'board', size: [1480, 2700], scale: 1, many: true, ready: '.load-more', steps: still },
@@ -75,8 +77,6 @@ const SCENES = {
   'ck-empty-agents': { page: 'board', ui: { scope: 'project:API' }, size: [1480, 800], scale: 1, agents: 'on', ready: '.column-empty' },
   'ck-size-menu': { page: 'panel', notesUi: { collapsed: true }, size: [300, 800], steps: (tab) => tab.click('[data-menu="size"] .menu-button', '.size-menu .menu-list') },
   'ck-size-only': { page: 'board', size: [1280, 800], scale: 1, steps: async (tab) => (await tab.click('[data-menu="size"] .menu-button', '.size-menu .menu-list'), tab.click('[data-menu="size"][data-value="m"]', '.filter-note strong')) },
-  'ck-row-chat': { page: 'panel', notesUi: { collapsed: true }, size: [300, 700], steps: (tab) => tab.hover('.row[data-drag-id="web-3"]') },
-  'ck-chat-choose': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1000], steps: (tab) => tab.click('.row[data-drag-id="web-3"] [data-action="chat"]', '.send-pick .menu-list .menu-item') },
   'ck-size': { page: 'panel', notesUi: { collapsed: true }, size: [420, 900], steps: (tab) => tab.click('[data-action="open"][data-id="web-3"]', '#d-size .chip') },
   'ck-size-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 900], steps: (tab) => tab.click('[data-action="open"][data-id="web-3"]', '#d-size .chip') },
   'ck-busy': { page: 'panel', notesUi: { collapsed: true }, steps: busy },
@@ -415,6 +415,33 @@ async function still(tab) {
   await tab.click('.column-items[data-drop-status="ready"] .load-more')
   seen.push(await count())
   if (String(seen) !== '10,20') throw new Error(`Load more showed ${seen}`)
+}
+
+/** A card dropped anywhere in another column moves there: on a card's middle, however long it is held, on the title, and far below the last card. */
+async function drags(tab) {
+  const fire = (type, id, x, y) => tab.call((type, id, x, y) => {
+    const data = (globalThis.dragData ??= new DataTransfer())
+    const at = id ? document.querySelector(`.card[data-drag-id="${id}"]`) : document.elementFromPoint(x, y)
+    at.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, clientX: x, clientY: y }))
+  }, type, id, x, y)
+  const middle = (selector) => tab.call((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, selector)
+  const column = (status) => `.column-items[data-drop-status="${status}"]`
+  const move = async (id, [x, y], status, hold) => {
+    await fire('dragstart', id, 0, 0)
+    await fire('dragover', null, x, y)
+    await new Promise((r) => setTimeout(r, hold))
+    await fire('dragover', null, x, y)
+    if (!(await tab.call((s) => document.querySelector(s).closest('.column').matches('.is-over') && !document.querySelector('.is-nest-target'), column(status)))) throw new Error(`${id} over ${status}: the column is not marked`)
+    await fire('drop', null, x, y)
+    if (!(await tab.call((s) => !!document.querySelector(s), `${column(status)} > .card[data-drag-id="${id}"]`))) throw new Error(`${id} did not land in ${status}`)
+    await tab.call(() => document.dispatchEvent(new DragEvent('dragend')))
+  }
+  await move('api-3', await middle('.card[data-drag-id="web-3"]'), 'ready', 600)
+  await move('doc-2', await middle('.column:has([data-drop-status="doing"]) .column-head'), 'doing', 50)
+  const [x] = await middle(column('review'))
+  await move('web-1', [x, 560], 'review', 50)
+  await fire('dragstart', 'doc-1', 0, 0)
+  await fire('dragover', null, ...(await middle('.card[data-drag-id="web-2"]')))
 }
 
 /** One tab of Settings. */

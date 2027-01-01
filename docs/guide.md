@@ -92,10 +92,6 @@ Fix login #auth !high +web acme/web#42
 
 A size says how much work a to-do is: XS, S, M, L or XL, or none. Choose it under **Size** in the details; it shows on the row and the card. **Size**, beside **Priority**, shows one size at a time; so does `~M` in the search box. The T-shirts go from green (XS) to red (XL).
 
-## Into the chat
-
-Point at a card or a row and click the speech bubble. It copies the to-do and puts it in an agent's chat without sending it, so you can add to it first. It goes to the agent already on that to-do, else the one in the workspace you have open; when several could take it, you choose. It reaches agents running on this computer; with none, the text is still copied, ready to paste.
-
 ## CLI
 
 Agents and scripts call Captain Kanban's requests with `orca plugin dev request`, which works when Captain Kanban is loaded as a development plugin (key `local.captain-kanban`).
@@ -119,7 +115,7 @@ orca plugin dev request $K todos.claim --data "{\"id\":\"<id>\",\"workspace\":\"
 | Area | Requests |
 | --- | --- |
 | To-dos | `todos.list` (`filter?`, `priority?`, `size?`, `query?`, `project?`, `repo?`), `todos.get` (`ref` or `id`), `todos.add` (`text`, `project?`, `status?`, `parent?`), `todos.update` (`id` plus any of `title`, `status`, `priority`, `size`, `tags`, `description`, `notes`, `project`, `links`, `parent`), `todos.move` (`id`, `status?`, `beforeId?`), `todos.remove` (`id`), `todos.clearDone` (`ids?`), `todos.projects`, `todos.refresh` (`project?`), `todos.moveToFile` (`id`), `todos.resolveConflict` (`id`, `use`: `mine` or `file`) |
-| Agents | `todos.start` (`id`, `workspaceId`, `agent`, `computer?`), `agents.status`, `agents.give` (`id`, `agent?`), `agents.take` (`id`), `agents.set` (any of `paused`, `runner`, `agent`, `max`), `agents.retry` (`id`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.chat` (`id`, `terminalId?`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
+| Agents | `todos.start` (`id`, `workspaceId`, `agent`, `computer?`), `agents.status`, `agents.give` (`id`, `agent?`), `agents.take` (`id`), `agents.set` (any of `paused`, `runner`, `agent`, `max`), `agents.retry` (`id`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
 | Links | `links.list` (`project?`), `links.add` (`url`, `title?`, `project?`), `links.update` (`id`, `url?`, `title?`, `project?`), `links.remove` (`id`) |
 | Notes | `notes.list`, `notes.add` (`body`, `title?`, `source?`), `notes.update` (`id`, `title?`, `body?`), `notes.remove` (`id`) |
 | Labels | `tags.colors`, `tags.setColor` (`tag`, `color`) |

@@ -4,6 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.13.1] - 2027-01-01
+
+### Changed
+
+- **Copy** is the first button on a card.
+- Dragging to another column is easier: drop a card anywhere in the column, on its title or below its last card. Held over a card in another column, it no longer becomes a sub-issue; within its own column it still does.
+
+### Removed
+
+- The speech bubble that put a to-do in an agent's chat. **Send to session** in the details still sends one.
+
 ## [0.13.0] - 2027-01-01
 
 ### Added

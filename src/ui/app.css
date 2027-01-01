@@ -950,30 +950,6 @@ html.dark[data-appearance='auto'] [data-color] {
   background: var(--hover);
 }
 
-/* A row's address gives way to the chat button while the row is pointed at. */
-.row-end {
-  display: grid;
-  flex: none;
-  align-items: center;
-}
-
-.row-end > * {
-  grid-area: 1 / 1;
-}
-
-.row-end .chat-tool {
-  justify-self: center;
-  opacity: 0;
-}
-
-.row:is(:hover, :focus-within) .row-end .chat-tool {
-  opacity: 1;
-}
-
-.row:is(:hover, :focus-within) .row-end .row-ref {
-  opacity: 0;
-}
-
 .is-done .size {
   opacity: 0.5;
 }
@@ -1882,6 +1858,11 @@ html.dark[data-appearance='auto'] [data-color] {
   padding: 8px;
   border-radius: 10px;
   background: var(--column);
+}
+
+/* The column a dragged card would land in. */
+.column.is-over {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .column-head {

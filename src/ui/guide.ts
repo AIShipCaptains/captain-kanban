@@ -90,7 +90,6 @@ export const GUIDE_SECTIONS: readonly Section[] = [
       'Click **All work** to focus on one project, repo or workspace.',
       'It starts on **Follow workspace**: the repo open in Orca, as its project, else its to-dos. Any other pick in that menu turns it off.',
       '**Size** shows one size at a time; the T-shirts go from green (XS) to red (XL).',
-      'The speech bubble on a card or row copies the to-do and puts it in your agent’s chat, unsent, so you can add to it.',
       '**Priority** shows one level at a time; the bar on top is your progress by status.',
       'Click a to-do for its details: description, checklists, labels, links and agents.',
       'On the board, point at a card for two buttons: open its issue, and copy its number and name.',

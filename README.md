@@ -33,7 +33,7 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 - **You decide how many** work at once, which agent, and on which computer. **Pause** is at the top of the board.
 - **Each agent has its own copy** of the project and its own branch, and is told not to push or merge.
 - **See what happened**: each to-do shows its agent's report. One that has a question stands out, and you get a notification.
-- **Or start one by hand**: pick the workspace, send a to-do to an agent that is already running or to its chat, or come back to a past session.
+- **Or start one by hand**: pick the workspace, send a to-do to an agent that is already running, or come back to a past session.
 
 [More about agents](docs/guide.md#giving-work-to-agents)
 

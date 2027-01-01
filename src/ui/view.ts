@@ -349,7 +349,7 @@ function rowHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: bool
   const kin = (child ? '' : parentLabelHtml(family.parent)) + subChipHtml(family.subs)
   return `<div class="row${needsClass(todo)}${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}${child ? ' is-child' : ''}" data-color="${esc(noteColor(todo, projectColors))}" draggable="true" data-drag-id="${id}">
   ${statusIcon(todo)}
-  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${agentMark(todo)}<span class="row-end">${refHtml(todo, 'row-ref')}${chatButton(todo)}</span>${sizeChip(todo.size)}
+  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${agentMark(todo)}${refHtml(todo, 'row-ref')}${sizeChip(todo.size)}
   <button class="prio" type="button" data-action="cycle" data-id="${id}" aria-label="Priority ${name}, change" title="Priority: ${name} (click to change)"${isDone(todo) ? ' disabled' : ''}>${priorityChip(todo.priority)}</button>
 </div>`
 }
@@ -572,21 +572,16 @@ export function listHtml(
     .join('')
 }
 
-const CHAT_ICON = icon16('<path class="can-fill" d="M3.5 2.5h9A1.5 1.5 0 0 1 14 4v6a1.5 1.5 0 0 1-1.5 1.5H7L4 14v-2.5h-.5A1.5 1.5 0 0 1 2 10V4a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M5.5 7h5M8.5 5l2 2-2 2"/>')
 const OPEN_ICON = icon16('<path d="M9.5 3H13v3.5M13 3 7.5 8.5M11.5 9.5V12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V6A1.5 1.5 0 0 1 4 4.5h2.5"/>')
 const COPY_ICON = icon16('<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5"/><path d="M10.5 3.2H4.7a1.5 1.5 0 0 0-1.5 1.5v5.8"/>')
 const COPIED_ICON = icon16('<path d="M3.5 8.5 6.5 11.5 12.5 5"/>')
 
-/** Copies the to-do and puts it in the agent's chat, for the user to finish and send. */
-const chatButton = (todo: Todo): string =>
-  `<button class="card-tool chat-tool" type="button" data-action="chat" data-id="${esc(todo.id)}" aria-label="Copy it to the agent’s chat" title="Copy it to the agent’s chat"><span class="copy-idle">${CHAT_ICON}</span><span class="copy-done">${COPIED_ICON}</span></button>`
-
-/** Over the card's address while the card is pointed at: into the agent's chat, to its issue, and its number and name as text. */
+/** Over the card's address while the card is pointed at: its number and name as text, to its issue, and to an agent. */
 function cardToolsHtml(todo: Todo): string {
   const issue = issueLink(todo.links)
   const name = issue?.site === 'gitlab' ? 'GitLab' : issue?.site === 'github' ? 'GitHub' : 'the browser'
   const open = issue ? `<button class="card-tool" type="button" data-action="link" data-href="${esc(issue.href)}" aria-label="Open the issue on ${name}" title="Open ${esc(issue.number)} on ${name}">${OPEN_ICON}</button>` : ''
-  return `<span class="card-tools">${chatButton(todo)}${open}<button class="card-tool" type="button" data-action="copy-card" data-id="${esc(todo.id)}" aria-label="Copy the number and name" title="Copy “${esc(cardText(todo))}”"><span class="copy-idle">${COPY_ICON}</span><span class="copy-done">${COPIED_ICON}</span></button>${giveButton(todo)}</span>`
+  return `<span class="card-tools"><button class="card-tool" type="button" data-action="copy-card" data-id="${esc(todo.id)}" aria-label="Copy the number and name" title="Copy “${esc(cardText(todo))}”"><span class="copy-idle">${COPY_ICON}</span><span class="copy-done">${COPIED_ICON}</span></button>${open}${giveButton(todo)}</span>`
 }
 
 /** A note's colour on Sticky notes: its project's, else yellow. */
@@ -1703,8 +1698,6 @@ export type SendNote = { text: string; error: boolean; leaving: boolean }
 
 /** What the Agent section shows besides the to-do; null lists are still loading. */
 export type AgentPanel = {
-  /** Choosing a chat to put it in, unsent. */
-  drafting?: boolean
   workspaces: readonly WorkspaceOption[] | null
   workspaceId: string | null
   agent: Agent
@@ -1781,7 +1774,7 @@ export function detailsAgentHtml(todo: Todo, p: AgentPanel, now: number): string
   )
   const send = menuHtml(
     'send-session',
-    `${SEND_ICON}${p.sending ? 'Sending…' : p.drafting ? 'Put it in which chat?' : 'Send to session'}`,
+    `${SEND_ICON}${p.sending ? 'Sending…' : 'Send to session'}`,
     runningItems(p.running ?? []),
     '',
     open('send-session'),
