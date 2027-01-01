@@ -36,7 +36,7 @@ Each computer keeps its own to-dos until you turn this on. In **Settings › You
 Orca's phone app does not show plugins, so Captain Kanban can open the board as a small web page for your phone.
 
 1. Have [Tailscale](https://tailscale.com) on the computer and on your phone, signed in to the same account.
-2. On the computer, open **Settings › Your phone** and press **Turn on**.
+2. On the computer, open **Settings › Your phone** and press **Turn on**. The page names the computer it changes: an Orca window connected to another computer still changes the one you sit at.
 3. Point the phone's camera at the code. To keep the page, use Share › **Add to Home Screen**.
 
 You can read the board, add a to-do and move it between columns. Moving one there never changes its issue. The page works while that computer is awake with Orca open, so turn it on where Orca is always running. Anyone on your Tailscale network who has the link can use it; **New link** replaces it, and **Turn off** closes the page.
@@ -231,6 +231,8 @@ When an open repo's declared folder exists and no project is connected to that r
 The expand button in the panel's header opens Captain Kanban in a tab of the focused workspace, with the list or the board; the tab keeps its own choice, so the panel's stays as it was. Close the tab to go back.
 
 Orca opens tabs only for files in a workspace, so the tab is an empty file, `.captain/Captain board`, created there once and reused. A `.captain/.gitignore` beside it keeps both out of git; an existing one is left alone.
+
+**Open Captain board** in Orca's new-file menu makes another such file, `untitled.captain`, where you choose. It is empty too: close its tab and delete it when you like, and no to-do is lost. When one is at the top of a repository on this computer, Captain Kanban adds `?*.captain` to that clone's own ignore list (`.git/info/exclude`, which is never committed), so git does not offer it. To commit one anyway, use `git add -f`.
 
 ## Settings
 

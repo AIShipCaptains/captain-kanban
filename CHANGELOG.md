@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.4.1] - 2027-01-01
+
+### Changed
+
+- Settings and Your phone name the computer they change. An Orca window connected to another computer still changes the one you sit at.
+
+### Fixed
+
+- A board made from Orca's new-file menu (`untitled.captain`) no longer shows up as a file to commit. It only opens the board in a tab; your to-dos are not in it, so it is safe to delete.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added

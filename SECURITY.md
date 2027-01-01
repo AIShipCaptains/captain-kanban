@@ -8,7 +8,7 @@ Fixes go into the latest version.
 
 ## What Captain Kanban can do
 
-Captain Kanban is a `trusted-worker` plugin: its worker runs as a Node.js process on the Orca host with your user account's access. It reads its version from its own `orca-plugin.json`. It reads, writes and deletes `.md` files in connected to-do folders and checks `<repo>/.git` to find a repo's main checkout.
+Captain Kanban is a `trusted-worker` plugin: its worker runs as a Node.js process on the Orca host with your user account's access. It reads its version from its own `orca-plugin.json`. It reads, writes and deletes `.md` files in connected to-do folders and checks `<repo>/.git` to find a repo's main checkout. When a board file such as `untitled.captain` is at the top of a repository open in Orca, it adds one ignore rule to that clone's `.git/info/exclude`.
 
 **Issues.** The worker runs three command-line tools, never through a shell: `git remote get-url` in the repositories open in Orca, and `gh` (GitHub) and `glab` (GitLab) with the sign-in you already gave them. Captain Kanban never reads, stores or logs a token.
 

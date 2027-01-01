@@ -4,6 +4,7 @@ declare module 'node:fs/promises' {
   export function access(path: string, mode: number): Promise<void>
   export function readFile(path: string | URL, encoding: 'utf8'): Promise<string>
   export function writeFile(path: string, data: string): Promise<void>
+  export function appendFile(path: string, data: string): Promise<void>
   export function mkdir(path: string, options: { recursive: true }): Promise<string | undefined>
   export function mkdtemp(prefix: string): Promise<string>
   export function readdir(path: string): Promise<string[]>

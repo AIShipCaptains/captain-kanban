@@ -595,10 +595,10 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
               : kind === 'share'
               ? sharePageHtml(nav, shareView, agoNow)
               : kind === 'phone'
-              ? phonePageHtml(nav, phoneView)
+              ? phonePageHtml(nav, phoneView, shareView.name, shareView.share ? shareView.state.peers.map((p) => p.name) : [])
               : kind === 'setup'
                 ? setupHtml({ step: setupStep, people, repos: repoView, look: ui.look, icons: ui.icons, agent: ui.agent, agents: agentItems(), connected: sources.length }, agoNow)
-                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version, columns, share: shareView.share != null, phone: phoneView.on === true }, nav)
+                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version, columns, share: shareView.share != null, phone: phoneView.on === true, computer: shareView.name }, nav)
       if (fresh) {
         detailsView.innerHTML = html
         // A long page starts at its top, wherever the view before was scrolled.
@@ -1950,7 +1950,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       }
       if (to === 'projects' || to === 'connect') loadRepos()
       if (to === 'issues' || to === 'setup') lookForRepos()
-      if (to === 'share') loadShare()
+      if (to === 'share' || to === 'phone' || to === 'settings') loadShare()
       if (to === 'phone' || to === 'settings') void loadPhone().catch(() => undefined)
       issueAsk = null
     }

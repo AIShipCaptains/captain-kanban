@@ -803,7 +803,7 @@ export function pageNavHtml(mode: 'panel' | 'board', from: 'Settings' | 'Project
 
 /** Where sub-issues show in the list: their own status group, or under their parent. */
 export type SubsMode = 'status' | 'parent'
-export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; version?: VersionView; look?: Look; icons?: Icons; me?: string; issues?: number; columns?: Columns; share?: boolean; phone?: boolean }
+export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; version?: VersionView; look?: Look; icons?: Icons; me?: string; issues?: number; columns?: Columns; share?: boolean; phone?: boolean; computer?: string }
 
 /** The Version row: the shipped version (null until read) and the check the person last asked for, if any. */
 export type VersionView = { version: string | null; check: UpdateCheck | 'checking' | null }
@@ -889,7 +889,7 @@ export function settingsHtml(s: SettingsView, nav: string): string {
     .join('')
   return `${nav}
 <h1 class="page-title">Settings</h1>
-<div class="settings">
+${s.computer ? `<p class="on-computer"><span>On <b>${esc(s.computer)}</b></span></p>\n` : ''}<div class="settings">
   <button class="setting setting-link" type="button" data-action="issues">
     <span class="setting-text"><span class="setting-name">Issues</span><span class="setting-hint">GitHub and GitLab repositories.</span></span>
     <span class="setting-value">${s.issues || 'None yet'}${NEXT_ICON}</span>
@@ -899,7 +899,7 @@ export function settingsHtml(s: SettingsView, nav: string): string {
     <span class="setting-value">${s.share ? 'On' : 'Off'}${NEXT_ICON}</span>
   </button>
   <button class="setting setting-link" type="button" data-action="phone">
-    <span class="setting-text"><span class="setting-name">Your phone</span><span class="setting-hint">See the board on it, and add to-dos.</span></span>
+    <span class="setting-text"><span class="setting-name">Your phone</span><span class="setting-hint">${s.computer ? `The board on it, from ${esc(s.computer)}.` : 'See the board on it, and add to-dos.'}</span></span>
     <span class="setting-value">${s.phone ? 'On' : 'Off'}${NEXT_ICON}</span>
   </button>
   <div class="setting">

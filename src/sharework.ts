@@ -54,6 +54,8 @@ type Context = {
   renameRecords: (from: string, to: string) => Promise<void>
   /** Repositories came in: read their issues soon. */
   wakeIssues: () => void
+  /** This computer's workspaces, each time they are listed. */
+  sawWorkspaces: (rows: readonly { path: string; hostId: string | null }[]) => void
   newId: () => string
 }
 
@@ -67,7 +69,7 @@ const lower = (s: string): string => s.toLowerCase()
 /** The to-do whose id both computers keep when each made its own for one issue: the older. */
 const keeper = (a: Todo, b: Todo): Todo => (a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)) <= 0 ? a : b
 
-export function shareWork({ orca, handle, serial, load, save, loadProjects, flush, forget, renameRecords, wakeIssues, newId }: Context) {
+export function shareWork({ orca, handle, serial, load, save, loadProjects, flush, forget, renameRecords, wakeIssues, sawWorkspaces, newId }: Context) {
   const loadShare = async (): Promise<Share | null> => parseShare(await orca.storage.get(SHARE_KEY))
   const loadSources = async (): Promise<IssueSource[]> => parseSources(await orca.storage.get(SOURCES_KEY))
   const put = (key: string, value: unknown): Promise<void> => orca.storage.set(key, asJson(value))
@@ -231,6 +233,7 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
 
   const listWorkspaces = async (): Promise<SharedWorkspace[]> => {
     const list = await orca.host.call('workspace.list').catch(() => null)
+    if (list) sawWorkspaces(list.workspaces)
     return list ? list.workspaces.map((w) => ({ id: w.id, name: w.name, branch: w.branch, project: w.project ?? null })) : rows
   }
 

@@ -632,6 +632,8 @@ test('settings: one row each with a hint and its control; a page goes back to th
   assert.match(light, /aria-checked="false" data-action="set-theme" data-value="auto">.*aria-checked="true" data-action="set-theme" data-value="light">/s)
   assert.match(html, /Notes pane<\/span><span class="setting-hint">[^<]+<\/span><\/span>\n    <button class="switch"[^>]*role="switch" aria-checked="false"/)
   assert.ok(!html.includes('Storage'), 'no Storage setting')
+  assert.ok(!html.includes('on-computer'), 'no name until it is known')
+  assert.match(settingsHtml({ notes: false, projects: 0, computer: 'Ann <Mac>' }, ''), /On <b>Ann &lt;Mac&gt;<\/b>.*The board on it, from Ann &lt;Mac&gt;\./s)
   assert.match(html, /Names, colours, repos and folders\./)
   assert.match(html, /<span class="setting-value">3<svg/)
   assert.match(pageNavHtml('panel', 'Settings'), /data-action="page-back"[^>]*><svg[^>]*>.*<\/svg>Settings<\/button><\/div>$/)

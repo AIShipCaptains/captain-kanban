@@ -4983,6 +4983,29 @@ html[data-icons='filled'] .icon-sample:not([data-icons='filled']) .can-fill {
 }
 
 .repo-help,
+.on-computer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.on-computer svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.on-computer b {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .setup-note {
   margin: 0;
   color: var(--text-2);

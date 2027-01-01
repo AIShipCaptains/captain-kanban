@@ -66,6 +66,7 @@ import { access, constants, readdir, readFile, stat } from 'node:fs/promises'
 import { platform } from 'node:os'
 import { normalize } from 'node:path'
 import { ensureFile, fileStamp, isMainCheckout, listMarkdown, readText, removeFile, scanTree, writeAtomic } from './filesync'
+import { boardFiles } from './boardfile'
 import { rankFolders } from './folders'
 import { isListFile, itemHash, listItemFile, listPath, parseList, patchList, splitListPath, type ListChange, type ListItem, type ListTodo } from './listfile'
 import { convertBrief, setupBrief } from './convert'
@@ -810,8 +811,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
   })
 
+  const ignoreBoards = boardFiles((text) => orca.log(text))
+
   const workspaces = async (): Promise<{ id: string; name: string; branch: string | null; project: string | null }[]> => {
     const { workspaces } = await host('list workspaces', orca.host.call('workspace.list'))
+    void ignoreBoards(workspaces)
     // A worktree's own name is its branch; its project names it apart from the project's other worktrees.
     return workspaces.map((w) => ({ id: w.id, name: w.project ?? w.name, branch: w.branch, project: w.project ?? null }))
   }
@@ -1112,6 +1116,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     forget: (key) => forget(key),
     renameRecords: (from, to) => renameRecords(from, to),
     wakeIssues: issues.wake,
+    sawWorkspaces: (rows) => void ignoreBoards(rows),
     newId
   })
   stopShare = share.stop

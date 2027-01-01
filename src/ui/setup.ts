@@ -210,9 +210,10 @@ function phoneOnHtml(v: PhoneView): string {
   return `${v.error ? `<p class="setup-note is-error" role="alert">${esc(v.error)}</p>` : ''}${link}`
 }
 
-export const phonePageHtml = (nav: string, v: PhoneView): string => `${nav}
+/** `computer` is the one these settings change; `others` are those it shares its to-dos with. */
+export const phonePageHtml = (nav: string, v: PhoneView, computer = '', others: readonly string[] = []): string => `${nav}
 <h1 class="page-title">Your phone</h1>
-<p class="connect-lead">Orca’s phone app does not show plugins, so this computer can open the board as a small web page for your phone. It works while this computer is awake with Orca open.</p>
+${computer ? `<p class="on-computer">${COMPUTER}<span>For <b>${esc(computer)}</b>${others.length ? `. To use ${esc(others.join(' or '))} instead, turn it on in Orca on that computer itself` : ', this computer'}.</span></p>\n` : ''}<p class="connect-lead">Orca’s phone app does not show plugins, so this computer can open the board as a small web page for your phone. It works while this computer is awake with Orca open.</p>
 ${v.on === undefined ? '<p class="setup-note" role="status">Looking…</p>' : v.on ? phoneOnHtml(v) : `<p class="setup-note">It goes through Tailscale, a free app that joins your own devices privately. Have it on this computer and on your phone, signed in to the same account. Nothing is put on the internet.</p>
 <div class="share-actions"><button class="start-btn is-main" type="button" data-action="phone-start"${v.busy ? ' disabled' : ''}>${v.busy ? 'Opening…' : 'Turn on'}</button></div>`}`
 

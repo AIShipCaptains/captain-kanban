@@ -52,6 +52,7 @@ A second job, **Windows**, runs the unit tests on Windows against the same Orca 
 | `src/version.ts` | The shipped version, SemVer order and the one update check (GitHub's latest stable release). |
 | `src/todofile.ts` | File storage, pure side: the `.md` format and what to write, read or delete. |
 | `src/filesync.ts` | File storage, Node side: reads, atomic writes, deletes. |
+| `src/boardfile.ts` | Keeps `untitled.captain` files out of git. |
 | `src/node.d.ts` | Types for the few Node built-ins the worker uses. |
 | `src/ui/panel.html`, `panel.ts` | The sidebar panel: to-dos on top, notes below. |
 | `src/ui/board.html`, `board.ts` | The board tab, also the panel's large view: the board or the list. |
