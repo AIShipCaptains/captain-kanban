@@ -1,5 +1,5 @@
 // The Info page: the version and its update check, where to get help, and who makes Captain Kanban.
-import { ISSUES_PAGE, RELEASES_URL, SOURCE_URL } from '../version'
+import { ISSUES_PAGE, RELEASES_URL, SOURCE_URL, STORE_URL } from '../version'
 import { esc } from './html'
 import { MARK } from './setup'
 import { NEXT_ICON, settingsTabs, versionHtml, type VersionView } from './view'
@@ -14,6 +14,7 @@ const MORE: readonly { name: string; hint: string; href: string }[] = [
   { name: 'Guides', hint: 'Plain answers on running an app built with AI.', href: `${SITE}/blog/` }
 ]
 const HELP: readonly { name: string; hint: string; href: string }[] = [
+  { name: 'On Orca’s website', hint: 'Its official page, to share or install it from.', href: STORE_URL },
   { name: 'What’s new', hint: 'The latest release.', href: RELEASES_URL },
   { name: 'Report a problem', hint: 'Or ask for something, on GitHub.', href: ISSUES_PAGE },
   { name: 'Source code', hint: 'Free and open source, MIT licence.', href: SOURCE_URL }

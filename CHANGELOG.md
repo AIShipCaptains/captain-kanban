@@ -4,6 +4,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.14.0] - 2027-01-01
+
+### Added
+
+- **Left to do**: what an agent's report says is left can become to-dos, one at a time or all at once. **Add what is left to the board**, in Settings › Agents, does it by itself.
+- **Post it on GitHub or GitLab**: puts an agent's report in the issue's comment field, to check before you send it.
+- **Done can be hidden** like any other column. Its to-dos stay done, under Done in the sidebar.
+
+### Changed
+
+- Claude and Cursor show their own icons instead of a robot.
+- In Orca's plugin list it is called **AI Ship Captains · Captain Kanban**, and Settings › Info links to its page on Orca's website.
+
 ## [0.13.1] - 2027-01-01
 
 ### Changed

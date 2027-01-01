@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { columnPrompt, firstLine, nextUp, parsePilot, parseReport, parseRuns, stateFrom, tidyRuns, workspaceName, type Run } from './agentqueue'
+import { columnPrompt, firstLine, followUps, isFollowed, nextUp, parsePilot, parseReport, parseRuns, reportBody, stateFrom, tidyRuns, workspaceName, type Run } from './agentqueue'
 import { landing, parseColumns } from './columns'
 import { parseTodos, type Session, type Status, type Todo } from './model'
 
@@ -36,7 +36,7 @@ test('the state follows the session: done counts unless the agent failed, whatev
 })
 
 test('what is stored or shared is checked', () => {
-  assert.deepEqual(parsePilot(null), { paused: false, why: null, runner: '', runnerName: '', agent: 'claude', max: 2 })
+  assert.deepEqual(parsePilot(null), { paused: false, why: null, runner: '', runnerName: '', agent: 'claude', max: 2, follow: false })
   assert.equal(parsePilot({ agent: 'x; rm -rf ~', max: 90 }).agent, 'claude')
   assert.equal(parsePilot({ max: 90 }).max, 2)
   assert.deepEqual(parseRuns({ a: { state: 'nope', agent: 'claude' }, b: { state: 'asked', agent: '../x' } }), {})
@@ -67,4 +67,25 @@ test('the report of a finished to-do is kept, and holds no place', () => {
   const kept = tidyRuns({ a: run('waiting', { report: 'Which?', asks: true }), b: run('done') }, [card('a', 'done'), card('b', 'done')])
   assert.deepEqual([Object.keys(kept), kept.a.state, kept.a.asks], [['a'], 'done', false])
   assert.equal(tidyRuns(kept, [card('a', 'done')]), kept)
+})
+
+test('what a report left to do is read from its list, under any of the usual headings', () => {
+  const report = '# Drafts\n\n**Changed**\n- Eight files.\n\n**Left**\n- A native speaker for each language.\n- The drafts are for before 11 January. After that they must be\n  put in the past.\n- [ ] Give the `blog` an address\n\nNothing was published.'
+  assert.deepEqual(followUps(report), [
+    { title: 'A native speaker for each language', text: 'A native speaker for each language.' },
+    { title: 'The drafts are for before 11 January', text: 'The drafts are for before 11 January. After that they must be put in the past.' },
+    { title: 'Give the blog an address', text: 'Give the blog an address' }
+  ])
+  assert.equal(reportBody(report), '# Drafts\n\n**Changed**\n- Eight files.\n\nNothing was published.')
+  assert.equal(reportBody('No list'), 'No list')
+  for (const head of ['## Follow-ups', '### What is left:', '**What’s left**', '## Next steps']) assert.equal(followUps(`Done.\n\n${head}\n1. Ship it\n\n## Checks\n- Tests`).length, 1, head)
+  for (const none of ['## Follow-ups\n- None.', '## Changed\n- Left the logo', 'Left: the logo', '', null]) assert.deepEqual(followUps(none), [], String(none))
+  assert.equal(followUps(`## Left\n${'- Do it again\n'.repeat(40)}`).length, 10)
+  assert.ok(followUps(`## Left\n- ${'word '.repeat(80)}`)[0].title.length <= 120)
+})
+
+test('a follow-up is on the board when its project has that title', () => {
+  const item = { title: 'Ship it', text: 'Ship it' }
+  assert.ok(isFollowed([{ title: 'ship it', project: 'web' }], { project: 'Web' }, item))
+  assert.ok(!isFollowed([{ title: 'Ship it', project: 'API' }], { project: 'Web' }, item))
 })

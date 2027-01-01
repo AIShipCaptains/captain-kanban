@@ -120,7 +120,8 @@ import {
 import { issueWork } from './issuework'
 import { phoneWork } from './phone'
 import { shareWork } from './sharework'
-import { COLUMNS_KEY, landTodos, parseColumns, type Columns } from './columns'
+import type { FollowUp } from './agentqueue'
+import { COLUMNS_KEY, landing, landTodos, parseColumns, type Columns } from './columns'
 import { kebabName, parseTodoTxt } from './todotxt'
 import { readChunked, writeChunked } from './store'
 
@@ -1157,7 +1158,21 @@ export default function activate(orca: OrcaWorkerApi): void {
     return columns
   }
 
-  const agents = agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus: (id, status) => move({ id, status }), link, record, me: share.me, others: share.others })
+  const addAfter = (from: Todo, items: (todos: readonly Todo[]) => FollowUp[]): Promise<number> =>
+    serial(loadColumns).then((columns) =>
+      change((todos) => {
+        const made = items(todos)
+        let next = [...todos]
+        for (const { title, text } of made) {
+          // Its words are an agent's: no tag, project or link in them counts.
+          const todo = addTodo(next, 'x', Date.now(), newId(), from.project, landing(columns, 'backlog'))
+          if (todo) next = [...next, { ...todo, title, description: `${text === title || text === `${title}.` ? '' : `${text}\n\n`}Left over from ${[from.ref, from.title].filter(Boolean).join(' ')}.` }]
+        }
+        return { todos: next, result: made.length }
+      })
+    )
+
+  const agents = agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus: (id, status) => move({ id, status }), addAfter, link, record, me: share.me, others: share.others })
   stopAgents = agents.stop
 
   stopPhone = phoneWork({ orca, handle, load, loadProjects, loadColumns, add, move }).stop

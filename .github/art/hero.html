@@ -7,8 +7,9 @@
 <style>
   body { width: 1600px; height: 1000px; }
   .text { position: absolute; z-index: 2; left: 88px; top: 232px; width: 720px; }
-  .name { display: flex; align-items: center; gap: 18px; font-size: 32px; font-weight: 700; letter-spacing: -0.01em; }
-  .mark { width: 54px; height: 54px; }
+  .name { display: flex; align-items: center; gap: 18px; font-size: 32px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
+  .name span { display: block; color: #43e5b9; font-weight: 600; }
+  .mark { width: 84px; height: 84px; }
   h1 { margin: 56px 0 36px; font-size: 86px; line-height: 1.06; font-weight: 800; letter-spacing: -0.04em; }
   h1 em { display: inline-block; padding: 0 12px 14px 0; letter-spacing: -0.03em; }
   p { margin: 0; width: 560px; color: #aeb4b3; font-size: 29px; line-height: 1.42; }
@@ -22,10 +23,10 @@
 </head>
 <body>
   <div class="text">
-    <div class="name"><svg class="mark" viewBox="0 0 64 64"><path fill-rule="evenodd" d="M14 0H50A14 14 0 0 1 64 14V50A14 14 0 0 1 50 64H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0ZM45.76 10.5V36.3H38.45L33.03 45.33H23.57L28.99 36.3H19.1ZM4.48 44.04L13.94 53.5H50.06L59.52 44.04Z"/></svg>Captain Kanban</div>
+    <div class="name"><svg class="mark" viewBox="0 0 64 64"><path fill-rule="evenodd" d="M14 0H50A14 14 0 0 1 64 14V50A14 14 0 0 1 50 64H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0ZM45.76 10.5V36.3H38.45L33.03 45.33H23.57L28.99 36.3H19.1ZM4.48 44.04L13.94 53.5H50.06L59.52 44.04Z"/></svg><div>AI Ship Captains<span>Captain Kanban</span></div></div>
     <h1>Your whole crew,<br /><em>on one board.</em></h1>
     <p><b>GitHub and GitLab issues</b>, your <b>people</b> and your <b>agents</b>, side by side in Orca.</p>
-    <p class="by">Free and open source, by AI Ship Captains</p>
+    <p class="by">Free and open source</p>
   </div>
   <div class="stage"><img class="shot board" src="demo/captures/ck-hero-dark.png" alt="" /></div>
   <div class="shot card"></div>

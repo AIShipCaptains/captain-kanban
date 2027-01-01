@@ -269,3 +269,33 @@ test('a report that is a link to another file is not read', async () => {
   await until('it is done', () => runsOf(w)[id].state === 'done')
   assert.equal(runsOf(w)[id].report, null)
 })
+
+test('what an agent left to do becomes to-dos on a click, or by itself when that is on, and never twice', async () => {
+  root = await mkdtemp(`${tmpdir()}/ck-left-`)
+  const w = await mount(computer({ disk: root }))
+  const all = async (): Promise<Todo[]> => (await w.request('todos.list', { filter: 'all' })) as Todo[]
+  const finish = async (n: number, text: string): Promise<string> => {
+    const id = await add(w, `Job ${n} +Web`)
+    await w.request('agents.give', { id })
+    await until('it started', () => runsOf(w)[id]?.state === 'working')
+    await mkdir(`${root}/${n}`, { recursive: true })
+    await writeFile(`${root}/${n}/.captain-report.md`, `Status: done\nDrafted.\n\n## Follow-ups\n${text}`)
+    await w.emit('agent.status.changed', ended(n))
+    await until('its report is read', () => Boolean(runsOf(w)[id]?.report))
+    return id
+  }
+  const first = await finish(1, '- Read it #now +API. It must be right.\n- Ship it')
+  await quiet()
+  assert.equal((await all()).length, 1, 'off: nothing is added by itself')
+  assert.deepEqual(await w.request('agents.followUp', { id: first, index: 1 }), { added: 1 })
+  assert.deepEqual(await w.request('agents.followUp', { id: first }), { added: 1 })
+  assert.deepEqual(await w.request('agents.followUp', { id: first }), { added: 0 })
+  const read = (await all()).find((t) => t.title === 'Read it #now +API')
+  assert.deepEqual([read?.status, read?.project, read?.tags], ['backlog', 'Web', []])
+  assert.match(read?.description ?? '', /^Read it #now \+API\. It must be right\.\n\nLeft over from WEB-1 Job 1\.$/)
+  await w.request('agents.set', { follow: true })
+  await finish(2, '- Ship it\n- Tell people')
+  await until('it was added', async () => (await all()).some((t) => t.title === 'Tell people'))
+  assert.equal((await all()).filter((t) => t.title === 'Ship it').length, 1)
+  await assert.rejects(w.request('agents.followUp', { id: first, index: -1 }), /index/)
+})

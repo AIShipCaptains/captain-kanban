@@ -32,7 +32,7 @@ const SCENES = {
   'ck-list-orca': { page: 'panel', notesUi: { collapsed: true }, ui: { look: 'orca', icons: 'filled' }, ready: '.who' },
   'ck-mine': { page: 'panel', notesUi: { collapsed: true }, ready: '.who', steps: (tab) => tab.click('[data-action="mine"]', '.mine-btn.is-on') },
   'ck-details': { page: 'panel', notesUi: { collapsed: true }, steps: async (tab) => (await openTodo(tab, 'web-3'), tab.click('[data-action="issue-ask"]', '.issue-ask')) },
-  'ck-comments': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1250], steps: (tab) => openTodo(tab, 'web-3') },
+  'ck-comments': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1320], steps: (tab) => openTodo(tab, 'web-3') },
   'ck-reply': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1350], steps: async (tab) => (await openTodo(tab, 'web-3'), await tab.click('#d-reply-text', '#d-reply-actions button'), await tab.type('Raised it to 60 s in #41, please try again.'), await tab.click('[data-value="comment"]:not([disabled])', '[data-action="issue-comment"]')) },
   'ck-reply-notes': { page: 'panel', notesUi: { collapsed: true }, ui: { look: 'notes' }, size: [420, 1350], steps: async (tab) => (await openTodo(tab, 'web-3'), await tab.click('#d-reply-text', '#d-reply-actions button'), await tab.type('Raised it to 60 s in #41, please try again.')) },
   'ck-reply-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1500], steps: async (tab) => (await openTodo(tab, 'web-3'), await tab.click('#d-reply-text', '#d-reply-actions button'), await tab.type('Raised it to 60 s in #41.'), await tab.click('[data-value="comment"]:not([disabled])', '[data-action="issue-comment"]')) },
@@ -63,6 +63,10 @@ const SCENES = {
   'ck-blueprint': { page: 'board', size: [1480, 800], scale: 2, agents: 'on', ui: { look: 'blueprint' }, ready: '.run-chip' },
   'ck-candy': { page: 'board', size: [1480, 800], scale: 2, agents: 'on', ui: { look: 'candy' }, ready: '.run-chip' },
   'ck-ask': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1150], agents: 'on', steps: (tab) => openTodo(tab, 'api-2') },
+  'ck-left': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1300], agents: 'on', steps: async (tab) => (await openTodo(tab, 'api-1'), tab.top('#d-agent')) },
+  'ck-post': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1300], agents: 'on', steps: async (tab) => (await openTodo(tab, 'api-1'), await tab.top('#d-agent'), tab.click('[data-action="report-post"]', '[data-action="issue-comment"]')) },
+  'ck-nodone': { page: 'board', size: [1480, 800], scale: 1, agents: 'on', columns: { hidden: ['done'], names: {} }, ready: '.run-chip' },
+  'ck-set-agents': { page: 'panel', notesUi: { collapsed: true }, size: [420, 900], agents: 'on', steps: (tab) => openSettings(tab, 'agents', '[data-action="agents-follow"]') },
   'ck-links': { page: 'panel', size: [420, 900], ready: '.link-row' },
   'ck-links-web': { page: 'panel', notesUi: { collapsed: true }, ui: { scope: 'project:Web' }, size: [340, 800], ready: '.link-row', steps: (tab) => tab.click('[data-link-action="new"]', '.link-form') },
   'ck-links-board': { page: 'board', size: [1480, 900], scale: 1, ready: '.link-row' },
@@ -554,7 +558,7 @@ async function openChrome() {
     if (exceptionDetails) throw new Error(`${fn}: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`)
     return result.value
   }
-  const center = (selector) => call((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }, selector)
+  const center = (selector) => call((s) => { const el = document.querySelector(s); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }, selector)
   await send('Runtime.enable')
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 
@@ -651,7 +655,7 @@ async function captures(bundles, out, only = []) {
     for (const [name, scene] of Object.entries(SCENES)) {
       if (only.length && !only.includes(name)) continue
       for (const theme of THEMES) {
-        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, phone: scene.phone, columns: scene.columns, agents: scene.agents, many: scene.many }))
+        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, phone: scene.phone, columns: scene.columns, agents: scene.agents, many: scene.many, links: name.startsWith('ck-links') }))
         await tab.open(`${pages[scene.page]}#${seed}`, scene.size ?? PANEL, scene.scale)
         if (!scene.ready) await tab.waitFor(() => document.querySelector('[data-action="open"]'))
         else await tab.waitFor((s) => document.querySelector(s), scene.ready)

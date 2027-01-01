@@ -49,7 +49,7 @@ The line above the list names the workspace open in Orca and the project linked 
 
 ## Columns
 
-In **Settings › Board**, switch off a column you don't use, or type another name for it. Its to-dos move to the column before it, or after it if there is none; showing it again does not move them back. Done always shows, and so does at least one other. With Ready hidden, **Active** includes the backlog. Agents and files still use the usual names, such as `ready` and `doing`.
+In **Settings › Board**, switch off a column you don't use, or type another name for it. Its to-dos move to the column before it, or after it if there is none; showing it again does not move them back. At least one column besides Done always shows. Hiding Done moves nothing: a to-do you tick leaves the board, and stays under Done in the sidebar. With Ready hidden, **Active** includes the backlog. Agents and files still use the usual names, such as `ready` and `doing`.
 
 A long column, or group in the list, shows its first 10 to-dos. **Load more** adds 10 at a time; the number beside it is how many are left.
 
@@ -63,13 +63,15 @@ Give a to-do to an agent the way you give it to a person.
 
 1. In **Settings › Agents**, choose the computer where agents start, the agent, and how many work at the same time. The choice holds for every computer that shares the board, and exactly one starts agents.
 2. Give the to-do a project linked to a Git repository in Orca on that computer.
-3. Press the robot on its card, then **Give to Claude?**; or press **+ Claude** under **People** in its details. It waits in Ready, marked **In line**, in the order of the column.
+3. Press the agent's icon on its card, then **Give to Claude?**; or press **+ Claude** under **People** in its details. It waits in Ready, marked **In line**, in the order of the column.
 4. When an agent is free it starts in a new workspace with its own branch, and the to-do moves to In progress.
 5. When the agent finishes, the to-do moves to In review and the next one starts. With In review hidden it stays in In progress, marked **Finished**; Settings › Agents can show the column. Agents are told not to push or merge; you look at the branch and decide.
 
 - To take it back while it waits, press the robot again, or move it to In progress yourself. One at work is stopped in Orca.
 - **Needs you** marks an agent that waits for an answer: its card stands out and shows the question, and **needs you** at the top opens it. Answer in the agent's window. It keeps its place, so they never pile up. The status bar counts them too.
 - **What it did**: each time an agent stops it writes a short report, which shows on the to-do on every computer and stays when the to-do is done. It comes from `.captain-report.md` in the agent's copy, which Captain Kanban reads and removes.
+- **Post it on GitHub or GitLab**: for a to-do that came from an issue, puts the report in the comment field, where you can change it. Nothing is sent until you press **Post comment**.
+- **Left to do**: what the report lists under a heading such as `Follow-ups` or `Left`. **Add** makes one a to-do in the backlog of the same project. To have that happen by itself, turn on **Add what is left to the board** in **Settings › Agents**. What the board has already is not added twice.
 - **Notifications** tell you when an agent needs you or finishes. Turn them off for one computer in **Settings › Agents**.
 - The first time an agent runs on a computer it may ask to trust the folder or to accept a warning. Start it once there by hand and answer, and the next ones start without stopping. How much an agent may do on its own is set in Orca's settings, or the agent's own.
 - New workspaces sit under the project's main one in Orca's sidebar.
@@ -115,7 +117,7 @@ orca plugin dev request $K todos.claim --data "{\"id\":\"<id>\",\"workspace\":\"
 | Area | Requests |
 | --- | --- |
 | To-dos | `todos.list` (`filter?`, `priority?`, `size?`, `query?`, `project?`, `repo?`), `todos.get` (`ref` or `id`), `todos.add` (`text`, `project?`, `status?`, `parent?`), `todos.update` (`id` plus any of `title`, `status`, `priority`, `size`, `tags`, `description`, `notes`, `project`, `links`, `parent`), `todos.move` (`id`, `status?`, `beforeId?`), `todos.remove` (`id`), `todos.clearDone` (`ids?`), `todos.projects`, `todos.refresh` (`project?`), `todos.moveToFile` (`id`), `todos.resolveConflict` (`id`, `use`: `mine` or `file`) |
-| Agents | `todos.start` (`id`, `workspaceId`, `agent`, `computer?`), `agents.status`, `agents.give` (`id`, `agent?`), `agents.take` (`id`), `agents.set` (any of `paused`, `runner`, `agent`, `max`), `agents.retry` (`id`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
+| Agents | `todos.start` (`id`, `workspaceId`, `agent`, `computer?`), `agents.status`, `agents.give` (`id`, `agent?`), `agents.take` (`id`), `agents.set` (any of `paused`, `runner`, `agent`, `max`, `follow`), `agents.followUp` (`id`, `index?`), `agents.retry` (`id`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
 | Links | `links.list` (`project?`), `links.add` (`url`, `title?`, `project?`), `links.update` (`id`, `url?`, `title?`, `project?`), `links.remove` (`id`) |
 | Notes | `notes.list`, `notes.add` (`body`, `title?`, `source?`), `notes.update` (`id`, `title?`, `body?`), `notes.remove` (`id`) |
 | Labels | `tags.colors`, `tags.setColor` (`tag`, `color`) |

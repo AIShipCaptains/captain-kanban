@@ -2294,6 +2294,17 @@ p.run-line {
   height: 11px;
 }
 
+svg.brand-mark,
+svg.brand-mark path {
+  fill: currentColor !important;
+  stroke: none !important;
+}
+
+.who.is-agent[data-agent='claude'] {
+  background: #d97757;
+  color: #fff;
+}
+
 .card-tool.is-given {
   color: var(--accent);
 }
@@ -6155,6 +6166,45 @@ html[data-look] .card.needs-you {
 
 .run-report.is-ask {
   border-color: var(--needs);
+}
+
+.run-post,
+.run-left {
+  margin: 10px 0 0;
+}
+
+.run-left {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.left-head,
+.run-left li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.run-left ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-left li {
+  padding: 4px 0;
+}
+
+.run-left .link-btn,
+.left-on {
+  flex: none;
+  white-space: nowrap;
+}
+
+.left-on {
+  color: var(--text-2);
+  font-size: 12px;
 }
 
 .run-hint {

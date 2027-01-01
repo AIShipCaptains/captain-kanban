@@ -74,6 +74,7 @@ import {
   agentPersonHtml,
   agentsBarHtml,
   runHtml,
+  setBoard,
   tabsHtml,
   versionHtml,
   type AgentPanel,
@@ -638,8 +639,8 @@ test('settings: one row each with a hint and its control; a page goes back to th
   const tabs = ['settings-tab', 'settings-tab', 'settings-tab', 'info']
   assert.deepEqual(actions(html), ['close', ...tabs, 'issues', 'open-projects', 'share', 'phone', 'setup'])
   assert.deepEqual(actions(on('look')), [...tabs, ...LOOKS.map(() => 'set-look'), 'set-icons', 'set-icons', 'set-icons', 'set-theme', 'set-theme'])
-  assert.deepEqual(actions(on('board')), [...tabs, 'set-column', 'set-column', 'set-column', 'set-column', 'set-subs', 'set-subs', 'set-notes'])
-  assert.deepEqual(actions(on('agents')).filter((a) => a !== 'menu'), [...tabs, 'agents-pause', 'agents-notify'])
+  assert.deepEqual(actions(on('board')), [...tabs, 'set-column', 'set-column', 'set-column', 'set-column', 'set-column', 'set-subs', 'set-subs', 'set-notes'])
+  assert.deepEqual(actions(on('agents')).filter((a) => a !== 'menu'), [...tabs, 'agents-pause', 'agents-notify', 'agents-follow'])
   assert.match(on('agents'), /<h1 class="page-title page-tab is-on">Agents<\/h1>/)
   assert.match(on('look'), /id="s-theme">Theme<\/span><span class="setting-hint">Light or dark for this panel\.<\/span>/)
   assert.match(on('look'), /aria-checked="true" data-action="set-theme" data-value="auto">Match Orca<.*aria-checked="false" data-action="set-theme" data-value="light">Light</s)
@@ -1302,7 +1303,7 @@ test('info: the version, help and AI Ship Captains, every link to a fixed https 
   assert.match(html, /data-action="settings-tab" data-value="general">General</)
   const hrefs = [...html.matchAll(/data-href="([^"]*)"/g)].map((m) => m[1])
   assert.ok(hrefs.length >= 7)
-  for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/AIShipCaptains\/captain-kanban)[^?]*$/)
+  for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/AIShipCaptains\/captain-kanban|orca\.dev\/plugins\/aishipcaptains\/captain-kanban$)[^?]*$/)
 })
 
 test('the size menu counts each size in the tab, and the note names both filters', () => {
@@ -1357,9 +1358,19 @@ test('agents: given from a card with a second click, shown among the people, tak
     assert.match(card(), /class="card needs-you"[^]*<p class="card-says"><b>Needs you<\/b> Draft &lt;img src=x&gt; now\?/)
     assert.match(agentsBarHtml(), /data-action="open" data-id="a">1 needs you</)
     assert.ok(runHtml(todo({ id: 'a' })).includes('Its question') && !runHtml(todo({ id: 'a' })).includes('<img'))
+    setAgents(pilot, parseRuns({ a: { state: 'done', agent: 'claude', auto: true, report: 'Drafted.\n\n## Follow-ups\n- Read <b>it</b>\n- Ship it' } }))
+    setBoard([todo({ id: 'z', title: 'Ship it' })])
+    assert.match(card(), /<b>Finished · 1 left to do<\/b>/)
+    assert.match(card(), /data-agent="claude"[^>]*><svg class="brand-mark"/)
+    const said = runHtml(todo({ id: 'a' }), { site: 'GitLab', posted: false })
+    assert.match(said, /Post it on GitLab…[^]*Read &lt;b&gt;it&lt;\/b&gt;<\/span><button[^>]*data-action="follow-add" data-id="a" data-value="0"[^]*Ship it<\/span><span class="left-on">/)
+    assert.ok(!said.includes('Add all') && !said.includes('Follow-ups'))
+    assert.match(runHtml(todo({ id: 'a' }), { site: 'GitLab', posted: true }), /Posted on GitLab\./)
+    assert.ok(!runHtml(todo({ id: 'a' })).includes('report-post'))
     setAgents({ ...pilot, paused: true }, {})
     assert.match(agentsBarHtml(), /Paused<\/span>.*Resume/)
   } finally {
     setAgents(parsePilot(null), {})
+    setBoard([])
   }
 })

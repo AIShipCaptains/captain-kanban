@@ -3,7 +3,7 @@ import { readdir, readFile, rm } from 'node:fs/promises'
 import type { HostResult } from 'orca/host'
 import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { ASK_MS, columnPrompt, firstLine, isAgentId, isBusy, MAX_CHOICES, needsYou, nextUp, parsePilot, parseReport, parseRuns, PILOT_KEY, REPORT_FILE, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type Pilot, type Run, type Runs } from './agentqueue'
+import { ASK_MS, columnPrompt, firstLine, followUps, isAgentId, isBusy, isFollowed, MAX_CHOICES, needsYou, nextUp, parsePilot, parseReport, parseRuns, PILOT_KEY, REPORT_FILE, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type FollowUp, type Pilot, type Run, type Runs } from './agentqueue'
 import { COLUMNS_KEY, landing, type Columns } from './columns'
 import { agentPrompt, isDone, type AgentEvent, type Session, type Status, type Todo } from './model'
 import { tools } from './issuetools'
@@ -30,6 +30,8 @@ type Context = {
   loadProjects: () => Promise<Project[]>
   loadColumns: () => Promise<Columns>
   setStatus: (id: string, status: Status) => Promise<unknown>
+  /** Adds to-dos to the backlog, each in the project of `from`. */
+  addAfter: (from: Todo, items: (todos: readonly Todo[]) => FollowUp[]) => Promise<number>
   link: (id: string, session: Omit<Session, 'at'>) => Promise<Todo>
   /** Puts what an agent does on its to-do. */
   record: (event: AgentEvent) => Promise<void>
@@ -45,7 +47,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /** The card itself cannot be started; the others can. */
 class CardProblem extends Error {}
 
-export function agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus, link, record, me, others }: Context) {
+export function agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus, addAfter, link, record, me, others }: Context) {
   const loadPilot = async (): Promise<Pilot> => parsePilot(await orca.storage.get(PILOT_KEY))
   const loadRuns = async (): Promise<Runs> => parseRuns(await orca.storage.get(RUNS_KEY))
   const saveRuns = (runs: Runs): Promise<void> => orca.storage.set(RUNS_KEY, runs as unknown as JsonValue)
@@ -193,6 +195,14 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     }
   }
 
+  /** Makes to-dos of what the agent of `id` left to do: all of it, or the one at `index`. What the board has already is not made twice. */
+  const follow = async (id: string, index?: number): Promise<number> => {
+    const from = (await load()).find((t) => t.id === id)
+    const all = followUps((await loadRuns())[id]?.report ?? null)
+    const wanted = index === undefined ? all : all.slice(index, index + 1)
+    return from && wanted.length ? addAfter(from, (todos) => wanted.filter((item, i) => !isFollowed(todos, from, item) && wanted.findIndex((w) => w.title === item.title) === i)) : 0
+  }
+
   const look = async (): Promise<boolean> => {
     const starts: { todo: Todo; run: Run }[] = []
     const now = Date.now()
@@ -243,6 +253,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     })
     for (const { file } of reports.values()) await rm(file, { force: true }).catch(() => undefined)
     for (const { id, status } of moved) await setStatus(id, status)
+    if ((await loadPilot()).follow) for (const [id, said] of reports) if (!said.asks) await follow(id).catch((error: unknown) => orca.log(why(error)))
     for (const { todo, run } of starts) void launch(todo, run).catch((error: unknown) => orca.log(why(error))).finally(() => { launching.delete(todo.id); wake() })
     const unnamed = Object.entries(runs).some(([id, r]) => mine(r) && isBusy(r) && todos.some((t) => t.id === id && t.sessions.some((s) => s.workspaceId === r.workspaceId && !s.terminalId)))
     if (unnamed || now - lastAlive > ALIVE_MS) await alive(runs, todos, mine)
@@ -321,6 +332,13 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     return { ok: true }
   })
 
+  // `index`: one of what its agent's report left to do; without it, all.
+  handle('agents.followUp', async (input) => {
+    const { index } = fields(input)
+    if (index !== undefined && !(typeof index === 'number' && Number.isInteger(index) && index >= 0)) throw invalid('index must be the place of one follow-up, from 0')
+    return { added: await follow(idIn(input), index as number | undefined) }
+  })
+
   // Takes a to-do back from its agent; one at work is stopped in Orca, not here.
   handle('agents.take', (input) => {
     const id = idIn(input)
@@ -340,7 +358,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
   // `runner` is an id from agents.status.
   handle('agents.set', (input) =>
     serial(async () => {
-      const { paused, runner, agent, max, notify } = fields(input)
+      const { paused, runner, agent, max, notify, follow } = fields(input)
       if (typeof notify === 'boolean') await orca.storage.set(NOTIFY_KEY, notify)
       const self = await me()
       const pilot = await loadPilot()
@@ -351,6 +369,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
         Object.assign(next, { runner: found.id, runnerName: found.name })
       }
       if (paused !== undefined) Object.assign(next, { paused: paused === true, why: null })
+      if (follow !== undefined) next.follow = follow === true
       if (agent !== undefined) {
         if (!isAgentId(agent)) throw invalid('agent must be an agent name, such as "claude"')
         next.agent = agent

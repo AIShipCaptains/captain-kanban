@@ -4,8 +4,12 @@ import { counts, matchesStatus, STATUS_NAME, useColumns, type Status, type Todo 
 
 const at = (status: Status): Todo => ({ id: status, status }) as Todo
 
-test('Done and one open column always show', () => {
-  assert.deepEqual(parseColumns({ hidden: ['done', 'ready', 'nope'] }).hidden, ['ready'])
+test('one open column always shows; Done can be hidden and keeps its to-dos', () => {
+  const noDone = parseColumns({ hidden: ['done', 'ready', 'nope'] })
+  assert.deepEqual(noDone.hidden, ['ready', 'done'])
+  assert.equal(landing(noDone, 'done'), 'done')
+  assert.deepEqual(landTodos([at('ready'), at('done')], noDone).map((t) => t.status), ['backlog', 'done'])
+  assert.deepEqual(parseColumns({ hidden: ['backlog', 'ready', 'doing', 'review', 'done'] }).hidden, ['backlog', 'doing', 'review', 'done'])
   assert.deepEqual(parseColumns({ hidden: ['backlog', 'ready', 'doing', 'review'] }).hidden, ['backlog', 'doing', 'review'])
   assert.deepEqual(parseColumns(null), { hidden: [], names: {} })
 })

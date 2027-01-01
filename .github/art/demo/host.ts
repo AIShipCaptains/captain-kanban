@@ -110,9 +110,10 @@ const storage: Record<string, unknown> = {
   people,
   'issues.sources': seed.fresh ? [] : sources,
   'issues.items.s-web': { items: { 'web-1': item(41, ['sam']), 'web-3': item(38, ['ana']), 'web-4': item(30, ['sam']) }, ignored: [] },
-  'issues.items.s-api': { items: { 'api-2': item(7, ['ana']) }, ignored: [] },
+  'issues.items.s-api': { items: { 'api-2': item(7, ['ana']), 'api-1': item(5, []) }, ignored: [] },
   notes,
   links: seed.fresh ? [] : links,
+  'linksUi': { collapsed: !seed.links },
   tagColors: {},
   columns: seed.columns ?? null,
   'agents.pilot': { paused: seed.agents === 'paused', why: null, runner: 'a', runnerName: 'Mac Studio', agent: 'claude', max: 2 },
@@ -121,7 +122,7 @@ const storage: Record<string, unknown> = {
         'web-3': { ...ranOn, state: 'asked' },
         'doc-1': { ...ranOn, state: 'failed', note: 'Docs is not a Git project in Orca here. Link its repository in Manage projects.' },
         'api-2': { ...ranOn, state: 'waiting', asks: true, report: 'Should I pin Vitest to 3.2.4, or wait for 3.2.6?\n\n- **3.2.4** is the last version where the spy tests pass.\n- 3.2.6 is announced, with no date.', workspace: 'api-2-pin-vitest', branch: 'api-2-pin-vitest' },
-        'api-1': { ...ranOn, state: 'done', report: 'Public endpoints now allow 60 requests a minute for each visitor.\n\nThe checks pass. Left for you: choose the limit for signed-in users.', workspace: 'api-1-rate-limit', branch: 'api-1-rate-limit' }
+        'api-1': { ...ranOn, state: 'done', report: 'Public endpoints now allow 60 requests a minute for each visitor.\n\nThe checks pass.\n\n## Follow-ups\n- Choose the limit for signed-in users\n- Add search to the docs\n- Show the limit in the API reference. People ask for it each week.', workspace: 'api-1-rate-limit', branch: 'api-1-rate-limit' }
       }
     : {},
   refs: { prefixes: { web: 'WEB', api: 'API', docs: 'DOC', mobile: 'MOB' }, next: { WEB: 8, API: 3, DOC: 2 } },

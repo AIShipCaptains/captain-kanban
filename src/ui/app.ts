@@ -66,7 +66,7 @@ import { request, storage } from './orca'
 import { CATALOG_URL, parseUpdateCheck, RELEASES_URL, type UpdateCheck } from '../version'
 import { COLUMNS_KEY, isShown, landing, landTodos, parseColumns, type Columns } from '../columns'
 import { parseShareState, SHARE_STATE_KEY } from '../share'
-import { issueHomes, itemsKey, parseIssueRepos, parseItems, parseSources, SOURCES_KEY, type IssueComment, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
+import { issueHomes, itemsKey, parseIssueRepos, parseItems, parseSources, PROVIDER_NAME, SOURCES_KEY, type IssueComment, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
 import { cleanPeople, isMe, isMine, parsePeople, PEOPLE_KEY, type People } from '../people'
 import { copyText } from './clipboard'
 import { cardText } from './links'
@@ -162,6 +162,7 @@ import {
   agentPersonHtml,
   agentsBarHtml,
   setAsking,
+  setBoard,
   subIssuesHtml,
   tabsHtml,
   workspaceItems,
@@ -177,7 +178,7 @@ import {
   type VersionView,
   type WorkspaceOption
 } from './view'
-import { parsePilot, parseRuns, PILOT_KEY, RUNS_KEY } from '../agentqueue'
+import { firstLine, parsePilot, parseRuns, PILOT_KEY, RUNS_KEY, type Runs } from '../agentqueue'
 import { back, canBack, canForward, current, currentId, forward, LIST, previous, prune, push, startHistory, type Entry, type History, type Page } from './history'
 import type { LinkPane } from './linkpane'
 import type { NotesNav } from './notes'
@@ -385,6 +386,8 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   let issueAsk: { id: string; what: IssueAction | 'create'; source?: string; busy: boolean } | null = null
   /** Comments being written, by to-do id, until they are posted. */
   const drafts = new Map<string, string>()
+  /** What became of each to-do given to an agent. */
+  let reports: Runs = {}
   let searching = false
   /** Follows the current view of `history`. */
   let selectedId: string | null = null
@@ -558,6 +561,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     Object.assign(document.documentElement.dataset, { appearance: ui.appearance, look: ui.look, icons: ui.icons })
     setPeople(people)
     setLogos(projects)
+    setBoard(todos)
     // Deleted to-dos leave the history; an open one goes back to the view before it.
     const live = prune(history, (id) => Boolean(findTodo(id)))
     if (live !== history) return navigate(live)
@@ -774,7 +778,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     )
   }
 
-  function askAgents(change: { paused?: boolean; runner?: string; agent?: string; max?: number }): void {
+  function askAgents(change: { paused?: boolean; runner?: string; agent?: string; max?: number; follow?: boolean }): void {
     run(request('agents.set', change).then(() => reloadAll()))
   }
 
@@ -945,6 +949,12 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     )
   }
 
+  /** Its agent's report, among the comments read last. */
+  function wasPosted(todo: Todo): boolean {
+    const first = firstLine(reports[todo.id]?.report ?? '')
+    return first !== '' && comments?.id === todo.id && (comments.list ?? []).some((c) => firstLine(c.body) === first)
+  }
+
   let lookedAt = 0
   /** Asks for what changed on the issues now, for someone who just came back to the board. */
   function lookNow(): void {
@@ -1082,7 +1092,8 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
           running,
           sending: sendingId === todo.id,
           note: sendNote,
-          copied: copied?.what === 'handoff' ? copied.result : null
+          copied: copied?.what === 'handoff' ? copied.result : null,
+          report: view ? { site: PROVIDER_NAME[view.source.provider], posted: wasPosted(todo) } : null
         },
         Date.now()
       )
@@ -1979,7 +1990,8 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       stored.get(RUNS_KEY)
     ])
     pilot = parsePilot(flown)
-    setAgents(pilot, parseRuns(ran))
+    reports = parseRuns(ran)
+    setAgents(pilot, reports)
     const next = parseSources(from)
     const held = await Promise.all(next.map(async (s) => [s.id, parseItems(await stored.get(itemsKey(s.id)))] as const))
     sources = next
@@ -2600,6 +2612,26 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       case 'agents-notify':
         run(request('agents.set', { notify: value === 'on' }).then(() => loadComputers()))
         break
+      case 'agents-follow':
+        askAgents({ follow: value === 'on' })
+        break
+      case 'follow-add':
+        if (todo) run(request('agents.followUp', { id: todo.id, ...(value ? { index: Number(value) } : {}) }).then(() => reloadAll()))
+        break
+      case 'report-post': {
+        // It goes into the comment field, to read and change; only the button under it sends it.
+        const said = todo ? reports[todo.id]?.report : null
+        if (!todo || !said || issueAsk?.busy) break
+        const before = (drafts.get(todo.id) ?? '').trim()
+        drafts.set(todo.id, before && !before.includes(said) ? `${before}\n\n${said}` : before || said)
+        issueAsk = { id: todo.id, what: 'comment', busy: false }
+        render()
+        const reply = element<HTMLTextAreaElement>('#d-reply-text', detailsView)
+        reply.value = drafts.get(todo.id) ?? ''
+        autosize(reply)
+        element('#d-reply-actions', detailsView).scrollIntoView({ block: 'center' })
+        break
+      }
       case 'agents-pause':
         askAgents({ paused: value === 'on' })
         break

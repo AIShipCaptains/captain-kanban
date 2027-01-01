@@ -6,6 +6,8 @@ export const REPO = 'AIShipCaptains/captain-kanban'
 export const LATEST_API = `https://api.github.com/repos/${REPO}/releases/latest`
 export const RELEASES_URL = `https://github.com/${REPO}/releases/latest`
 export const SOURCE_URL = `https://github.com/${REPO}`
+/** Its page on Orca's own website. */
+export const STORE_URL = 'https://orca.dev/plugins/aishipcaptains/captain-kanban'
 export const ISSUES_PAGE = `https://github.com/${REPO}/issues`
 /** How to update. */
 export const CATALOG_URL = `https://github.com/${REPO}#updating`
