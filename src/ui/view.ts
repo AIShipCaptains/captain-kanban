@@ -58,7 +58,7 @@ export const setColumns = (next: Columns): void => {
   columns = next
   useColumns(next)
 }
-/** The For agents column and what became of each card in it; app.ts keeps them current. */
+/** Where and how agents start, and what became of each to-do given to one; app.ts keeps them current. */
 let pilot: Pilot = parsePilot(null)
 let runs: Runs = {}
 export const setAgents = (nextPilot: Pilot, nextRuns: Runs): void => {
@@ -88,7 +88,6 @@ export const PRIORITY_COLOR: Record<Priority, TagColor> = { high: 'red', med: 'o
 export const STATUS_COLOR: Record<Status, TagColor> = {
   backlog: 'gray',
   ready: 'blue',
-  queued: 'teal',
   doing: 'yellow',
   review: 'purple',
   done: 'green'
@@ -270,7 +269,7 @@ const runWhere = (run: Run): string => [agentName(run.agent), run.computerName].
 /** The agent's state from the computer it runs on. A session linked here says the same itself, unless the agent never got going or stopped. */
 export function runChip(todo: Todo): string {
   const run = runs[todo.id]
-  if (!run) return todo.status === 'queued' ? '<span class="run-chip" title="It came here from a file, an issue or another app, so no agent was asked. Open it to start one."><span class="agent-dot is-idle" aria-hidden="true"></span>Not asked yet</span>' : ''
+  if (!run) return ''
   if (isDone(todo) || (todo.sessions.length && (run.state === 'working' || run.state === 'waiting' || (run.state === 'done' && todo.status !== 'doing')))) return ''
   return `<span class="run-chip" title="${esc([runWhere(run), run.note].filter(Boolean).join(': '))}"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span>${esc(runText(run))}</span>`
 }
@@ -279,17 +278,56 @@ export function runChip(todo: Todo): string {
 export function runHtml(todo: Todo): string {
   const run = runs[todo.id]
   const button = (text: string): string => `<button class="link-btn" type="button" data-action="agents-retry" data-id="${esc(todo.id)}">${text}</button>`
-  if (!run) return todo.status === 'queued' ? `<p class="run-line">No agent was asked for this card. ${button('Start one')}</p>` : ''
+  if (!run) return ''
   const place = [run.workspace, run.branch].filter(Boolean).join(' · ')
   return `<div class="run-line"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span><span><b>${esc(runText(run))}</b> · ${esc(runWhere(run))}${place ? `<br>${esc(place)}` : ''}${run.note ? `<br>${esc(run.note)}` : ''}${run.state === 'failed' ? `<br>${button('Try again')}` : ''}</span></div>`
 }
 
-/** In the head of the For agents column: how many work, and Pause or Resume. */
-function pilotHtml(): string {
-  const n = Object.values(runs).filter((r) => r.auto && isBusy(r)).length
-  const where = pilot.runnerName ? ` on ${pilot.runnerName}` : ''
-  const title = pilot.paused ? (pilot.why ?? 'No new agents start') : `${n} of ${pilot.max} at work${where}`
-  return `<button class="link-btn pilot-btn" type="button" data-action="agents-pause" data-value="${pilot.paused ? 'off' : 'on'}" title="${esc(title)}">${pilot.paused ? 'Paused. Resume' : 'Pause'}</button>`
+const BOT_ICON = icon16('<rect x="2.5" y="5.5" width="11" height="8" rx="2.2"/><path d="M8 5.5V3M6 9v1M10 9v1"/><circle cx="8" cy="2.4" r=".7"/>')
+/** The agent a to-do was given to, when its turn came or is still to come. */
+const givenTo = (todo: Todo): Run | null => (!isDone(todo) && runs[todo.id]?.auto ? runs[todo.id] : null)
+
+/** The agent among the people on a card or row. */
+function agentMark(todo: Todo): string {
+  const run = givenTo(todo)
+  return run ? `<span class="who is-agent" title="${esc(`Given to ${runWhere(run)}: ${runText(run)}`)}">${BOT_ICON}</span>` : ''
+}
+
+/** Beside the people in the details: the agent it was given to, or a button that gives it to one. */
+export function agentPersonHtml(todo: Todo): { chip: string; give: string } {
+  if (isDone(todo)) return { chip: '', give: '' }
+  const run = givenTo(todo)
+  const name = esc(agentName(run?.agent ?? pilot.agent))
+  const again = run?.state === 'done' || run?.state === 'stopped'
+  const take = run && !isBusy(run) ? `<button class="label-x" type="button" data-action="agents-take" data-id="${esc(todo.id)}" aria-label="Take it back from ${name}">${X_ICON}</button>` : ''
+  const chip = run ? `<span class="person"><span class="who is-agent">${BOT_ICON}</span><span title="${esc(runWhere(run))}">${name}</span>${take}</span>` : ''
+  const give = !run || again ? `<button class="person-add" type="button" data-action="agents-give" data-id="${esc(todo.id)}" title="An agent starts on it when one is free, in its own copy of the project">+ ${name}${again ? ' again' : ''}</button>` : ''
+  return { chip, give }
+}
+
+/** On a card: gives it to the agent, after a second click, or takes it back while it waits. */
+function giveButton(todo: Todo): string {
+  const run = givenTo(todo)
+  if (isDone(todo) || (run && isBusy(run))) return ''
+  const name = esc(agentName(run?.agent ?? pilot.agent))
+  const id = esc(todo.id)
+  if (run?.state === 'asked') return `<button class="card-tool is-given" type="button" data-action="agents-take" data-id="${id}" aria-label="Take it back from ${name}" title="Take it back from ${name}">${BOT_ICON}</button>`
+  if (asking === todo.id) return `<button class="card-tool give-ask" type="button" data-action="agents-give" data-id="${id}">Give to ${name}?</button>`
+  return `<button class="card-tool" type="button" data-action="agents-ask" data-id="${id}" aria-label="Give it to ${name}" title="Give it to ${name}">${BOT_ICON}</button>`
+}
+/** The card whose Give button was clicked once. */
+let asking: string | null = null
+export const setAsking = (id: string | null): void => void (asking = id)
+
+/** How many agents work and wait, with Pause or Resume; nothing while none was given anything. */
+export function agentsBarHtml(): string {
+  const auto = Object.values(runs).filter((r) => r.auto)
+  const n = auto.filter(isBusy).length
+  const waiting = auto.filter((r) => r.state === 'asked').length
+  if (!n && !waiting && !pilot.paused) return ''
+  const text = pilot.paused ? ['Agents paused', waiting ? `${waiting} in line` : ''] : [n ? `${n} at work` : '', waiting ? `${waiting} in line` : '']
+  const title = pilot.paused ? (pilot.why ?? 'No new agents start') : `Up to ${pilot.max} at a time${pilot.runnerName ? ` on ${pilot.runnerName}` : ''}`
+  return `<div class="agents-bar" title="${esc(title)}">${BOT_ICON}<span>${text.filter(Boolean).join(' · ')}</span><button class="link-btn" type="button" data-action="agents-pause" data-value="${pilot.paused ? 'off' : 'on'}">${pilot.paused ? 'Resume' : 'Pause'}</button></div>`
 }
 
 /** `leaving`: ticked done a moment ago, still shown where it was; `child`: indented under its parent, which the indent names, so no parent label. The parent label and sub-issue chip sit outside the title, so they stay while its chips wrap away. */
@@ -300,7 +338,7 @@ function rowHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: bool
   const kin = (child ? '' : parentLabelHtml(family.parent)) + subChipHtml(family.subs)
   return `<div class="row${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}${child ? ' is-child' : ''}" data-color="${esc(noteColor(todo, projectColors))}" draggable="true" data-drag-id="${id}">
   ${statusIcon(todo)}
-  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}<span class="row-end">${refHtml(todo, 'row-ref')}${chatButton(todo)}</span>${sizeChip(todo.size)}
+  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${agentMark(todo)}<span class="row-end">${refHtml(todo, 'row-ref')}${chatButton(todo)}</span>${sizeChip(todo.size)}
   <button class="prio" type="button" data-action="cycle" data-id="${id}" aria-label="Priority ${name}, change" title="Priority: ${name} (click to change)"${isDone(todo) ? ' disabled' : ''}>${priorityChip(todo.priority)}</button>
 </div>`
 }
@@ -331,7 +369,7 @@ export const refreshOf = (projects: readonly Project[], busy: boolean, issues = 
   issues || projects.some(isConnected) ? (busy ? 'busy' : 'idle') : 'off'
 
 /** Bar and legend order. */
-const SUMMARY_ORDER = ['done', 'review', 'doing', 'queued', 'ready', 'backlog'] as const
+const SUMMARY_ORDER = ['done', 'review', 'doing', 'ready', 'backlog'] as const
 
 const GEAR_ICON =
   '<svg class="gear" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>'
@@ -498,7 +536,7 @@ export function listHtml(
   const byId = new Map(todos.map((t) => [t.id, t]))
   const shownIds = new Set(shown.map((t) => t.id))
   // Nested: each top row brings its shown sub-issues along, and the group counts them all.
-  const groups = (['review', 'doing', 'queued', 'ready', 'backlog', 'done'] as const)
+  const groups = (['review', 'doing', 'ready', 'backlog', 'done'] as const)
     .map((status) => ({
       status,
       items: shown
@@ -518,7 +556,7 @@ export function listHtml(
       while (g.items[limit]?.child) limit++
       const rows = g.items.slice(0, limit).map((i) => row(i.t, i.child))
       if (g.items.length > limit) rows.push(moreHtml(g.status, g.items.length - limit, g.items[limit].t.id))
-      return `${titled ? `<div class="group" data-color="${esc(STATUS_COLOR[g.status])}"><span class="dot"></span>${esc(STATUS_NAME[g.status])}<span class="n">${g.items.length}</span>${g.status === 'queued' ? pilotHtml() : ''}</div>` : ''}<div class="group-items" data-drop-status="${esc(g.status)}">${rows.join('')}</div>`
+      return `${titled ? `<div class="group" data-color="${esc(STATUS_COLOR[g.status])}"><span class="dot"></span>${esc(STATUS_NAME[g.status])}<span class="n">${g.items.length}</span></div>` : ''}<div class="group-items" data-drop-status="${esc(g.status)}">${rows.join('')}</div>`
     })
     .join('')
 }
@@ -537,7 +575,7 @@ function cardToolsHtml(todo: Todo): string {
   const issue = issueLink(todo.links)
   const name = issue?.site === 'gitlab' ? 'GitLab' : issue?.site === 'github' ? 'GitHub' : 'the browser'
   const open = issue ? `<button class="card-tool" type="button" data-action="link" data-href="${esc(issue.href)}" aria-label="Open the issue on ${name}" title="Open ${esc(issue.number)} on ${name}">${OPEN_ICON}</button>` : ''
-  return `<span class="card-tools">${chatButton(todo)}${open}<button class="card-tool" type="button" data-action="copy-card" data-id="${esc(todo.id)}" aria-label="Copy the number and name" title="Copy “${esc(cardText(todo))}”"><span class="copy-idle">${COPY_ICON}</span><span class="copy-done">${COPIED_ICON}</span></button></span>`
+  return `<span class="card-tools">${chatButton(todo)}${open}<button class="card-tool" type="button" data-action="copy-card" data-id="${esc(todo.id)}" aria-label="Copy the number and name" title="Copy “${esc(cardText(todo))}”"><span class="copy-idle">${COPY_ICON}</span><span class="copy-done">${COPIED_ICON}</span></button>${giveButton(todo)}</span>`
 }
 
 /** A note's colour on Sticky notes: its project's, else yellow. */
@@ -551,7 +589,7 @@ function cardHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boo
     showProject && todo.project ? projectChip(todo.project, projectColors) : '',
     labelsHtml(todo, colors)
   ].join('')
-  const end = whoHtml(todo, known) + (todo.priority ? priorityChip(todo.priority) : '') + sizeChip(todo.size)
+  const end = whoHtml(todo, known) + agentMark(todo) + (todo.priority ? priorityChip(todo.priority) : '') + sizeChip(todo.size)
   const foot = [end ? `<span class="card-end">${end}</span>` : '', progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button'), runChip(todo)].join('')
   return `<article class="card${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}" draggable="true" data-drag-id="${id}" data-action="open" data-id="${id}" tabindex="0" data-color="${esc(noteColor(todo, projectColors))}">
   <div class="card-head">${statusIcon(todo)}<p class="card-title"><span>${esc(todo.title)}</span></p>${refHtml(todo, 'card-ref')}${cardToolsHtml(todo)}</div>${meta ? `<div class="card-meta">${meta}</div>` : ''}${foot ? `<div class="card-foot">${foot}</div>` : ''}
@@ -589,8 +627,8 @@ export function boardHtml(
       return cardHtml(real, colors, showProject, real !== t, projectColors, familyOf(all, real))
     })
     return `<section class="column" aria-label="${esc(STATUS_NAME[status])}">
-  <header class="column-head" data-color="${esc(STATUS_COLOR[status])}"><span class="dot"></span>${esc(STATUS_NAME[status])}<span class="n">${items.length}</span>${status === 'queued' ? pilotHtml() : ''}</header>
-  <div class="column-items" data-drop-status="${esc(status)}">${cards.join('') || `<p class="column-empty">${status === 'queued' ? 'Drop a card here to start an agent' : 'Drop here'}</p>`}${items.length > limit ? moreHtml(status, items.length - limit, items[limit].id) : ''}</div>
+  <header class="column-head" data-color="${esc(STATUS_COLOR[status])}"><span class="dot"></span>${esc(STATUS_NAME[status])}<span class="n">${items.length}</span></header>
+  <div class="column-items" data-drop-status="${esc(status)}">${cards.join('') || `<p class="column-empty">Drop here</p>`}${items.length > limit ? moreHtml(status, items.length - limit, items[limit].id) : ''}</div>
 </section>`
   }).join('')
 }
@@ -926,7 +964,7 @@ export function pageNavHtml(mode: 'panel' | 'board', from: 'Settings' | 'Project
 
 /** Where sub-issues show in the list: their own status group, or under their parent. */
 export type SubsMode = 'status' | 'parent'
-export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; look?: Look; icons?: Icons; me?: string; issues?: number; columns?: Columns; share?: boolean; phone?: boolean; computer?: string; computers?: Computers; menu?: { name: string; active: number } | null }
+export type SettingsView = { tab?: SettingsTab; notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; look?: Look; icons?: Icons; me?: string; issues?: number; columns?: Columns; share?: boolean; phone?: boolean; computer?: string; computers?: Computers; menu?: { name: string; active: number } | null }
 
 /** The Version row: the shipped version (null until read) and the check the person last asked for, if any. */
 export type VersionView = { version: string | null; check: UpdateCheck | 'checking' | null }
@@ -984,12 +1022,11 @@ export function versionHtml(v: VersionView, timeOf: (at: number) => string = clo
 
 /** Each column: its name to change, and whether it shows. Done always does, and so does the last open one. */
 export function columnsHtml(c: Columns): string {
-  const open = STATUSES.filter((s) => s !== 'done' && s !== 'queued' && isShown(c, s))
-  // For agents has a switch of its own, which says what it does; here it can be renamed once it shows.
-  const rows = STATUSES.filter((s) => s !== 'queued' || isShown(c, s)).map((s) => {
+  const open = STATUSES.filter((s) => s !== 'done' && isShown(c, s))
+  const rows = STATUSES.map((s) => {
     const on = isShown(c, s)
     const fixed = s === 'done' || (on && open.length === 1)
-    return `<li class="col-row${on ? '' : ' is-off'}"><span class="dot" data-color="${esc(STATUS_COLOR[s])}"></span><input id="col-${s}" class="setting-input col-name" value="${esc(c.names[s] ?? '')}" placeholder="${esc(COLUMN_DEFAULT[s])}" maxlength="${COLUMN_NAME_MAX}" autocomplete="off" spellcheck="false" data-status="${s}" aria-label="Name of the ${esc(COLUMN_DEFAULT[s])} column" /><button class="switch" type="button" role="switch" aria-checked="${on}" aria-label="Show ${esc(c.names[s] ?? COLUMN_DEFAULT[s])}"${fixed ? ' disabled' : s === 'queued' ? ' data-action="set-agents"' : ` data-action="set-column" data-value="${s}"`}><span class="switch-knob"></span></button></li>`
+    return `<li class="col-row${on ? '' : ' is-off'}"><span class="dot" data-color="${esc(STATUS_COLOR[s])}"></span><input id="col-${s}" class="setting-input col-name" value="${esc(c.names[s] ?? '')}" placeholder="${esc(COLUMN_DEFAULT[s])}" maxlength="${COLUMN_NAME_MAX}" autocomplete="off" spellcheck="false" data-status="${s}" aria-label="Name of the ${esc(COLUMN_DEFAULT[s])} column" /><button class="switch" type="button" role="switch" aria-checked="${on}" aria-label="Show ${esc(c.names[s] ?? COLUMN_DEFAULT[s])}"${fixed ? ' disabled' : ` data-action="set-column" data-value="${s}"`}><span class="switch-knob"></span></button></li>`
   }).join('')
   return `<div class="setting setting-wide"><span class="setting-name">Columns</span><ul class="col-list">${rows}</ul><span class="setting-hint">Hiding a column moves its to-dos to the one before it, or after it if there is none. Showing it again does not move them back.</span></div>`
 }
@@ -999,26 +1036,29 @@ export type Computers = { me: { id: string; name: string } | null; list: readonl
 export const runnerItems = (c: Computers): MenuItem[] => [...(c.me ? [{ value: c.me.id, label: c.me.name, hint: 'this one' }] : [{ value: '', label: 'This computer' }]), ...c.list.map((o) => ({ value: o.id, label: o.name }))]
 export const maxItems = (): MenuItem[] => MAX_CHOICES.map((n) => ({ value: String(n), label: n === 1 ? '1 agent' : `${n} agents` }))
 
-/** The For agents rows: on or off, then where agents start, which one and how many at once. */
-export function agentSettingsHtml(on: boolean, c: Computers, menu: { name: string; active: number } | null = null): string {
+/** The Agents tab: whether they start, where, which one and how many at once. */
+export function agentSettingsHtml(c: Computers, menu: { name: string; active: number } | null = null): string {
   const pick = (name: string, label: string, items: MenuItem[], current: string): string =>
     menuHtml(name, esc(items.find((i) => i.value === current)?.label ?? label), items, current, menu?.name === name, menu?.name === name ? menu.active : -1, 'pilot-pick', label)
   const row = (name: string, hint: string, control: string): string =>
     `<div class="setting"><span class="setting-text"><span class="setting-name">${name}</span><span class="setting-hint">${hint}</span></span>${control}</div>`
-  const more = on
-    ? row('Agents start on', 'It has to be awake, with Orca open.', pick('pilot-runner', 'Choose a computer', runnerItems(c), pilot.runner)) +
-      row('Agent', 'The one each card gets.', pick('pilot-agent', agentName(pilot.agent), agentItems(), pilot.agent)) +
-      row('At the same time', 'The next card starts when one finishes.', pick('pilot-max', 'How many', maxItems(), String(pilot.max)))
-    : ''
-  return `<div class="setting"><span class="setting-text"><span class="setting-name" id="s-agents">For agents column</span><span class="setting-hint">Move a card there and an agent starts on it, in its own copy of the project. It is told not to merge or publish.${on && !isShown(columns, 'review') ? ` ${esc(COLUMN_DEFAULT.review)} is hidden, so finished cards stay in ${esc(STATUS_NAME.doing)}, marked Finished.` : ''}</span></span><button class="switch" type="button" role="switch" aria-checked="${on}" aria-labelledby="s-agents" data-action="set-agents"><span class="switch-knob"></span></button></div>${more}`
+  return `<p class="info-text">Give a to-do to an agent with ${BOT_ICON} on its card, or under People in its details. It waits in Ready until an agent is free, then the agent works in its own copy of the project. It is told not to merge or publish.</p>
+  <div class="setting"><span class="setting-text"><span class="setting-name" id="s-agents">Start agents</span><span class="setting-hint">${esc(pilot.paused ? (pilot.why ?? 'Paused. To-dos wait in line.') : 'Off pauses the line; those at work carry on.')}</span></span><button class="switch" type="button" role="switch" aria-checked="${!pilot.paused}" aria-labelledby="s-agents" data-action="agents-pause" data-value="${pilot.paused ? 'off' : 'on'}"><span class="switch-knob"></span></button></div>
+  ${row('Start on', 'It has to be awake, with Orca open.', pick('pilot-runner', 'Choose a computer', runnerItems(c), pilot.runner))}
+  ${row('Agent', 'The one each to-do gets.', pick('pilot-agent', agentName(pilot.agent), agentItems(), pilot.agent))}
+  ${row('At the same time', 'The next starts when one finishes.', pick('pilot-max', 'How many', maxItems(), String(pilot.max)))}`
 }
 
-/** The two tabs at the top of Settings and Info. */
-export const settingsTabs = (now: 'settings' | 'info'): string =>
-  `<div class="page-tabs">${(['settings', 'info'] as const)
+/** The tabs at the top of Settings; Info is a page of its own. */
+export const SETTINGS_TABS = { general: 'General', look: 'Look', board: 'Board', agents: 'Agents', info: 'Info' } as const
+export type SettingsTab = Exclude<keyof typeof SETTINGS_TABS, 'info'>
+export const isSettingsTab = (v: unknown): v is SettingsTab => typeof v === 'string' && v !== 'info' && Object.hasOwn(SETTINGS_TABS, v)
+export const settingsTabs = (now: keyof typeof SETTINGS_TABS): string =>
+  `<div class="page-tabs">${(Object.keys(SETTINGS_TABS) as (keyof typeof SETTINGS_TABS)[])
     .map((t) => {
-      const name = t === 'info' ? 'Info' : 'Settings'
-      return t === now ? `<h1 class="page-title page-tab is-on">${name}</h1>` : `<button class="page-title page-tab" type="button" data-action="${t}">${name}</button>`
+      const name = SETTINGS_TABS[t]
+      const action = t === 'info' ? 'data-action="info"' : `data-action="settings-tab" data-value="${t}"`
+      return t === now ? `<h1 class="page-title page-tab is-on">${name}</h1>` : `<button class="page-title page-tab" type="button" ${action}>${name}</button>`
     })
     .join('')}</div>`
 
@@ -1039,12 +1079,19 @@ export function settingsHtml(s: SettingsView, nav: string): string {
         `<button class="segment" type="button" role="radio" aria-checked="${appearance === m}" data-action="set-theme" data-value="${m}">${m === 'auto' ? 'Match Orca' : 'Light'}</button>`
     )
     .join('')
-  return `${nav}
-${settingsTabs('settings')}
-${s.computer ? `<p class="on-computer"><span>On <b>${esc(s.computer)}</b></span></p>\n` : ''}<div class="settings">
+  const tab = s.tab ?? 'general'
+  const rows: Record<SettingsTab, () => string> = {
+    general: () => `<div class="setting">
+    <span class="setting-text"><span class="setting-name" id="s-me-name">Your name</span><span class="setting-hint">To-dos given to you show under Mine.</span></span>
+    <input id="i-me" class="setting-input" value="${esc(s.me ?? '')}" placeholder="Your name" maxlength="60" autocomplete="off" spellcheck="false" aria-labelledby="s-me-name" />
+  </div>
   <button class="setting setting-link" type="button" data-action="issues">
     <span class="setting-text"><span class="setting-name">Issues</span><span class="setting-hint">GitHub and GitLab repositories.</span></span>
     <span class="setting-value">${s.issues || 'None yet'}${NEXT_ICON}</span>
+  </button>
+  <button class="setting setting-link" type="button" data-action="open-projects">
+    <span class="setting-text"><span class="setting-name">Projects</span><span class="setting-hint">Names, colours, repos and folders.</span></span>
+    <span class="setting-value">${s.projects}${NEXT_ICON}</span>
   </button>
   <button class="setting setting-link" type="button" data-action="share">
     <span class="setting-text"><span class="setting-name">Your computers</span><span class="setting-hint">The same to-dos on each one.</span></span>
@@ -1055,41 +1102,34 @@ ${s.computer ? `<p class="on-computer"><span>On <b>${esc(s.computer)}</b></span>
     <span class="setting-value">${s.phone ? 'On' : 'Off'}${NEXT_ICON}</span>
   </button>
   <div class="setting">
-    <span class="setting-text"><span class="setting-name" id="s-me-name">Your name</span><span class="setting-hint">To-dos given to you show under Mine.</span></span>
-    <input id="i-me" class="setting-input" value="${esc(s.me ?? '')}" placeholder="Your name" maxlength="60" autocomplete="off" spellcheck="false" aria-labelledby="s-me-name" />
+    <span class="setting-text"><span class="setting-name" id="s-folder-name">Default folder</span><span class="setting-hint">Repos with this folder are offered to connect.</span></span>
+    <input id="s-folder" class="setting-input" value="${esc(s.folder ?? '')}" placeholder="agent/todos" maxlength="200" autocomplete="off" spellcheck="false" aria-labelledby="s-folder-name" />
   </div>
-  <div class="setting setting-wide"><span class="setting-name">Colours</span>${lookChoicesHtml(s.look ?? 'captain')}</div>
+  <button class="setting setting-link" type="button" data-action="setup">
+    <span class="setting-text"><span class="setting-name">Run setup again</span><span class="setting-hint">Your name, issues, look and agent.</span></span>
+    <span class="setting-value">${NEXT_ICON}</span>
+  </button>`,
+    look: () => `<div class="setting setting-wide"><span class="setting-name">Colours</span>${lookChoicesHtml(s.look ?? 'captain')}</div>
   <div class="setting setting-wide"><span class="setting-name">Icons</span>${iconChoicesHtml(s.icons ?? 'outline')}<span class="setting-hint">Orca draws the icon in its own sidebar, so that one stays the same.</span></div>
   <div class="setting">
-    <span class="setting-text"><span class="setting-name" id="s-notes">Notes pane</span><span class="setting-hint">Quick notes and .md files under the to-dos.</span></span>
-    <button class="switch" type="button" role="switch" aria-checked="${s.notes}" aria-labelledby="s-notes" data-action="set-notes"><span class="switch-knob"></span></button>
-  </div>
+    <span class="setting-text"><span class="setting-name" id="s-theme">Theme</span><span class="setting-hint">Light or dark for this panel.</span></span>
+    <span class="segmented" role="radiogroup" aria-labelledby="s-theme" data-value="${appearance}">${themes}</span>
+  </div>`,
+    board: () => `${columnsHtml(s.columns ?? parseColumns(null))}
   <div class="setting">
     <span class="setting-text"><span class="setting-name" id="s-subs">Sub-issues</span><span class="setting-hint">Where sub-issues show in the list.</span></span>
     <span class="segmented is-wide" role="radiogroup" aria-labelledby="s-subs" data-value="${subs}">${subModes}</span>
   </div>
   <div class="setting">
-    <span class="setting-text"><span class="setting-name" id="s-theme">Theme</span><span class="setting-hint">Light or dark for this panel.</span></span>
-    <span class="segmented" role="radiogroup" aria-labelledby="s-theme" data-value="${appearance}">${themes}</span>
-  </div>
-  <div class="setting">
-    <span class="setting-text"><span class="setting-name" id="s-folder-name">Default folder</span><span class="setting-hint">Repos with this folder are offered to connect.</span></span>
-    <input id="s-folder" class="setting-input" value="${esc(s.folder ?? '')}" placeholder="agent/todos" maxlength="200" autocomplete="off" spellcheck="false" aria-labelledby="s-folder-name" />
-  </div>
-  ${columnsHtml(s.columns ?? parseColumns(null))}
-  ${agentSettingsHtml(s.columns?.agents === true, s.computers ?? { me: null, list: [] }, s.menu)}
-  <button class="setting setting-link" type="button" data-action="open-projects">
-    <span class="setting-text"><span class="setting-name">Projects</span><span class="setting-hint">Names, colours, repos and folders.</span></span>
-    <span class="setting-value">${s.projects}${NEXT_ICON}</span>
-  </button>
-  <button class="setting setting-link" type="button" data-action="setup">
-    <span class="setting-text"><span class="setting-name">Run setup again</span><span class="setting-hint">Your name, issues, look and agent.</span></span>
-    <span class="setting-value">${NEXT_ICON}</span>
-  </button>
-  <button class="setting setting-link" type="button" data-action="guide">
-    <span class="setting-text"><span class="setting-name">Guide</span><span class="setting-hint">How it works, and instructions for your agent.</span></span>
-    <span class="setting-value">${NEXT_ICON}</span>
-  </button>
+    <span class="setting-text"><span class="setting-name" id="s-notes">Notes pane</span><span class="setting-hint">Quick notes and .md files under the to-dos.</span></span>
+    <button class="switch" type="button" role="switch" aria-checked="${s.notes}" aria-labelledby="s-notes" data-action="set-notes"><span class="switch-knob"></span></button>
+  </div>`,
+    agents: () => agentSettingsHtml(s.computers ?? { me: null, list: [] }, s.menu)
+  }
+  return `${nav}
+${settingsTabs(tab)}
+${s.computer && tab === 'general' ? `<p class="on-computer"><span>On <b>${esc(s.computer)}</b></span></p>\n` : ''}<div class="settings">
+  ${rows[tab]()}
 </div>`
 }
 

@@ -156,7 +156,12 @@ import {
   runningItems,
   offersBarHtml,
   parseSuggestions,
+  isSettingsTab,
   settingsHtml,
+  type SettingsTab,
+  agentPersonHtml,
+  agentsBarHtml,
+  setAsking,
   subIssuesHtml,
   tabsHtml,
   workspaceItems,
@@ -352,6 +357,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   let more: More = {}
   /** The Send menu was opened to put the to-do in a chat, not to send it. */
   let drafting = false
+  /** Ends the question on a card's Give button. */
+  let askTimer: ReturnType<typeof setTimeout> | undefined
+  let settingsTab: SettingsTab = 'general'
   /** The open menu and its keyboard-highlighted item. */
   let menu: { name: string; active: number } | null = null
   /** Only what is given to me; not persisted. */
@@ -572,7 +580,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const marks = projectColors(projects)
     const filter = listFilter()
     const priorityActive = menu?.name === 'priority' ? menu.active : null
-    paint(priorityMenu, mineHtml(mine, mine ? inScope : todos.filter((t) => matchesScope(t, scope, projectRepos(projects))), people) + sizeMenuHtml(inScope, filter, size, menu?.name === 'size', menu?.name === 'size' ? menu.active : -1) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
+    paint(priorityMenu, (asBoard ? agentsBarHtml() : '') + mineHtml(mine, mine ? inScope : todos.filter((t) => matchesScope(t, scope, projectRepos(projects))), people) + sizeMenuHtml(inScope, filter, size, menu?.name === 'size', menu?.name === 'size' ? menu.active : -1) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
     const note = filterNoteHtml(
       visibleTodos(inScope, filter, query, priority, size).length,
       visibleTodos(inScope, filter, query, 'any').length,
@@ -593,7 +601,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       // A focused project not yet connected offers a folder when it has no to-dos.
       const focused = scope.startsWith('project:') ? projects.find((p) => `project:${p.name}`.toLowerCase() === scope.toLowerCase()) : undefined
       const offer = focused && !isConnected(focused) ? focused.name : null
-      paint(list, hereHtml(here, projects, scope, linking) + offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer, size, more))
+      paint(list, hereHtml(here, projects, scope, linking) + agentsBarHtml() + offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer, size, more))
       const footer = asBoard ? '' : footHtml({ done: inScope.filter((t) => t.status === 'done').length, clearing: confirmingClear, none: scope === 'none' ? inScope.length : 0, confirmingNone: confirmingDeleteAll })
       paint(foot, footer)
       foot.hidden = footer === ''
@@ -636,7 +644,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
               ? phonePageHtml(nav, phoneView, shareView.name, shareView.share ? shareView.state.peers.map((p) => p.name) : [])
               : kind === 'setup'
                 ? setupHtml({ step: setupStep, people, repos: repoView, look: ui.look, icons: ui.icons, agent: ui.agent, agents: agentItems(), connected: sources.length }, agoNow)
-                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, columns, share: shareView.share != null, phone: phoneView.on === true, computer: shareView.name, computers, menu }, nav)
+                : settingsHtml({ tab: settingsTab, look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, columns, share: shareView.share != null, phone: phoneView.on === true, computer: shareView.name, computers, menu }, nav)
       if (fresh) {
         detailsView.innerHTML = html
         // A long page starts at its top, wherever the view before was scrolled.
@@ -760,7 +768,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     )
   }
 
-  function askAgents(change: { on?: boolean; paused?: boolean; runner?: string; agent?: string; max?: number }): void {
+  function askAgents(change: { paused?: boolean; runner?: string; agent?: string; max?: number }): void {
     run(request('agents.set', change).then(() => reloadAll()))
   }
 
@@ -1023,7 +1031,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     paint(element('#d-status', detailsView), detailsStatusHtml(todo))
     paint(element('#d-priority', detailsView), detailsPriorityHtml(todo))
     paint(element('#d-size', detailsView), detailsSizeHtml(todo))
-    paint(element('#d-people', detailsView), detailsPeopleHtml(todo, people, todos))
+    const agent = agentPersonHtml(todo)
+    paint(element('#d-people', detailsView), agent.chip + detailsPeopleHtml(todo, people, todos) + agent.give)
     const view = issueOf(todo)
     const asked = issueAsk?.id === todo.id && issueAsk.what === 'create' ? issueAsk : null
     const issue = view ? detailsIssueHtml(todo, view) : newIssueHtml(issueHomes(todo, sources), asked?.source ?? null, asked?.busy ?? false)
@@ -2597,8 +2606,21 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       case 'share-now':
         askShare('share.now')
         break
-      case 'set-agents':
-        askAgents({ on: !isShown(columns, 'queued') })
+      case 'agents-ask':
+        // The second click is the one that starts an agent; the question goes away by itself.
+        if (!todo) break
+        clearTimeout(askTimer)
+        setAsking(todo.id)
+        askTimer = setTimeout(() => (setAsking(null), render()), 4000)
+        render()
+        break
+      case 'agents-give':
+      case 'agents-take':
+        if (!todo) break
+        clearTimeout(askTimer)
+        setAsking(null)
+        render()
+        run(request(target.dataset.action === 'agents-give' ? 'agents.give' : 'agents.take', { id: todo.id }).then(() => reloadAll()))
         break
       case 'agents-pause':
         askAgents({ paused: value === 'on' })
@@ -2686,7 +2708,16 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         openPage('guide')
         break
       case 'settings':
+        settingsTab = 'general'
         openPage('settings')
+        break
+      case 'settings-tab':
+        if (!isSettingsTab(value)) break
+        menu = null
+        settingsTab = value
+        if (page() === 'settings') render()
+        else openPage('settings')
+        for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
         break
       case 'info':
         openPage('info')

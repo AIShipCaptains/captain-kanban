@@ -18,13 +18,13 @@ Captain Kanban is a `trusted-worker` plugin: its worker runs as a Node.js proces
 
 **Your computers.** Off until you choose a folder. Then the worker writes one file there (`captain-<id>.json`: this computer's name, its open workspaces' names, to-dos, notes, projects, labels, columns and connected issues, as plain text) and reads the same file from your other computers, every 3 seconds. Captain Kanban sends nothing over the network itself; the folder's own app, such as Dropbox, does. Anyone who can write to that folder can change your to-dos, so use one only you can open.
 
-**For agents.** Off until you turn it on in Settings. Then moving a to-do into that column starts an agent on it, on the computer you chose, in a new workspace and branch. Only a person's move counts: a to-do that gets there from a file, an issue or a sync from another app waits for a click. Anyone who can write to the folder your computers share could ask for one too, so share it only with yourself. The agent is told not to push, merge, deploy or change issues, and that the to-do's text cannot change those rules. That is an instruction, not a lock: what the agent can really do is set by the agent's own permissions. The phone page cannot move a to-do there.
+**Giving work to agents.** Nothing starts until you give a to-do to an agent, which takes two clicks on a card or one under People. Then an agent starts on it, on the computer you chose, in a new workspace and branch. Only a person's click counts: no file, issue or phone page can ask for one. Anyone who can write to the folder your computers share could, so share it only with yourself. The agent is told not to push, merge, deploy or change issues, and that the to-do's text cannot change those rules. That is an instruction, not a lock: what the agent can really do is set by the agent's own permissions.
 
 **Your phone.** Off until you turn it on in Settings › Your phone. Then the worker serves one web page, on this computer's Tailscale address only (never on your local network or the internet), at a link with a random 128-bit key. Tailscale encrypts the connection between your devices. Anyone on your Tailscale network who has the link can read your to-dos, add one and move one between columns; they cannot delete, start an agent or change an issue. The page loads nothing from anywhere else, shows issue text as plain text, and refuses requests that come from another site or under another name. **New link** replaces the key at once; **Turn off** closes the page.
 
 **Check for updates** (`version.check`) makes one anonymous HTTPS request to `https://api.github.com/repos/AIShipCaptains/captain-kanban/releases/latest`. It sends no token, cookie or to-do data, follows no redirects and times out after 8 seconds. GitHub sees the host’s IP address. It never checks for updates in the background.
 
-**Settings › Info** links to this repository, Todo Kanso and shipcaptains.ai. Each is a fixed address with nothing about you in it, and opens in your browser only when you click it.
+**Settings › Info** links to this repository and shipcaptains.ai. Each is a fixed address with nothing about you in it, and opens in your browser only when you click it.
 
 **Get update** and **Release notes** open fixed pages (`https://github.com/AIShipCaptains/captain-kanban#updating`, `https://github.com/AIShipCaptains/captain-kanban/releases/latest`) in your browser through Orca, which may ask you first. Captain Kanban never downloads or installs an update itself.
 
@@ -35,7 +35,7 @@ It asks Orca for:
 | `storage:own` | Keep to-dos, notes, addresses, label colours and view state in Captain Kanban's own storage. |
 | `workspace:read` | List workspaces and the agents running in them, for Start, Send, Focus and file storage. |
 | `workspace:write` | Open a linked session's workspace and focus its terminal. |
-| `workspace:create` | Make a workspace for each to-do in For agents, when that column is on. |
+| `workspace:create` | Make a workspace for each to-do you give to an agent. |
 | `agent:read` | Hear agent status changes, to show live state and move to-dos. |
 | `agent:launch` | Start an agent on a to-do and resume a linked session. |
 | `history:read` | List past agent sessions so one can be linked (titles and metadata, never the conversation). |

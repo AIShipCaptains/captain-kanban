@@ -103,7 +103,7 @@ test('the agent instructions match the hand-off and the file format', () => {
   assert.match(AGENT_BRIEF, /An address a file already has is kept as written/)
   const keys = [...serializeTodo(todo).matchAll(/^([a-z]+):/gm)].map((m) => m[1])
   for (const key of keys) assert.ok(AGENT_BRIEF.includes(`\`${key}\``), `front matter ${key}`)
-  assert.ok(AGENT_BRIEF.includes(`(${STATUSES.filter((s) => s !== 'queued').join(', ')})`), 'every status an agent may set: only a person hands work to agents')
+  assert.ok(AGENT_BRIEF.includes(`(${STATUSES.join(', ')})`), 'every status')
   const fence = /```md\n([\s\S]*?)```/.exec(AGENT_BRIEF)?.[1] ?? ''
   const added = parseTodoFile(fence)
   assert.ok(typeof added === 'object' && added.title === 'What needs doing', 'a title alone makes a to-do')

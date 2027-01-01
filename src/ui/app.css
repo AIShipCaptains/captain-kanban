@@ -205,7 +205,6 @@ svg {
 [data-status='review'] { --s: var(--review); }
 [data-status='doing'] { --s: var(--doing); }
 [data-status='ready'] { --s: #5b8bea; }
-[data-status='queued'] { --s: #2f9e94; }
 [data-status='backlog'] { --s: var(--box); }
 
 .summary-line {
@@ -2272,10 +2271,63 @@ p.run-line {
   margin-top: 6px;
 }
 
-.pilot-btn {
-  margin-left: auto;
+.agents-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
   font-size: 12px;
-  font-weight: 500;
+  white-space: nowrap;
+}
+
+.agents-bar .link-btn {
+  margin-left: 4px;
+}
+
+#list .agents-bar {
+  padding: 4px 8px;
+}
+
+#list .agents-bar .link-btn {
+  margin-left: auto;
+}
+
+:is(.agents-bar, .who.is-agent, .info-text) svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.info-text svg {
+  display: inline-block;
+  vertical-align: -2px;
+}
+
+.who.is-agent {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: var(--text);
+}
+
+.card-end .who.is-agent svg {
+  width: 11px;
+  height: 11px;
+}
+
+.card-tool.is-given {
+  color: var(--accent);
+}
+
+.card-tools .give-ask,
+.card-tools .give-ask:hover {
+  justify-self: end;
+  align-self: flex-end;
+  width: auto;
+  padding: 0 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .setting .pilot-pick {
@@ -4626,14 +4678,17 @@ html.dark[data-appearance='auto'] .segmented::before {
   white-space: nowrap;
 }
 
-/* Settings and Info: two tabs in place of the page title. */
+/* Settings: its tabs in place of the page title. */
 .page-tabs {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 6px;
 }
 
 .page-tab {
   padding: 0 0 4px;
+  font-size: 14px;
   border-bottom: 2px solid transparent;
   color: var(--text-3);
 }
@@ -4680,12 +4735,6 @@ html.dark[data-appearance='auto'] .segmented::before {
 .info-text {
   margin: 0 6px 8px;
   color: var(--text-2);
-}
-
-.info-credit {
-  margin-top: 18px;
-  color: var(--text-3);
-  font-size: 12px;
 }
 
 a.setting-link {
@@ -5609,8 +5658,15 @@ html[data-icons] svg.site-mark path {
   pointer-events: none;
 }
 
+/* As wide as its icons, so the question on Give reaches over the card. */
+.card-tools {
+  align-items: flex-end;
+  width: 26px;
+}
+
 .card-tools .card-tool {
-  height: 21px;
+  flex: none;
+  height: 19px;
 }
 
 /* Without a line of labels the column would reach the people: they make room. */
@@ -5621,6 +5677,8 @@ html[data-icons] svg.site-mark path {
 /* Only a title: too low for a column. */
 .card:not(:has(.card-meta, .card-foot)) .card-tools {
   flex-direction: row;
+  justify-content: flex-end;
+  width: auto;
   padding-left: 6px;
 }
 

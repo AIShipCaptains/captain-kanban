@@ -1,10 +1,10 @@
-// The For agents column, worker side: starts agents on the computer chosen for it, and those another computer asks this one for.
+// To-dos given to agents, worker side: starts them on the computer chosen for it, and those another computer asks this one for.
 import type { HostResult } from 'orca/host'
 import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { ASK_MS, columnPrompt, isAgentId, isBusy, MAX_CHOICES, nextUp, parsePilot, parseRuns, PILOT_KEY, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type Pilot, type Run, type Runs } from './agentqueue'
-import { COLUMNS_KEY, type Columns } from './columns'
-import { agentPrompt, type AgentEvent, type Session, type Todo } from './model'
+import { COLUMNS_KEY, landing, type Columns } from './columns'
+import { agentPrompt, isDone, type AgentEvent, type Session, type Status, type Todo } from './model'
 import { findProject, type Project } from './projects'
 import type { SharedWorkspace } from './share'
 
@@ -25,8 +25,7 @@ type Context = {
   load: () => Promise<Todo[]>
   loadProjects: () => Promise<Project[]>
   loadColumns: () => Promise<Columns>
-  /** Stores the columns and moves the to-dos of one that is gone. Inside `serial`. */
-  setColumns: (columns: Columns) => Promise<Columns>
+  setStatus: (id: string, status: Status) => Promise<unknown>
   link: (id: string, session: Omit<Session, 'at'>) => Promise<Todo>
   /** Puts what an agent does on its to-do. */
   record: (event: AgentEvent) => Promise<void>
@@ -42,7 +41,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /** The card itself cannot be started; the others can. */
 class CardProblem extends Error {}
 
-export function agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setColumns, link, record, me, others }: Context) {
+export function agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus, link, record, me, others }: Context) {
   const loadPilot = async (): Promise<Pilot> => parsePilot(await orca.storage.get(PILOT_KEY))
   const loadRuns = async (): Promise<Runs> => parseRuns(await orca.storage.get(RUNS_KEY))
   const saveRuns = (runs: Runs): Promise<void> => orca.storage.set(RUNS_KEY, runs as unknown as JsonValue)
@@ -138,7 +137,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
       const [todos, pilot, columns, before, self] = [await load(), await loadPilot(), await loadColumns(), await loadRuns(), await me()]
       const id = self?.id ?? ''
       const mine = (r: Run): boolean => r.computer === id
-      let runs = tidyRuns(before, todos)
+      let runs = tidyRuns(before, todos, landing(columns, 'ready'))
       const set = (key: string, patch: Partial<Run>): void => {
         runs = { ...runs, [key]: { ...runs[key], ...patch, at: now } }
       }
@@ -162,10 +161,10 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
           if (session && state && state !== run.state && (!over || (session.at > run.at && (state === 'working' || state === 'waiting')))) set(todo.id, { state, note: state === 'stopped' ? 'It stopped before it finished.' : null })
         }
       }
-      // With the board on more than one computer only the chosen one runs the column, so no card starts twice.
-      if (columns.agents && !pilot.paused && pilot.runner === id) for (const todo of nextUp(todos, runs, pilot.max, id)) begin(todo)
+      // With the board on more than one computer only the chosen one starts them, so no card starts twice.
+      if (!pilot.paused && pilot.runner === id) for (const todo of nextUp(todos, runs, pilot.max, id)) begin(todo)
       if (!same(runs, before)) await saveRuns(runs)
-      return { runs, todos, mine, more: columns.agents === true || Object.values(runs).some((r) => mine(r) && isBusy(r)) }
+      return { runs, todos, mine, more: Object.values(runs).some((r) => (mine(r) && isBusy(r)) || (r.auto && r.state === 'asked' && pilot.runner === id)) }
     })
     for (const { todo, run } of starts) void launch(todo, run).catch((error: unknown) => orca.log(why(error))).finally(() => { launching.delete(todo.id); wake() })
     const unnamed = Object.entries(runs).some(([id, r]) => mine(r) && isBusy(r) && todos.some((t) => t.id === id && t.sessions.some((s) => s.workspaceId === r.workspaceId && !s.terminalId)))
@@ -211,27 +210,62 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
       return next
     })
 
-  /** A person put the card in the column. One an agent is still on stays with that agent. */
-  const queue = async (id: string): Promise<void> => {
-    const pilot = await loadPilot()
-    const old = (await loadRuns())[id]
-    if (old && isBusy(old)) return
-    await ask(id, { computer: pilot.runner, computerName: pilot.runnerName, workspaceId: null, workspace: '', branch: null, agent: pilot.agent, auto: true })
+  /** A person gave it to an agent: it waits in Ready for its turn. */
+  const give = async (id: string, agent?: string): Promise<void> => {
+    const todo = (await load()).find((t) => t.id === id)
+    if (!todo || isDone(todo)) throw invalid('id must be a to-do that is not done')
+    const self = await me()
+    let pilot = await loadPilot()
+    if (!pilot.runner && self) {
+      pilot = await serial(async () => {
+        const next = { ...(await loadPilot()), runner: self.id, runnerName: self.name }
+        await savePilot(next)
+        return next
+      })
+    }
+    if (pilot.runner !== (self?.id ?? '') && !others().some((c) => c.id === pilot.runner)) throw invalid('Choose where agents start first, in Settings › Agents.')
+    const run = (await loadRuns())[id]
+    if ((run && isBusy(run)) || launching.has(id)) throw invalid('An agent is already on it.')
+    const waitsIn = landing(await loadColumns(), 'ready')
+    if (todo.status !== waitsIn) await setStatus(id, waitsIn)
+    await ask(id, { computer: pilot.runner, computerName: pilot.runnerName, workspaceId: null, workspace: '', branch: null, agent: agent ?? pilot.agent, auto: true })
   }
+  const idIn = (input: unknown): string => {
+    const { id } = fields(input)
+    if (typeof id !== 'string') throw invalid('id must be a to-do')
+    return id
+  }
+
+  handle('agents.give', async (input) => {
+    const { agent } = fields(input)
+    if (agent !== undefined && !isAgentId(agent)) throw invalid('agent must be an agent name, such as "claude"')
+    await give(idIn(input), agent)
+    return { ok: true }
+  })
+
+  // Takes a to-do back from its agent; one at work is stopped in Orca, not here.
+  handle('agents.take', (input) => {
+    const id = idIn(input)
+    return serial(async () => {
+      const { [id]: run, ...rest } = await loadRuns()
+      if (run && (isBusy(run) || launching.has(id))) throw invalid('Its agent has started. Stop it in Orca.')
+      if (run) await saveRuns(rest)
+      return { ok: true }
+    })
+  })
 
   handle('agents.status', async () => {
     const self = await me()
     return { me: self, computers: others().map(({ id, name }) => ({ id, name })) }
   })
 
-  // `on` shows the column, or hides it and moves its to-dos back; `runner` is an id from agents.status.
+  // `runner` is an id from agents.status.
   handle('agents.set', (input) =>
     serial(async () => {
-      const { on, paused, runner, agent, max } = fields(input)
+      const { paused, runner, agent, max } = fields(input)
       const self = await me()
       const pilot = await loadPilot()
       const next = { ...pilot }
-      if (on === true && !(await loadColumns()).agents && ![self?.id ?? '', ...others().map((c) => c.id)].includes(pilot.runner)) Object.assign(next, { runner: self?.id ?? '', runnerName: self?.name ?? '' })
       if (runner !== undefined) {
         const found = self?.id === runner ? self : !self && runner === '' ? { id: '', name: '' } : others().find((c) => c.id === runner)
         if (!found) throw invalid('runner must be a computer from agents.status')
@@ -248,28 +282,18 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
         next.max = n
       }
       if (!same(pilot, next)) await savePilot(next)
-      if (typeof on === 'boolean') {
-        const columns = await loadColumns()
-        if ((columns.agents === true) !== on) await setColumns({ hidden: columns.hidden, names: columns.names, ...(on ? { agents: true as const } : {}) })
-      }
       wake()
-      return { ...next, on: (await loadColumns()).agents === true }
+      return next
     })
   )
 
   // Starts a card that failed once more, where it was to start.
   handle('agents.retry', async (input) => {
-    const { id } = fields(input)
-    if (typeof id !== 'string') throw invalid('id must be a to-do')
+    const id = idIn(input)
     const old = (await loadRuns())[id]
-    if (!old) {
-      // It came into the column on its own, from a file or an issue; now a person asks.
-      if (!(await load()).some((t) => t.id === id && t.status === 'queued')) throw invalid('id must be a to-do with an agent that did not start')
-      await queue(id)
-      return { ok: true }
-    }
+    if (!old) throw invalid('id must be a to-do with an agent that did not start')
     if (old.state !== 'failed') throw invalid('Only a start that failed can be tried again.')
-    if (old.auto) await queue(id)
+    if (old.auto) await give(id, old.agent)
     else await ask(id, old)
     return { ok: true }
   })
@@ -277,7 +301,6 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
   wake()
 
   return {
-    queue,
     /** Asks another computer to start an agent in one of its workspaces. */
     askOther: async (todo: Todo, computer: string, workspaceId: string, agent: string): Promise<Run> => {
       const there = others().find((c) => c.id === computer)

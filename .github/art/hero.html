@@ -1,20 +1,33 @@
 <!doctype html>
-<!-- images/hero-dark.png and hero-light.png: the setup, the list and a to-do side by side. make.sh renders it at 1600×1000 ×1.6; the hash picks the theme. -->
+<!-- images/hero.png, and images/cover.png for Orca's store: the promise beside the real board, tilted. make.sh renders it at 1600×1000. -->
 <html>
 <head>
 <meta charset="utf-8" />
+<link rel="stylesheet" href="base.css" />
 <style>
-  body { display: flex; justify-content: center; align-items: center; gap: 48px; margin: 0; width: 1600px; height: 1000px; overflow: hidden; }
-  .dark { background: #1b2229; }
-  .light { background: #d9d3c1; }
-  img { width: 448px; border-radius: 24px; }
+  body { width: 1600px; height: 1000px; }
+  .text { position: absolute; z-index: 2; left: 88px; top: 232px; width: 720px; }
+  .name { display: flex; align-items: center; gap: 18px; font-size: 32px; font-weight: 700; letter-spacing: -0.01em; }
+  .mark { width: 54px; height: 54px; }
+  h1 { margin: 56px 0 36px; font-size: 86px; line-height: 1.06; font-weight: 800; letter-spacing: -0.04em; }
+  h1 em { display: inline-block; padding: 0 12px 14px 0; letter-spacing: -0.03em; }
+  p { margin: 0; width: 560px; color: #aeb4b3; font-size: 29px; line-height: 1.42; }
+  b { color: #f6f4eb; font-weight: 650; }
+  .by { margin-top: 40px; font-size: 21px; color: #8d9492; }
+  .stage { position: absolute; left: 800px; top: 92px; perspective: 2400px; }
+  .board { position: relative; width: 1480px; height: 980px; transform: rotateY(-13deg) rotateX(4deg) rotate(2.5deg); transform-origin: 0 40%; }
+  /* A card of the board, closer: 262×125 of the capture's 1480. */
+  .card { z-index: 3; left: 700px; top: 716px; width: 470px; height: 224px; border-radius: 20px; border-color: #43e5b980; transform: rotate(-3deg); background: url(demo/captures/ck-hero-give-dark.png) -50px -267px / 2655px auto no-repeat; }
 </style>
 </head>
 <body>
-  <script>
-    const theme = location.hash.slice(1) === 'light' ? 'light' : 'dark'
-    document.body.className = theme
-    for (const name of ['ck-setup-issues', 'ck-list', 'ck-details']) document.body.append(Object.assign(new Image(), { src: `demo/captures/${name}-${theme}.png` }))
-  </script>
+  <div class="text">
+    <div class="name"><svg class="mark" viewBox="0 0 64 64"><path fill-rule="evenodd" d="M14 0H50A14 14 0 0 1 64 14V50A14 14 0 0 1 50 64H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0ZM45.76 10.5V36.3H38.45L33.03 45.33H23.57L28.99 36.3H19.1ZM4.48 44.04L13.94 53.5H50.06L59.52 44.04Z"/></svg>Captain Kanban</div>
+    <h1>Your whole crew,<br /><em>on one board.</em></h1>
+    <p><b>GitHub and GitLab issues</b>, your <b>people</b> and your <b>agents</b>, side by side in Orca.</p>
+    <p class="by">Free and open source, by AI Ship Captains</p>
+  </div>
+  <div class="stage"><img class="shot board" src="demo/captures/ck-hero-dark.png" alt="" /></div>
+  <div class="shot card"></div>
 </body>
 </html>

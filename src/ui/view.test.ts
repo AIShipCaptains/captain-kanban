@@ -1,4 +1,5 @@
 import { assert, test } from 'orca/testing'
+import { parsePilot, parseRuns } from '../agentqueue'
 import { infoHtml } from './info'
 import { TAG_COLORS, tagColor, type Session, type Status, type Todo } from '../model'
 import type { FileTodo } from '../todofile'
@@ -67,6 +68,10 @@ import {
   repoItems,
   runningItems,
   settingsHtml,
+  setAgents,
+  setAsking,
+  agentPersonHtml,
+  agentsBarHtml,
   tabsHtml,
   versionHtml,
   type AgentPanel,
@@ -627,12 +632,18 @@ test('the header’s ? opens the Guide and its gear Settings, each lit while its
 
 test('settings: one row each with a hint and its control; a page goes back to the list or to Settings', () => {
   const html = settingsHtml({ notes: false, projects: 3 }, pageNavHtml('panel', null))
-  assert.deepEqual(actions(html), ['close', 'info', 'issues', 'share', 'phone', 'set-look', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'set-column', 'set-column', 'set-column', 'set-column', 'set-agents', 'open-projects', 'setup', 'guide'])
-  assert.match(html, /id="s-theme">Theme<\/span><span class="setting-hint">Light or dark for this panel\.<\/span>/)
-  assert.match(html, /aria-checked="true" data-action="set-theme" data-value="auto">Match Orca<.*aria-checked="false" data-action="set-theme" data-value="light">Light</s)
-  const light = settingsHtml({ notes: false, projects: 0, appearance: 'light' }, '')
+  const on = (tab: 'look' | 'board' | 'agents', more = {}): string => settingsHtml({ notes: false, projects: 3, tab, ...more }, '')
+  const tabs = ['settings-tab', 'settings-tab', 'settings-tab', 'info']
+  assert.deepEqual(actions(html), ['close', ...tabs, 'issues', 'open-projects', 'share', 'phone', 'setup'])
+  assert.deepEqual(actions(on('look')), [...tabs, 'set-look', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-theme', 'set-theme'])
+  assert.deepEqual(actions(on('board')), [...tabs, 'set-column', 'set-column', 'set-column', 'set-column', 'set-subs', 'set-subs', 'set-notes'])
+  assert.deepEqual(actions(on('agents')).filter((a) => a !== 'menu'), [...tabs, 'agents-pause'])
+  assert.match(on('agents'), /<h1 class="page-title page-tab is-on">Agents<\/h1>/)
+  assert.match(on('look'), /id="s-theme">Theme<\/span><span class="setting-hint">Light or dark for this panel\.<\/span>/)
+  assert.match(on('look'), /aria-checked="true" data-action="set-theme" data-value="auto">Match Orca<.*aria-checked="false" data-action="set-theme" data-value="light">Light</s)
+  const light = settingsHtml({ tab: 'look', notes: false, projects: 0, appearance: 'light' }, '')
   assert.match(light, /aria-checked="false" data-action="set-theme" data-value="auto">.*aria-checked="true" data-action="set-theme" data-value="light">/s)
-  assert.match(html, /Notes pane<\/span><span class="setting-hint">[^<]+<\/span><\/span>\n    <button class="switch"[^>]*role="switch" aria-checked="false"/)
+  assert.match(on('board'), /Notes pane<\/span><span class="setting-hint">[^<]+<\/span><\/span>\n    <button class="switch"[^>]*role="switch" aria-checked="false"/)
   assert.ok(!html.includes('Storage'), 'no Storage setting')
   assert.ok(!html.includes('on-computer'), 'no name until it is known')
   assert.match(settingsHtml({ notes: false, projects: 0, computer: 'Ann <Mac>' }, ''), /On <b>Ann &lt;Mac&gt;<\/b>.*The board on it, from Ann &lt;Mac&gt;\./s)
@@ -1030,7 +1041,7 @@ test('rows: the parent label and sub-issue chip stay outside the title, whose ch
 })
 
 test('settings: sub-issues placement', () => {
-  const html = settingsHtml({ notes: true, projects: 0, subs: 'parent' }, '')
+  const html = settingsHtml({ tab: 'board', notes: true, projects: 0, subs: 'parent' }, '')
   assert.match(html, /data-value="parent"><button class="segment"[^>]*aria-checked="false" data-action="set-subs" data-value="status">In their status<\/button><button class="segment"[^>]*aria-checked="true" data-action="set-subs" data-value="parent">Under their parent/)
 })
 
@@ -1286,11 +1297,10 @@ test('info: the version, help and AI Ship Captains, every link to a fixed https 
   const html = infoHtml('', { version: '0.7.0', check: null })
   assert.match(html, /v0\.7\.0/)
   assert.match(html, /<h1 class="page-title page-tab is-on">Info<\/h1>/)
-  assert.match(html, /data-action="settings">Settings</)
+  assert.match(html, /data-action="settings-tab" data-value="general">General</)
   const hrefs = [...html.matchAll(/data-href="([^"]*)"/g)].map((m) => m[1])
-  assert.ok(hrefs.length >= 8)
-  for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/(AIShipCaptains\/captain-kanban|0xskars\/todo-kanso))[^?]*$/)
-  assert.match(html, /Based on .*Todo Kanso<\/a> by 0xskars/)
+  assert.ok(hrefs.length >= 7)
+  for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/AIShipCaptains\/captain-kanban)[^?]*$/)
 })
 
 test('the size menu counts each size in the tab, and the note names both filters', () => {
@@ -1318,4 +1328,30 @@ test('load more: a long column and list group show ten, then as many as opened',
 test('load more: a list never splits a to-do from its nested sub-issues', () => {
   const list = [...Array.from({ length: 10 }, (_, i) => todo({ id: `t${i}`, order: i })), todo({ id: 'sub', parentId: 't9', order: 20 }), todo({ id: 'last', order: 30 })]
   assert.match(listHtml(list, 'active', '', 'any', {}, true, new Map(), {}, true), /data-drag-id="sub"[^]*data-next="last">Load more<span class="n">1</)
+})
+
+test('agents: given from a card with a second click, shown among the people, taken back while it waits', () => {
+  const pilot = parsePilot({ agent: 'claude', runnerName: 'Studio' })
+  const run = (state: string) => parseRuns({ a: { state, agent: 'codex', computerName: 'Studio', auto: true } })
+  const card = (): string => boardHtml([todo({ id: 'a' })], '', 'any', {})
+  try {
+    setAgents(pilot, {})
+    assert.match(card(), /data-action="agents-ask" data-id="a" aria-label="Give it to Claude"/)
+    assert.ok(!card().includes('data-action="agents-give"'), 'one click never starts an agent')
+    assert.equal(agentsBarHtml(), '')
+    setAsking('a')
+    assert.match(card(), /data-action="agents-give" data-id="a">Give to Claude\?</)
+    setAsking(null)
+    setAgents(pilot, run('asked'))
+    assert.match(card(), /data-action="agents-take"[^]*Given to Codex on Studio: In line/)
+    assert.match(agentPersonHtml(todo({ id: 'a' })).chip, /Codex<\/span><button class="label-x"/)
+    assert.match(agentsBarHtml(), /1 in line<\/span><button[^>]*data-value="on">Pause</)
+    setAgents(pilot, run('working'))
+    assert.ok(!card().includes('agents-take') && !card().includes('agents-ask'), 'one at work is stopped in Orca')
+    assert.deepEqual(agentPersonHtml(todo({ id: 'a', status: 'done' })), { chip: '', give: '' })
+    setAgents({ ...pilot, paused: true }, {})
+    assert.match(agentsBarHtml(), /Agents paused<\/span>.*Resume/)
+  } finally {
+    setAgents(parsePilot(null), {})
+  }
 })

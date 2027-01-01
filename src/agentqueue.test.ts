@@ -1,13 +1,13 @@
 import { assert, test } from 'orca/testing'
 import { columnPrompt, nextUp, parsePilot, parseRuns, stateFrom, tidyRuns, workspaceName, type Run } from './agentqueue'
-import { landing, landTodos, parseColumns } from './columns'
-import type { Session, Status, Todo } from './model'
+import { landing, parseColumns } from './columns'
+import { parseTodos, type Session, type Status, type Todo } from './model'
 
-const card = (id: string, status: Status = 'queued', order = 0): Todo => ({ id, ref: id.toUpperCase(), title: id, status, order, sessions: [], links: [], description: '', notes: '', tags: [], project: 'Web' }) as unknown as Todo
+const card = (id: string, status: Status = 'ready', order = 0): Todo => ({ id, ref: id.toUpperCase(), title: id, status, order, sessions: [], links: [], description: '', notes: '', tags: [], project: 'Web' }) as unknown as Todo
 const run = (state: Run['state'], more: Partial<Run> = {}): Run => ({ computer: 'studio', computerName: 'Studio', workspaceId: null, workspace: '', branch: null, agent: 'claude', state, note: null, at: 1, auto: true, ...more })
 
-test('cards start in the column’s order, only once asked, and never more than the limit', () => {
-  const todos = [card('b', 'queued', 2), card('a', 'queued', 1), card('file', 'queued', 0), card('c', 'queued', 3), card('w', 'doing')]
+test('to-dos start in their order, only once asked, and never more than the limit', () => {
+  const todos = [card('b', 'ready', 2), card('a', 'ready', 1), card('file', 'ready', 0), card('c', 'ready', 3), card('w', 'doing')]
   const runs = { a: run('asked'), b: run('asked'), c: run('asked'), w: run('working') }
   const ids = (max: number, more = {}): string[] => nextUp(todos, { ...runs, ...more }, max, 'studio').map((t) => t.id)
   assert.deepEqual(ids(1), [])
@@ -17,10 +17,11 @@ test('cards start in the column’s order, only once asked, and never more than 
   assert.deepEqual(ids(1, { w: run('working', { auto: false }) }), ['a'], 'one started by hand takes no place')
 })
 
-test('a run goes with its to-do, and with the column unless it had started', () => {
+test('a run goes with its to-do, and when a person took it up before its turn', () => {
   const runs = { gone: run('asked'), back: run('asked'), failed: run('failed'), works: run('working'), done: run('done') }
-  const todos = [card('back', 'ready'), card('failed'), card('works', 'doing'), card('done', 'done')]
+  const todos = [card('back', 'review'), card('failed'), card('works', 'doing'), card('done', 'done')]
   assert.deepEqual(Object.keys(tidyRuns(runs, todos)), ['failed', 'works'])
+  assert.deepEqual(Object.keys(tidyRuns({ back: run('asked') }, todos, 'review')), ['back'], 'unless that is where they wait')
   const same = { works: run('working') }
   assert.equal(tidyRuns(same, todos), same)
 })
@@ -48,10 +49,7 @@ test('a workspace is named by the address and title, and the rules come before t
   assert.ok(text.indexOf('Do not push, merge, deploy') > 0 && text.indexOf('Do not push') < text.indexOf('The card:'))
 })
 
-test('the column shows only when turned on, and turning it off moves its to-dos to Ready', () => {
-  assert.equal(landing(parseColumns(null), 'queued'), 'ready')
-  const on = parseColumns({ agents: true, hidden: ['ready', 'queued'] })
-  assert.deepEqual([landing(on, 'queued'), landing(on, 'ready'), on.hidden], ['queued', 'backlog', ['ready']])
-  assert.equal(landing(parseColumns({ agents: true, hidden: ['backlog', 'ready'] }), 'ready'), 'doing', 'never lands with agents by itself')
-  assert.equal(landTodos([card('a')], parseColumns(null))[0].status, 'ready')
+test('to-dos left in the For agents column of 0.10 go to Ready', () => {
+  assert.equal(parseTodos([{ id: 'a', title: 'A', status: 'queued' }])[0].status, 'ready')
+  assert.equal(landing(parseColumns({ agents: true, hidden: ['backlog', 'ready'] }), 'ready'), 'doing')
 })

@@ -1,0 +1,8 @@
+/* Shared by hero.html and features.html: our near-black, with a mint and a gold light. The italic line uses a serif that comes with macOS, where make.sh runs. */
+@font-face { font-family: Archivo; src: url(../../src/ui/fonts/Archivo-latin.woff2); font-weight: 100 900; }
+* { box-sizing: border-box; }
+body { position: relative; margin: 0; overflow: hidden; color: #f6f4eb; font-family: Archivo, sans-serif;
+  background: radial-gradient(900px 620px at 92% -6%, #43e5b94d, transparent 70%), radial-gradient(820px 560px at -4% 108%, #d9a44159, transparent 70%), #0b0e12; }
+.mark { fill: currentColor; }
+em { font-family: 'New York', 'Iowan Old Style', Baskerville, serif; font-weight: 500; background: linear-gradient(95deg, #43e5b9, #e8d9a0 62%, #e0a84a); -webkit-background-clip: text; color: transparent; }
+.shot { position: absolute; display: block; border-radius: 18px; border: 1px solid #ffffff24; box-shadow: 0 50px 110px -20px #000c, 0 0 0 6px #ffffff0a; }

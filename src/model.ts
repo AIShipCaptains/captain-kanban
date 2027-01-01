@@ -5,7 +5,7 @@ import { cleanPeople } from './people'
 export type Priority = 'high' | 'med' | 'low'
 /** How much work it is, as T-shirt sizes. */
 export type Size = 'xs' | 's' | 'm' | 'l' | 'xl'
-export type Status = 'backlog' | 'ready' | 'queued' | 'doing' | 'review' | 'done'
+export type Status = 'backlog' | 'ready' | 'doing' | 'review' | 'done'
 
 export type Todo = {
   id: string
@@ -65,23 +65,22 @@ export const sessionKey = (s: Session): string => s.terminalId ?? s.sessionId ??
 /** Only the worker writes this key. */
 export const STORAGE_KEY = 'todos'
 
-export const STATUSES: readonly Status[] = ['backlog', 'ready', 'queued', 'doing', 'review', 'done']
+export const STATUSES: readonly Status[] = ['backlog', 'ready', 'doing', 'review', 'done']
 export const STATUS_NAME: Record<Status, string> = {
   backlog: 'Backlog',
   ready: 'Ready',
-  queued: 'For agents',
   doing: 'In progress',
   review: 'In review',
   done: 'Done'
 }
 export const COLUMN_DEFAULT: Readonly<Record<Status, string>> = { ...STATUS_NAME }
 /** What Active shows; without a Ready column the backlog is what is next, so it counts too. */
-let active: readonly Status[] = ['ready', 'queued', 'doing', 'review']
+let active: readonly Status[] = ['ready', 'doing', 'review']
 
 /** Puts the columns' names, and what Active means, into effect. */
 export function useColumns(columns: { hidden: readonly Status[]; names: Partial<Record<Status, string>> }): void {
   Object.assign(STATUS_NAME, COLUMN_DEFAULT, columns.names)
-  active = columns.hidden.includes('ready') ? ['backlog', 'queued', 'doing', 'review'] : ['ready', 'queued', 'doing', 'review']
+  active = columns.hidden.includes('ready') ? ['backlog', 'doing', 'review'] : ['ready', 'doing', 'review']
 }
 
 export const TEXT_FIELDS = ['description', 'notes'] as const
@@ -382,7 +381,7 @@ export function linkSession(
     at: now
   }
   const sessions = [linked, ...old.sessions.filter((s) => !same.includes(s))].slice(0, SESSIONS_MAX)
-  const start = session.state === 'working' && (old.status === 'backlog' || old.status === 'ready' || old.status === 'queued')
+  const start = session.state === 'working' && (old.status === 'backlog' || old.status === 'ready')
   const moved = updateTodo(todos, id, start ? { status: 'doing' } : {}, now)
   if (!moved) return null
   const todo = { ...moved.todo, sessions, updatedAt: now }
@@ -439,7 +438,7 @@ export function applyAgentEvent(todos: readonly Todo[], event: AgentEvent, now: 
       return { ...updated, at: now }
     })
     const status =
-      event.state === 'working' && (old.status === 'backlog' || old.status === 'ready' || old.status === 'queued' || old.status === 'review')
+      event.state === 'working' && (old.status === 'backlog' || old.status === 'ready' || old.status === 'review')
         ? 'doing'
         : event.state === 'done' && old.status === 'doing' && !FAILED.includes(event.outcome ?? '')
           ? 'review'
@@ -695,7 +694,6 @@ export function counts(todos: readonly Todo[]): Record<Filter | Status | 'open',
     all: todos.length,
     open: todos.length - done,
     ready: by('ready'),
-    queued: by('queued'),
     doing: by('doing'),
     review: by('review')
   }

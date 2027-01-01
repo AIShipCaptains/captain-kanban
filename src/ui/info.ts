@@ -5,7 +5,6 @@ import { MARK } from './setup'
 import { NEXT_ICON, settingsTabs, versionHtml, type VersionView } from './view'
 
 const SITE = 'https://shipcaptains.ai'
-export const CREDIT_URL = 'https://github.com/0xskars/todo-kanso'
 
 /** Every address the page opens; each is fixed and carries nothing about the person or their to-dos. */
 const MORE: readonly { name: string; hint: string; href: string }[] = [
@@ -40,6 +39,5 @@ ${settingsTabs('info')}
   <h2 class="info-h">Made by AI Ship Captains</h2>
   <p class="info-text">Build together. Ship for real. We help people who built an app with AI tools run it with real customers.</p>
   ${rows(MORE)}
-  <p class="info-text info-credit">Based on <a class="link-btn" href="${CREDIT_URL}" data-action="link" data-href="${CREDIT_URL}">Todo Kanso</a> by 0xskars.</p>
 </div>`
 }

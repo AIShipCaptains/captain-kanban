@@ -1,7 +1,7 @@
-// The For agents column, pure side: who runs it, and what became of each to-do handed to an agent.
-import { agentPrompt, isDone, type Session, type Todo } from './model'
+// To-dos given to agents, pure side: who starts them, and what became of each to-do handed to an agent.
+import { agentPrompt, isDone, type Session, type Status, type Todo } from './model'
 
-/** Storage key of `Pilot`. Whether the column shows is `Columns.agents`. */
+/** Storage key of `Pilot`. */
 export const PILOT_KEY = 'agents.pilot'
 /** Storage key of `Runs`. */
 export const RUNS_KEY = 'agents.runs'
@@ -15,7 +15,7 @@ export const MAX_CHOICES = [1, 2, 3, 4] as const
 export type RunState = 'asked' | 'starting' | 'working' | 'waiting' | 'done' | 'stopped' | 'failed'
 const RUN_STATES: readonly RunState[] = ['asked', 'starting', 'working', 'waiting', 'done', 'stopped', 'failed']
 
-/** What became of one to-do's agent, as every computer sees it. `auto`: from the column, in a workspace of its own. */
+/** What became of one to-do's agent, as every computer sees it. `auto`: given to an agent, in a workspace of its own. */
 export type Run = {
   computer: string
   computerName: string
@@ -72,22 +72,22 @@ export const isBusy = (run: Run): boolean => run.state === 'starting' || run.sta
 /** Its agent waits for a person, stopped or did not start. */
 export const needsYou = (run: Run): boolean => run.state === 'waiting' || run.state === 'stopped' || run.state === 'failed'
 
-/** The cards `computer` starts now, in the column's order. Only a card with an `asked` run counts: a file or an issue can put a card in the column, not start an agent. */
+/** The to-dos `computer` starts now, in the order they are in, Ready before Backlog. Only a person's ask counts: no file or issue can start an agent. */
 export function nextUp(todos: readonly Todo[], runs: Runs, max: number, computer: string): Todo[] {
   const busy = Object.values(runs).filter((r) => r.auto && r.computer === computer && isBusy(r)).length
   return todos
-    .filter((t) => t.status === 'queued' && runs[t.id]?.auto && runs[t.id].state === 'asked')
-    .sort((a, b) => a.order - b.order)
+    .filter((t) => !isDone(t) && runs[t.id]?.auto && runs[t.id].state === 'asked')
+    .sort((a, b) => Number(a.status === 'backlog') - Number(b.status === 'backlog') || a.order - b.order)
     .slice(0, Math.max(0, max - busy))
 }
 
-/** `runs` without those whose to-do is gone or finished, or was taken out of the column before its turn; the same object when none is. */
-export function tidyRuns(runs: Runs, todos: readonly Todo[]): Runs {
+/** `runs` without those whose to-do is gone or finished, or that a person took up before its turn; the same object when none is. `waitsIn`: where to-dos in line wait. */
+export function tidyRuns(runs: Runs, todos: readonly Todo[], waitsIn: Status = 'ready'): Runs {
   const byId = new Map(todos.map((t) => [t.id, t]))
   const keep = Object.entries(runs).filter(([id, run]) => {
     const todo = byId.get(id)
     if (!todo || isDone(todo)) return false
-    return !(run.auto && (run.state === 'asked' || run.state === 'failed') && todo.status !== 'queued')
+    return !(run.auto && (run.state === 'asked' || run.state === 'failed') && (todo.status === 'doing' || todo.status === 'review') && todo.status !== waitsIn)
   })
   return keep.length === Object.keys(runs).length ? runs : Object.fromEntries(keep)
 }
@@ -111,7 +111,7 @@ export function workspaceName(todo: Pick<Todo, 'ref' | 'title'>): string {
   return clean.slice(0, 40).replace(/-+$/, '') || 'to-do'
 }
 
-/** What an agent from the column is told: the rules first, then the to-do. */
+/** What an agent given a to-do is told: the rules first, then the to-do. */
 export function columnPrompt(todo: Todo): string {
   return [
     `You were started from a card${todo.ref ? ` (${todo.ref})` : ''} on the Captain Kanban board. You work in your own copy of the project, on your own branch.`,

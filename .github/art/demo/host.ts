@@ -91,7 +91,7 @@ const item = (number: number, assignees: string[]) => ({ number, state: 'open', 
 const people = { me: 'Sam Reed', logins: ['sam'], list: [{ login: 'ana', name: 'Ana Costa' }, { login: 'kofi', name: 'Kofi Boateng' }] }
 
 const ranOn = { computer: 'a', computerName: 'Mac Studio', workspaceId: 'w', workspace: '', branch: null, agent: 'claude', note: null, at: now - 4 * min, auto: true }
-if (seed.agents) for (const t of todos) t.status = ({ 'web-3': 'queued', 'doc-1': 'queued', 'api-2': 'doing' } as Record<string, Todo['status']>)[t.id] ?? t.status
+if (seed.agents) for (const t of todos) t.status = ({ 'api-2': 'doing' } as Record<string, Todo['status']>)[t.id] ?? t.status
 
 if (seed.many) for (let i = 0; i < 27; i++) todos.push({ ...todos.find((t) => t.id === 'web-3')!, id: `many-${i}`, ref: `WEB-${40 + i}`, title: `Long column ${i + 1}`, order: 100 + i })
 
@@ -104,7 +104,7 @@ const storage: Record<string, unknown> = {
   'issues.items.s-api': { items: { 'api-2': item(7, ['ana']) }, ignored: [] },
   notes,
   tagColors: {},
-  columns: seed.agents ? { agents: true } : (seed.columns ?? null),
+  columns: seed.columns ?? null,
   'agents.pilot': { paused: seed.agents === 'paused', why: null, runner: 'a', runnerName: 'Mac Studio', agent: 'claude', max: 2 },
   'agents.runs': seed.agents
     ? {

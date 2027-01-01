@@ -4,12 +4,7 @@
 
 <p align="center">Your GitHub and GitLab issues, your people and your agents on one board in <a href="https://orca.dev">Orca</a>.</p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="images/hero-dark.png" />
-    <img src="images/hero-light.png" alt="The sidebar three ways: choosing repositories in the setup, the list with people on to-dos, and a to-do with its GitHub issue" width="960" />
-  </picture>
-</p>
+<p align="center"><img src="images/hero.png" alt="Your whole crew, on one board: GitHub and GitLab issues, people and agents side by side in Orca" width="960" /></p>
 
 Free and open source, made by [AI Ship Captains](https://shipcaptains.ai). It is based on [Todo Kanso](https://github.com/0xskars/todo-kanso) by 0xskars.
 
@@ -28,23 +23,64 @@ gh auth login --hostname github.com       # GitHub, with https://cli.github.com
 glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 ```
 
-## What is different from Todo Kanso
+## What it does
 
-- **Issues**: pick the repositories open in Orca and their open issues become to-dos, and changes there (closed, edited, labelled, given to someone) show here within about half a minute. Comment, close, reopen, give an issue to someone or make a new one from a to-do, without leaving the board. Works with GitHub, GitLab and your own GitLab server. [More](docs/guide.md#issues)
-- **People**: give a to-do to yourself or a teammate, not only to an agent. **Mine** shows what is yours. [More](docs/guide.md#people)
-- **Your computers**: the same board on each one, through Dropbox, iCloud Drive or another folder you keep in sync. [More](docs/guide.md#your-computers)
-- **Your phone**: the board as a small page on your phone, over Tailscale. [More](docs/guide.md#your-phone)
-- **Logos**: give each project its own picture. [More](docs/guide.md#projects)
-- **Columns**: hide the ones you don't use, or rename them. [More](docs/guide.md#columns)
-- **For agents**: a column that starts an agent on each to-do you move there, a few at a time, on the computer you choose. [More](docs/guide.md#for-agents)
-- **Setup** in four short steps, the first time you open it.
-- **Looks**: AI Ship Captains colours, your own Orca theme or sticky notes, with outline, bold or filled icons.
+### Give work to agents
 
-Nothing changes on GitHub or GitLab unless you press a button that says so, and confirm it.
+<p align="center"><img src="images/feature-agents.png" alt="The board with to-dos in line, at work and finished by agents, and a card asking: Give to Claude?" width="880" /></p>
 
-## What it keeps
+- **Give a to-do to an agent** like you give it to a person. It waits in Ready until an agent is free, moves to In progress when it starts, and to In review when it finishes.
+- **You decide how many** work at once, which agent, and on which computer. **Pause** is at the top of the board.
+- **Each agent has its own copy** of the project and its own branch, and is told not to push or merge.
+- **Needs you** marks an agent that waits for your answer.
+- **Or start one by hand**: pick the workspace, send a to-do to an agent that is already running or to its chat, or come back to a past session.
 
-List or board, projects, labels, priorities, sizes from XS to XL, sub-issues, checklists, notes, addresses such as `WEB-12`, agents that start from a to-do and move it as they work, and to-dos kept as `.md` files in your repository. The [guide](docs/guide.md) covers all of it.
+[More about agents](docs/guide.md#giving-work-to-agents)
+
+### Your issues
+
+<p align="center"><img src="images/feature-issues.png" alt="Connecting repositories, the comments of a GitHub issue, and making a new issue from a to-do" width="880" /></p>
+
+- **GitHub, GitLab and your own GitLab server**: pick the repositories open in Orca and their open issues become to-dos.
+- **Changes there show here** within about half a minute: closed, edited, labelled or given to someone.
+- **Comment, close, reopen**, give an issue to someone, or make one from a to-do, without leaving the board.
+- **Nothing changes on GitHub or GitLab** unless you press a button that says so, and confirm it.
+
+[More about issues](docs/guide.md#issues)
+
+### People, sizes and priorities
+
+<p align="center"><img src="images/feature-people.png" alt="The board with people, priorities and T-shirt sizes on its cards, and the same choices in the details" width="880" /></p>
+
+- **People**: give a to-do to yourself or a teammate. **Mine** shows what is yours.
+- **Sizes** from XS to XL, as T-shirts, and **priorities**, each in its own colour. Show only one size or sort by priority.
+- **Columns**: hide the ones you don't use, or rename them. Long ones show ten cards, then **Load more**.
+
+### Everything about a to-do
+
+<p align="center"><img src="images/feature-details.png" alt="The list in the sidebar, a to-do with its details, and a note" width="880" /></p>
+
+- **List or board**, in the sidebar or as a large tab, for one project or all of them. It can follow the project you have open.
+- **Checklists, sub-issues, labels, links** and an address such as `WEB-12` for each to-do.
+- **Notes** beside your to-dos, in Markdown.
+- **Projects** with their own colour or logo.
+- **Files**: keep to-dos as `.md` files in your repository, where your agents can read and change them.
+
+### Every computer, and your phone
+
+<p align="center"><img src="images/feature-everywhere.png" alt="The board shared by two computers, and the same to-dos on a phone" width="880" /></p>
+
+- **Your computers** show the same board through Dropbox, iCloud Drive or another folder you keep in sync. Ask an agent on one from the other. [More](docs/guide.md#your-computers)
+- **Your phone** shows it as a small page, over Tailscale. [More](docs/guide.md#your-phone)
+
+### Your look
+
+<p align="center"><img src="images/feature-looks.png" alt="The board as sticky notes and in an Orca theme" width="880" /></p>
+
+- **AI Ship Captains colours, your own Orca theme or sticky notes**, light or dark.
+- **Outline, bold or filled icons.**
+
+The [guide](docs/guide.md) covers all of it.
 
 ## Updating
 

@@ -68,7 +68,8 @@ const SECTIONS = new Map<string, Status>([
   ['todo', 'ready'],
   ['open', 'ready'],
   ['next', 'ready'],
-  ['for agents', 'queued'],
+  // A column up to 0.10.
+  ['for agents', 'ready'],
   ['doing', 'doing'],
   ['in progress', 'doing'],
   ['wip', 'doing'],
@@ -78,7 +79,7 @@ const SECTIONS = new Map<string, Status>([
   ['closed', 'done'],
   ['shipped', 'done']
 ])
-const SECTION_NAME: Record<Status, string> = { backlog: 'Backlog', ready: 'Ready', queued: 'For agents', doing: 'Doing', review: 'Review', done: 'Done' }
+const SECTION_NAME: Record<Status, string> = { backlog: 'Backlog', ready: 'Ready', doing: 'Doing', review: 'Review', done: 'Done' }
 
 /** The status a `## <name>` line sets, else null. */
 function sectionOf(line: string): Status | null {
@@ -176,7 +177,7 @@ function readWords(
       if (!links.includes(quick.links[0]) && links.length < LINKS_MAX) links.push(quick.links[0])
     } else if (quick.size) size = quick.size
     else if (field && isField(field[1], field[2])) extra.push(`${field[1]}: ${field[2]}`)
-    else if (state) override = state.toLowerCase() as Status
+    else if (state) override = state.toLowerCase() === 'queued' ? 'ready' : (state.toLowerCase() as Status)
     else if (quick.tags.length) {
       if (!tags.includes(quick.tags[0])) tags.push(quick.tags[0])
     } else if (quick.parent) parent = quick.parent

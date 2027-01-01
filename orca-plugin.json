@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "captain-kanban",
   "name": "Captain Kanban",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "A to-do list and kanban board for Orca that brings in your GitHub and GitLab issues, and gives work to people or to coding agents. Made by AI Ship Captains, based on Todo Kanso.",
   "icon": "images/icon.png",
   "author": {
@@ -116,32 +116,38 @@
   ],
   "cover": {
     "path": "images/cover.png",
-    "alt": "Captain Kanban: to-dos, a board and your GitHub and GitLab issues in Orca"
+    "alt": "Captain Kanban: your whole crew, on one board. GitHub and GitLab issues, people and agents side by side in Orca"
   },
   "screenshots": [
     {
-      "path": "images/hero-dark.png",
-      "alt": "The sidebar three ways: choosing repositories in the setup, the list with people on to-dos, and a to-do with its GitHub issue",
-      "caption": "Setup, list and details",
-      "theme": "dark"
+      "path": "images/feature-agents.png",
+      "alt": "The board with to-dos in line, at work and finished by agents, and a card asking: Give to Claude?",
+      "caption": "Give work to agents"
     },
     {
-      "path": "images/hero-light.png",
-      "alt": "The sidebar three ways: choosing repositories in the setup, the list with people on to-dos, and a to-do with its GitHub issue",
-      "caption": "Setup, list and details",
-      "theme": "light"
+      "path": "images/feature-issues.png",
+      "alt": "Connecting repositories, the comments of a GitHub issue, and making a new issue from a to-do",
+      "caption": "GitHub and GitLab issues"
     },
     {
-      "path": "images/board-dark.png",
-      "alt": "The board: five status columns of to-do cards with projects, priorities, issues and people",
-      "caption": "The board",
-      "theme": "dark"
+      "path": "images/feature-people.png",
+      "alt": "The board with people, priorities and T-shirt sizes on its cards, and the same choices in the details",
+      "caption": "People, sizes and priorities"
     },
     {
-      "path": "images/board-light.png",
-      "alt": "The board: five status columns of to-do cards with projects, priorities, issues and people",
-      "caption": "The board",
-      "theme": "light"
+      "path": "images/feature-details.png",
+      "alt": "The list in the sidebar, a to-do with its details, and a note",
+      "caption": "List, details and notes"
+    },
+    {
+      "path": "images/feature-everywhere.png",
+      "alt": "The board shared by two computers, and the same to-dos on a phone",
+      "caption": "Every computer, and your phone"
+    },
+    {
+      "path": "images/feature-looks.png",
+      "alt": "The board as sticky notes and in an Orca theme",
+      "caption": "Three looks"
     }
   ]
 }

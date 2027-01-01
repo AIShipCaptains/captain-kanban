@@ -747,15 +747,6 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
   handle('todos.add', add)
 
-  /** Runs a person's change to a to-do; one that puts it in For agents asks for an agent. */
-  const byPerson = async (input: unknown, run: (input: unknown) => Promise<Todo>): Promise<Todo> => {
-    const id = idOf(input)
-    const before = fields(input).status === 'queued' ? (await load()).find((t) => t.id === id)?.status : undefined
-    const todo = await run(input)
-    if (before !== undefined && before !== 'queued' && todo.status === 'queued') await agents.queue(id)
-    return todo
-  }
-
   const update = (input: unknown): Promise<Todo> => {
     const id = idOf(input)
     const patch = parsePatch(input)
@@ -776,7 +767,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { todos: updated.todos.map((t) => (t.id === id ? todo : t)), result: todo }
     })
   }
-  handle('todos.update', (input) => byPerson(input, update))
+  handle('todos.update', update)
 
   const move = (input: unknown): Promise<Todo> => {
     const id = idOf(input)
@@ -793,7 +784,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { todos: moved.todos, result: moved.todo }
     })
   }
-  handle('todos.move', (input) => byPerson(input, move))
+  handle('todos.move', move)
 
   handle('todos.remove', (input) => {
     const id = idOf(input)
@@ -1163,7 +1154,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     return columns
   }
 
-  const agents = agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setColumns, link, record, me: share.me, others: share.others })
+  const agents = agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus: (id, status) => move({ id, status }), link, record, me: share.me, others: share.others })
   stopAgents = agents.stop
 
   stopPhone = phoneWork({ orca, handle, load, loadProjects, loadColumns, add, move }).stop

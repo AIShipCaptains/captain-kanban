@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.11.0] - 2027-01-01
+
+### Changed
+
+- **Agents are given work like people.** The For agents column is gone: press the robot on a card, or **+ Claude** under People, and the to-do waits in Ready until an agent is free. To-dos in the old column move to Ready; those already in line keep their turn. Update every computer that shares a board together.
+- **Pause** is at the top of the board and the list.
+- **Settings** is in tabs: General, Look, Board, Agents and Info.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added

@@ -55,18 +55,18 @@ const add = async (w: TestWorker, text: string): Promise<string> => ((await w.re
 const statusOf = async (w: TestWorker, id: string): Promise<string | undefined> => ((await w.request('todos.list', { filter: 'all' })) as Todo[]).find((t) => t.id === id)?.status
 const ended = (n: number, outcome: 'success' | 'failure' = 'success') => ({ workspaceId: `w${n}`, paneKey: `p${n}`, terminalId: `term_${n}`, state: 'done' as const, receivedAt: 1, mainAgent: { state: 'done' as const, stateStartedAt: 1, outcome } })
 
-test('cards in the column get an agent each, up to the limit, and the next starts when one is done', async () => {
+test('to-dos given to agents get one each, up to the limit, and the next starts when one is done', async () => {
   const w = await mount(computer())
   const ids = [await add(w, 'One +Web'), await add(w, 'Two +Web')]
-  await w.request('agents.set', { on: true, max: 1 })
-  for (const id of ids) await w.request('todos.move', { id, status: 'queued' })
+  await w.request('agents.set', { max: 1 })
+  for (const id of ids) await w.request('agents.give', { id })
   await until('the first started', () => runsOf(w)[ids[0]]?.state === 'working')
   await quiet()
   assert.equal(made(w).length, 1)
   assert.equal(made(w)[0].projectId, 'p1')
   assert.match(made(w)[0].prompt, /Do not push, merge, deploy[\s\S]*One/)
   assert.equal(await statusOf(w, ids[0]), 'doing')
-  assert.equal(await statusOf(w, ids[1]), 'queued')
+  assert.equal(await statusOf(w, ids[1]), 'ready')
   await w.emit('agent.status.changed', ended(1))
   await until('the second started', () => runsOf(w)[ids[1]]?.state === 'working')
   assert.equal(await statusOf(w, ids[0]), 'review')
@@ -77,8 +77,8 @@ test('cards in the column get an agent each, up to the limit, and the next start
 test('an agent Orca names no terminal for is found by its workspace: by its event, and by looking when that was missed', async () => {
   const w = await mount(computer({ unnamed: true }))
   const ids = [await add(w, 'One +Web'), await add(w, 'Two +Web')]
-  await w.request('agents.set', { on: true, max: 1 })
-  for (const id of ids) await w.request('todos.move', { id, status: 'queued' })
+  await w.request('agents.set', { max: 1 })
+  for (const id of ids) await w.request('agents.give', { id })
   await until('the first started', () => runsOf(w)[ids[0]]?.state === 'working')
   await w.emit('agent.status.changed', ended(1))
   await until('the second started', () => runsOf(w)[ids[1]]?.state === 'working')
@@ -93,8 +93,8 @@ test('with In review hidden a finished card stays, marked done; one that failed 
   const w = await mount(computer())
   const ids = [await add(w, 'One +Web'), await add(w, 'Two +Web')]
   await w.request('columns.set', { hidden: ['backlog', 'review'] })
-  await w.request('agents.set', { on: true, max: 1 })
-  for (const id of ids) await w.request('todos.move', { id, status: 'queued' })
+  await w.request('agents.set', { max: 1 })
+  for (const id of ids) await w.request('agents.give', { id })
   await until('the first started', () => runsOf(w)[ids[0]]?.state === 'working')
   await w.emit('agent.status.changed', ended(1))
   await until('the second started', () => runsOf(w)[ids[1]]?.state === 'working')
@@ -103,35 +103,47 @@ test('with In review hidden a finished card stays, marked done; one that failed 
   assert.deepEqual([runsOf(w)[ids[0]].state, await statusOf(w, ids[0]), await statusOf(w, ids[1])], ['done', 'doing', 'doing'])
 })
 
-test('nothing starts while the column is off or paused, or for a card no person moved there', async () => {
+test('nothing starts while paused, or once taken back or taken up by a person', async () => {
   const w = await mount(computer())
   const id = await add(w, 'One +Web')
-  await w.request('todos.update', { id, status: 'queued' })
+  await w.request('todos.move', { id, status: 'review' })
+  await w.request('agents.set', { paused: true })
+  await w.request('agents.give', { id })
   await quiet()
-  assert.equal(await statusOf(w, id), 'ready')
-  await w.request('agents.set', { on: true, paused: true })
-  await w.request('todos.update', { id, status: 'queued' })
-  await quiet()
+  assert.equal(await statusOf(w, id), 'ready', 'it waits in Ready')
   assert.equal(made(w).length, 0)
   assert.equal(runsOf(w)[id].state, 'asked')
-  await w.request('todos.update', { id, status: 'ready' })
+  await w.request('agents.take', { id })
+  assert.ok(!runsOf(w)[id])
+  await w.request('agents.give', { id })
+  await w.request('todos.update', { id, status: 'doing' })
   await until('the ask is gone', () => !runsOf(w)[id])
   await w.request('agents.set', { paused: false })
   await quiet()
   assert.equal(made(w).length, 0)
-  await w.request('todos.update', { id, status: 'queued' })
-  await until('it started', () => made(w).length === 1)
+  await w.request('agents.give', { id })
+  await until('it started', () => runsOf(w)[id]?.state === 'working')
+  await assert.rejects(w.request('agents.give', { id }), /already on it/)
+  await assert.rejects(w.request('agents.take', { id }), /has started/)
+  await assert.rejects(w.request('todos.move', { id, status: 'queued' }), /status must be/)
 })
 
-test('a card with no project waits with the reason; Orca refusing pauses the column', async () => {
+test('with Ready hidden a to-do waits in the column beside it', async () => {
+  const w = await mount(computer())
+  const id = await add(w, 'One +Web')
+  await w.request('columns.set', { hidden: ['backlog', 'ready'] })
+  await w.request('agents.give', { id })
+  await until('it started', () => runsOf(w)[id]?.state === 'working')
+})
+
+test('a card with no project waits with the reason; Orca refusing pauses the line', async () => {
   const w = await mount(computer({ fail: 'No disk space' }))
   const [loose, web] = [await add(w, 'Loose'), await add(w, 'One +Web')]
-  await w.request('agents.set', { on: true })
-  await w.request('todos.move', { id: loose, status: 'queued' })
+  await w.request('agents.give', { id: loose })
   await until('it failed', () => runsOf(w)[loose]?.state === 'failed')
   assert.match(runsOf(w)[loose].note ?? '', /project first/)
   assert.equal(pilotOf(w)?.paused ?? false, false)
-  await w.request('todos.move', { id: web, status: 'queued' })
+  await w.request('agents.give', { id: web })
   await until('paused', () => pilotOf(w)?.paused === true)
   assert.equal(runsOf(w)[web].note, 'No disk space')
   assert.equal(made(w).length, 1, 'never tried again by itself')
@@ -141,8 +153,8 @@ test('a start cut off by a restart is reported, not repeated', async () => {
   const host = computer()
   const w = await mount(host)
   const id = await add(w, 'One +Web')
-  await w.request('agents.set', { on: true, paused: true })
-  await w.request('todos.move', { id, status: 'queued' })
+  await w.request('agents.set', { paused: true })
+  await w.request('agents.give', { id })
   const run = runsOf(w)[id]
   await w.deactivate()
   workers = []
@@ -174,8 +186,8 @@ test('two computers: only the chosen one starts cards, and one asks the other to
     id: ((await w.request('agents.status')) as { me: { id: string } }).me.id
   }))
   await at(laptop, async (w) => {
-    await w.request('agents.set', { on: true, runner: id })
-    await w.request('todos.move', { id: queued, status: 'queued' })
+    await w.request('agents.set', { runner: id })
+    await w.request('agents.give', { id: queued })
     const list = (await w.request('workspaces.list')) as { elsewhere: { id: string; computer: string; branch: string }[] }
     assert.deepEqual(list.elsewhere.map((x) => [x.id, x.computer, x.branch]), [['main', id, 'relaunch']])
     await w.request('todos.start', { id: hand, workspaceId: 'main', agent: 'claude', computer: id })

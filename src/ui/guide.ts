@@ -129,7 +129,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     items: [
       'Each computer keeps its own to-dos. To have the same on all, choose one synced folder, such as Dropbox, in **Settings › Your computers** on each.',
       'The line above the list names the open workspace and the project it is linked to.',
-      'Under **Columns** in Settings, hide a column you don’t use or give it another name.'
+      'In **Settings › Board**, hide a column you don’t use or give it another name.'
     ]
   },
   {
@@ -150,7 +150,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     items: [
       '**Start** opens an agent in a workspace with the to-do as its prompt.',
       'It can also start on another computer that shares your board; that one’s workspaces are in the same list.',
-      '**For agents**, a column you turn on in Settings, starts an agent on each to-do you move there and the next when one finishes. They are told not to push or merge.',
+      'The robot on a card, or **+ Claude** under People, gives the to-do to an agent. It waits in Ready until one is free, a few at a time; **Settings › Agents** says where and how many. They are told not to push or merge.',
       '**Link a past session** ties in one you already ran.',
       '**Send to session** pastes the to-do into a running agent’s prompt. An agent in another workspace is shown first.',
       '**Copy for agent** copies the same hand-off for anywhere else.',

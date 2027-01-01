@@ -245,6 +245,7 @@ export function parseTodoFile(text: string, name?: string): FileTodo | string {
 const STATE_ALIASES: Record<string, Status> = {
   open: 'ready',
   todo: 'ready',
+  queued: 'ready',
   'in-progress': 'doing',
   wip: 'doing',
   started: 'doing',

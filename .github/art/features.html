@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- images/feature-<name>.png, one for each part of the README: real captures on the hero's ground. The hash picks which. make.sh renders each at 1200×750. -->
+<html>
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="base.css" />
+<style>
+  body { width: 1200px; height: 750px; }
+  h2 { position: absolute; z-index: 2; left: 64px; top: 50px; margin: 0; font-size: 52px; line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; }
+  h2 em { padding-right: 8px; }
+</style>
+</head>
+<body>
+  <script>
+    // title, its italic end, then each picture: [capture, left, top, width, turn in degrees, part of it: x, y, width, height, of a capture this wide]
+    const F = {
+      agents: ['Give it to an agent.', 'It waits its turn.', ['ck-hero-dark', 64, 190, 1480, 0], ['ck-hero-give-dark', 690, 480, 470, -3, 28, 149, 262, 125, 1480]],
+      issues: ['GitHub and GitLab issues,', 'answered from here.', ['ck-setup-issues-dark', 64, 200, 400, -2], ['ck-comments-dark', 410, 250, 400, 0, 0, 860, 420, 345, 420], ['ck-new-issue-dark', 740, 330, 410, 2, 0, 400, 420, 340, 420]],
+      people: ['Who, how big,', 'how urgent.', ['ck-board-dark', 64, 190, 1280, 0], ['ck-size-dark', 640, 400, 500, 2, 0, 238, 420, 260, 420]],
+      looks: ['Three looks.', 'Yours to pick.', ['ck-board-orca-light', 480, 170, 980, 2], ['ck-notes-wide-light', 64, 300, 900, -2]],
+      everywhere: ['The same board', 'on every computer and phone.', ['ck-share-on-dark', 64, 200, 340, -2], ['ck-board-dark', 330, 250, 1000, 0], ['phone', 880, 190, 290, 3]],
+      details: ['Everything about it', 'in one place.', ['ck-list-dark', 64, 200, 400, -2], ['ck-details-dark', 430, 250, 400, 0], ['ck-notes-open-dark', 796, 200, 400, 2]]
+    }
+    const [title, end, ...shots] = F[location.hash.slice(1)]
+    document.body.insertAdjacentHTML('beforeend', `<h2>${title} <em>${end}</em></h2>`)
+    for (const [name, left, top, width, turn, x, y, w, h, full] of shots) {
+      const src = `demo/captures/${name}.png`
+      const part = document.createElement(w ? 'div' : 'img')
+      part.className = 'shot'
+      Object.assign(part.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, transform: `rotate(${turn}deg)` })
+      if (w) Object.assign(part.style, { height: `${(h / w) * width}px`, background: `url(${src}) ${(-x * width) / w}px ${(-y * width) / w}px / ${(full * width) / w}px auto` })
+      else part.src = src
+      document.body.append(part)
+    }
+  </script>
+</body>
+</html>
