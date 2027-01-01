@@ -5278,3 +5278,247 @@ body:has(.setup) :is(.notes, .notes-divider) {
 #d-project-dot:not(:empty) {
   display: inline-flex;
 }
+
+/* GitHub's and GitLab's own marks: always solid, whatever the icon style. */
+html svg.site-mark,
+html[data-icons] svg.site-mark path {
+  fill: currentColor;
+  fill-opacity: 1;
+  stroke: none;
+}
+
+/* A card's two quiet buttons take the address's place while it is pointed at or focused. */
+.card-head {
+  position: relative;
+}
+
+.card-tools {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  display: flex;
+  gap: 2px;
+  padding-left: 6px;
+  border-radius: 6px;
+  background: var(--card-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card:hover .card-tools,
+.card:focus-within .card-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.card.is-done:hover .card-tools {
+  background: var(--card);
+}
+
+.card-tool {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--text-3);
+}
+
+.card-tool:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+.card-tool svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.card-tool > span {
+  grid-area: 1 / 1;
+}
+
+.card-tool.is-copied {
+  color: var(--success);
+}
+
+.card-tool.is-copied .copy-idle {
+  opacity: 0;
+}
+
+.card-tool.is-copied .copy-done {
+  opacity: 1;
+}
+
+/* Your phone */
+.phone-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 12px 0;
+}
+
+html svg.qr {
+  width: 176px;
+  height: 176px;
+  border-radius: 8px;
+  stroke: none;
+}
+
+.phone-steps {
+  flex: 1 1 180px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.phone-steps li {
+  margin: 6px 0;
+}
+
+/* Sticky notes: paper on a wall, a colour per project, titles in a hand. */
+@font-face {
+  font-family: 'Patrick Hand';
+  src: url('./fonts/PatrickHand-latin.woff2') format('woff2');
+  font-display: swap;
+}
+
+html[data-look='notes'],
+.look-sample[data-look='notes'] {
+  --font: 'Archivo';
+  --bg: #e9e6e0;
+  --hover: #dfdbd3;
+  --active: #d3cec4;
+  --text: #1f1e1b;
+  --text-2: #45433e;
+  --text-3: #5f5c55;
+  --border: #d5d0c6;
+  --border-strong: #c2bcb0;
+  --box: #8d897f;
+  --accent: #2b2a26;
+  --on-accent: #ffffff;
+  --accent-text: #2b2a26;
+  --ring: rgba(31, 30, 27, 0.4);
+  --danger: #a92f25;
+  --danger-soft: #f3dad5;
+  --column: transparent;
+  --card: #fff1a1;
+  --card-hover: #fff1a1;
+  --card-shadow: none;
+  --notes-bg: #dfdbd3;
+  --notes-hover: #d3cec4;
+  --notes-active: #c9c3b8;
+  --notes-edge: none;
+  --radius: 4px;
+}
+
+html.dark[data-look='notes'][data-appearance='auto'],
+html.dark[data-appearance='auto'] .look-sample[data-look='notes'] {
+  --bg: #24211e;
+  --hover: #302c28;
+  --active: #3d3833;
+  --text: #f3efe8;
+  --text-2: #cfc9bf;
+  --text-3: #a8a197;
+  --border: #38332e;
+  --border-strong: #4a443e;
+  --box: #7b746a;
+  --accent: #fff1a1;
+  --on-accent: #1f1e1b;
+  --accent-text: #fff1a1;
+  --ring: rgba(255, 241, 161, 0.45);
+  --danger: #f2877b;
+  --danger-soft: rgba(242, 135, 123, 0.16);
+  --column: transparent;
+  --card: #fff1a1;
+  --card-hover: #fff1a1;
+  --notes-bg: #302c28;
+  --notes-hover: #3d3833;
+  --notes-active: #4a443e;
+}
+
+.look-sample[data-look='notes'] i:nth-child(1) { background: #fff1a1; box-shadow: none; }
+.look-sample[data-look='notes'] i:nth-child(2) { background: #bfe3ff; box-shadow: none; }
+.look-sample[data-look='notes'] i:nth-child(3) { background: #ffc9dc; box-shadow: none; }
+
+/* Paper stays light in the dark, so its ink is always dark. */
+html[data-look='notes'] :is(.card, .row) {
+  --paper: #fff1a1;
+  --bg: var(--paper);
+  --text: #1f1e1b;
+  --text-2: #45433e;
+  --text-3: #57544c;
+  --border: rgba(31, 30, 27, 0.16);
+  --border-strong: rgba(31, 30, 27, 0.34);
+  --box: rgba(31, 30, 27, 0.55);
+  --hover: rgba(31, 30, 27, 0.07);
+  --active: rgba(31, 30, 27, 0.12);
+  --ring: rgba(31, 30, 27, 0.5);
+  --success: #256b3e;
+  --card: var(--paper);
+  --card-hover: var(--paper);
+  color: var(--text);
+  color-scheme: light;
+  background: var(--paper);
+}
+
+html[data-look='notes'] :is(.card, .row)[data-color='gray'] { --paper: #e4e4e1; }
+html[data-look='notes'] :is(.card, .row)[data-color='red'] { --paper: #ffc4bb; }
+html[data-look='notes'] :is(.card, .row)[data-color='orange'] { --paper: #ffd3a8; }
+html[data-look='notes'] :is(.card, .row)[data-color='green'] { --paper: #c9efb8; }
+html[data-look='notes'] :is(.card, .row)[data-color='teal'] { --paper: #b5ece2; }
+html[data-look='notes'] :is(.card, .row)[data-color='blue'] { --paper: #bfe3ff; }
+html[data-look='notes'] :is(.card, .row)[data-color='purple'] { --paper: #dccfff; }
+html[data-look='notes'] :is(.card, .row)[data-color='pink'] { --paper: #ffc9dc; }
+
+html[data-look='notes'] .card {
+  border: 0;
+  border-radius: 2px 2px 14px 2px;
+  box-shadow: 0 1px 1px rgba(31, 30, 27, 0.14), 0 7px 9px -5px rgba(31, 30, 27, 0.34);
+}
+
+html[data-look='notes'] .card:focus-visible {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #1f1e1b;
+}
+
+html[data-look='notes'] .card:nth-child(odd) {
+  rotate: -0.7deg;
+}
+
+html[data-look='notes'] .card:nth-child(3n + 2) {
+  rotate: 0.6deg;
+}
+
+html[data-look='notes'] .card:is(:hover, :focus-within) {
+  rotate: 0deg;
+}
+
+html[data-look='notes'] .column-items {
+  gap: 14px;
+}
+
+html[data-look='notes'] .card-title {
+  font: 400 19px/22px 'Patrick Hand', 'Archivo', sans-serif;
+  letter-spacing: 0;
+}
+
+html[data-look='notes'] :is(.card, .row) :is(.chip, .label) {
+  background: rgba(255, 255, 255, 0.5);
+  color: #1f1e1b;
+}
+
+html[data-look='notes'] :is(.card, .row).is-done {
+  background: color-mix(in srgb, var(--paper) 62%, #d8d4cb);
+}
+
+html[data-look='notes'] .row {
+  margin-bottom: 4px;
+  border-radius: 2px 2px 8px 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-look='notes'] .card {
+    transition: rotate 140ms ease-out;
+  }
+}

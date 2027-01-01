@@ -4,7 +4,7 @@ import type { Note, NotesUi } from '../../../src/notes'
 import type { Project } from '../../../src/projects'
 import type { Todo } from '../../../src/model'
 
-type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string; fresh?: boolean; access?: 'missing' | 'signed-out'; share?: boolean; columns?: unknown }
+type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string; fresh?: boolean; access?: 'missing' | 'signed-out'; share?: boolean; phone?: boolean; columns?: unknown }
 const seed: Seed = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {}
 document.documentElement.classList.add(seed.theme === 'dark' ? 'dark' : 'light')
 
@@ -230,6 +230,7 @@ const replies: Record<string, (input: Record<string, unknown>) => unknown> = {
     ],
     without: ['scratch']
   }),
+  'phone.status': () => ({ on: seed.phone === true, url: seed.phone ? 'http://100.64.0.7:8747/00112233445566778899aabbccddeeff/' : null, error: null }),
   'share.status': () => ({
     share: seed.share ? { name: 'MacBook Pro', folder: '/Users/demo/Dropbox/Captain Kanban' } : null,
     name: 'MacBook Pro',

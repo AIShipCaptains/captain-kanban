@@ -65,7 +65,8 @@ import { parseShareState, SHARE_STATE_KEY } from '../share'
 import { itemsKey, parseIssueRepos, parseItems, parseSources, SOURCES_KEY, type IssueComment, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
 import { cleanPeople, isMe, isMine, parsePeople, PEOPLE_KEY, type People } from '../people'
 import { copyText } from './clipboard'
-import { commentsHtml, type CommentsView, detailsIssueHtml, detailsPeopleHtml, ICONS, issuesPageHtml, mineHtml, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
+import { cardText } from './links'
+import { commentsHtml, type CommentsView, detailsIssueHtml, detailsPeopleHtml, ICONS, issuesPageHtml, mineHtml, phonePageHtml, type PhoneView, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
 import { AGENT_BRIEF, guideHtml } from './guide'
 import { continueList, lineEndOffset, renderMarkdown } from './markdown'
 import {
@@ -333,6 +334,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   /** The repository picker, on the Issues page and in the setup. */
   let repoView: RepoView = { repos: null, without: [], error: null, busy: null, copied: null }
   let repoLooks = 0
+  let phoneView: PhoneView = { on: undefined, url: null, error: null, busy: false, copied: false }
   let shareView: ShareView = { share: undefined, name: '', places: [], state: parseShareState(null), busy: false }
   let columns: Columns = parseColumns(null)
   /** The open workspace, and whether its project is being linked. */
@@ -462,7 +464,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
   const page = (): Page | null => {
     const { kind } = current(history)
-    return kind === 'settings' || kind === 'projects' || kind === 'guide' || kind === 'connect' || kind === 'issues' || kind === 'setup' || kind === 'share' ? kind : null
+    return kind === 'settings' || kind === 'projects' || kind === 'guide' || kind === 'connect' || kind === 'issues' || kind === 'setup' || kind === 'share' || kind === 'phone' ? kind : null
   }
 
   const layoutNow = (): Layout => (mode === 'panel' ? ui.layout : ui.tabLayout)
@@ -592,13 +594,15 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
               ? issuesPageHtml(nav, repoView, agoNow)
               : kind === 'share'
               ? sharePageHtml(nav, shareView, agoNow)
+              : kind === 'phone'
+              ? phonePageHtml(nav, phoneView)
               : kind === 'setup'
                 ? setupHtml({ step: setupStep, people, repos: repoView, look: ui.look, icons: ui.icons, agent: ui.agent, agents: agentItems(), connected: sources.length }, agoNow)
-                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version, columns, share: shareView.share != null }, nav)
+                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version, columns, share: shareView.share != null, phone: phoneView.on === true }, nav)
       if (fresh) {
         detailsView.innerHTML = html
         // A long page starts at its top, wherever the view before was scrolled.
-        if ((kind === 'guide' && !guideSection) || kind === 'setup' || kind === 'issues' || kind === 'share') for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
+        if ((kind === 'guide' && !guideSection) || kind === 'setup' || kind === 'issues' || kind === 'share' || kind === 'phone') for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
       } else if (drawn.get(detailsView) !== html) morphTo(detailsView, html)
       drawn.set(detailsView, html)
       if (kind === 'guide' && guideSection) {
@@ -721,6 +725,26 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         render()
       },
       () => undefined
+    )
+  }
+
+  function loadPhone(ask: Promise<unknown> = orca.plugin.request('phone.status')): Promise<void> {
+    return ask.then((answer) => {
+      const r = fieldsOf(answer)
+      phoneView = { ...phoneView, on: r.on === true, url: typeof r.url === 'string' ? r.url : null, error: typeof r.error === 'string' ? r.error : null, copied: false }
+      render()
+    })
+  }
+
+  function askPhone(name: 'phone.start' | 'phone.renew' | 'phone.stop'): void {
+    if (phoneView.busy) return
+    phoneView = { ...phoneView, busy: true }
+    render()
+    run(
+      loadPhone(orca.plugin.request(name)).finally(() => {
+        phoneView = { ...phoneView, busy: false }
+        render()
+      })
     )
   }
 
@@ -1927,6 +1951,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       if (to === 'projects' || to === 'connect') loadRepos()
       if (to === 'issues' || to === 'setup') lookForRepos()
       if (to === 'share') loadShare()
+      if (to === 'phone' || to === 'settings') void loadPhone().catch(() => undefined)
       issueAsk = null
     }
     // The closing drawer and scrim are hidden by `render`; copies of them slide away.
@@ -2376,7 +2401,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         endSetup()
         break
       case 'set-look':
-        saveUi({ look: value === 'orca' ? 'orca' : 'captain' })
+        saveUi({ look: parseUi({ look: value }).look })
         break
       case 'set-icons':
         saveUi({ icons: ICONS.find((i) => i.value === value)?.value ?? 'outline' })
@@ -2387,6 +2412,36 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       case 'share':
         openPage('share')
         break
+      case 'phone':
+        openPage('phone')
+        break
+      case 'phone-start':
+        askPhone('phone.start')
+        break
+      case 'phone-renew':
+        askPhone('phone.renew')
+        break
+      case 'phone-stop':
+        askPhone('phone.stop')
+        break
+      case 'phone-copy':
+        if (phoneView.url) {
+          void copyText(phoneView.url).then((ok) => {
+            phoneView = { ...phoneView, copied: ok }
+            render()
+          })
+        }
+        break
+      case 'copy-card': {
+        const todo = todos.find((t) => t.id === target.dataset.id)
+        if (!todo) break
+        void copyText(cardText(todo)).then((ok) => {
+          if (!ok) return showError('Could not copy it.')
+          target.classList.add('is-copied')
+          setTimeout(() => target.classList.remove('is-copied'), 1400)
+        })
+        break
+      }
       case 'share-start':
         if (value) askShare('share.start', { folder: value })
         break

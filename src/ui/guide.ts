@@ -91,6 +91,8 @@ export const GUIDE_SECTIONS: readonly Section[] = [
       'It starts on **Follow workspace**: the repo open in Orca, as its project, else its to-dos. Any other pick in that menu turns it off.',
       '**Priority** shows one level at a time; the bar on top is your progress by status.',
       'Click a to-do for its details: description, checklists, labels, links and agents.',
+      'On the board, point at a card for two buttons: open its issue, and copy its number and name.',
+      'To see the board on your phone, open Settings › Your phone.',
       'Sub-issues split a to-do one level deep; `^WEB-12` in quick add files one under WEB-12.',
       'A project can keep its to-dos in its repo, one per file or many in a list file; see To-dos as files.'
     ]

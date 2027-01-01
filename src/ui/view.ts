@@ -37,8 +37,8 @@ import { folderOwner, isConnected, projectColors, type Project, type ProjectInfo
 import { TODO_DIR, type FileTodo, type FolderStatus, type RefreshSummary } from '../todofile'
 import type { CheckFailure, UpdateCheck } from '../version'
 import type { People } from '../people'
-import { describeLink, linkIcon, linkChip } from './links'
-import { ICONS, iconChoicesHtml, ISSUES_ICON, lookChoicesHtml, whoHtml, type Icons, type Look } from './setup'
+import { cardText, describeLink, issueLink, linkIcon, linkChip } from './links'
+import { ICONS, iconChoicesHtml, ISSUES_ICON, lookChoicesHtml, LOOKS, whoHtml, type Icons, type Look } from './setup'
 import { esc, renderMarkdown } from './markdown'
 
 export { esc }
@@ -238,7 +238,7 @@ function rowHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: bool
   const name = esc(PRIORITY_NAME[todo.priority ?? 'none'])
   const project = showProject && todo.project ? projectChip(todo.project, projectColors) : ''
   const kin = (child ? '' : parentLabelHtml(family.parent)) + subChipHtml(family.subs)
-  return `<div class="row${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}${child ? ' is-child' : ''}" draggable="true" data-drag-id="${id}">
+  return `<div class="row${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}${child ? ' is-child' : ''}" data-color="${esc(noteColor(todo, projectColors))}" draggable="true" data-drag-id="${id}">
   ${statusIcon(todo)}
   <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${refHtml(todo, 'row-ref')}
   <button class="prio" type="button" data-action="cycle" data-id="${id}" aria-label="Priority ${name}, change" title="Priority: ${name} (click to change)"${isDone(todo) ? ' disabled' : ''}>${priorityChip(todo.priority)}</button>
@@ -434,6 +434,21 @@ export function listHtml(
     .join('')
 }
 
+const OPEN_ICON = icon16('<path d="M9.5 3H13v3.5M13 3 7.5 8.5M11.5 9.5V12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V6A1.5 1.5 0 0 1 4 4.5h2.5"/>')
+const COPY_ICON = icon16('<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5"/><path d="M10.5 3.2H4.7a1.5 1.5 0 0 0-1.5 1.5v5.8"/>')
+const COPIED_ICON = icon16('<path d="M3.5 8.5 6.5 11.5 12.5 5"/>')
+
+/** Over the card's address while the card is pointed at: to its issue, and its number and name as text. */
+function cardToolsHtml(todo: Todo): string {
+  const issue = issueLink(todo.links)
+  const name = issue?.site === 'gitlab' ? 'GitLab' : issue?.site === 'github' ? 'GitHub' : 'the browser'
+  const open = issue ? `<button class="card-tool" type="button" data-action="link" data-href="${esc(issue.href)}" aria-label="Open the issue on ${name}" title="Open ${esc(issue.number)} on ${name}">${OPEN_ICON}</button>` : ''
+  return `<span class="card-tools">${open}<button class="card-tool" type="button" data-action="copy-card" data-id="${esc(todo.id)}" aria-label="Copy the number and name" title="Copy “${esc(cardText(todo))}”"><span class="copy-idle">${COPY_ICON}</span><span class="copy-done">${COPIED_ICON}</span></button></span>`
+}
+
+/** A note's colour on Sticky notes: its project's, else yellow. */
+const noteColor = (todo: Todo, colors: Colors): string => (todo.project ? tagColor(todo.project.toLowerCase(), colors) : 'yellow')
+
 /** Title; then parent, project, priority and labels; then a quiet line of progress, sub-issues, links and the agent session. */
 function cardHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boolean, projectColors: Colors, family: Family): string {
   const id = esc(todo.id)
@@ -444,8 +459,8 @@ function cardHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boo
     labelsHtml(todo, colors)
   ].join('')
   const foot = [progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button'), whoHtml(todo, known)].join('')
-  return `<article class="card${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}" draggable="true" data-drag-id="${id}" data-action="open" data-id="${id}" tabindex="0">
-  <div class="card-head">${statusIcon(todo)}<p class="card-title"><span>${esc(todo.title)}</span></p>${refHtml(todo, 'card-ref')}</div>${meta ? `<div class="card-meta">${meta}</div>` : ''}${foot ? `<div class="card-foot">${foot}</div>` : ''}
+  return `<article class="card${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}" draggable="true" data-drag-id="${id}" data-action="open" data-id="${id}" tabindex="0" data-color="${esc(noteColor(todo, projectColors))}">
+  <div class="card-head">${statusIcon(todo)}<p class="card-title"><span>${esc(todo.title)}</span></p>${refHtml(todo, 'card-ref')}${cardToolsHtml(todo)}</div>${meta ? `<div class="card-meta">${meta}</div>` : ''}${foot ? `<div class="card-foot">${foot}</div>` : ''}
 </article>`
 }
 
@@ -567,7 +582,7 @@ export function parseUi(value: unknown): Ui {
     tabLayout: r.tabLayout === 'list' ? 'list' : 'board',
     agent: AGENTS.find((a) => a === r.agent) ?? 'claude',
     subs: r.subs === 'parent' ? 'parent' : 'status',
-    look: r.look === 'orca' ? 'orca' : 'captain',
+    look: LOOKS.find((l) => l.value === r.look)?.value ?? 'captain',
     icons: ICONS.find((i) => i.value === r.icons)?.value ?? 'outline'
   }
 }
@@ -788,7 +803,7 @@ export function pageNavHtml(mode: 'panel' | 'board', from: 'Settings' | 'Project
 
 /** Where sub-issues show in the list: their own status group, or under their parent. */
 export type SubsMode = 'status' | 'parent'
-export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; version?: VersionView; look?: Look; icons?: Icons; me?: string; issues?: number; columns?: Columns; share?: boolean }
+export type SettingsView = { notes: boolean; projects: number; subs?: SubsMode; appearance?: 'light' | 'auto'; folder?: string | null; version?: VersionView; look?: Look; icons?: Icons; me?: string; issues?: number; columns?: Columns; share?: boolean; phone?: boolean }
 
 /** The Version row: the shipped version (null until read) and the check the person last asked for, if any. */
 export type VersionView = { version: string | null; check: UpdateCheck | 'checking' | null }
@@ -882,6 +897,10 @@ export function settingsHtml(s: SettingsView, nav: string): string {
   <button class="setting setting-link" type="button" data-action="share">
     <span class="setting-text"><span class="setting-name">Your computers</span><span class="setting-hint">The same to-dos on each one.</span></span>
     <span class="setting-value">${s.share ? 'On' : 'Off'}${NEXT_ICON}</span>
+  </button>
+  <button class="setting setting-link" type="button" data-action="phone">
+    <span class="setting-text"><span class="setting-name">Your phone</span><span class="setting-hint">See the board on it, and add to-dos.</span></span>
+    <span class="setting-value">${s.phone ? 'On' : 'Off'}${NEXT_ICON}</span>
   </button>
   <div class="setting">
     <span class="setting-text"><span class="setting-name" id="s-me-name">Your name</span><span class="setting-hint">To-dos given to you show under Mine.</span></span>

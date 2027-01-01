@@ -39,6 +39,10 @@ const SCENES = {
   'ck-issues': { page: 'panel', notesUi: { collapsed: true }, steps: (tab) => tab.click('[data-action="issues"]', '.repo-list') },
   'ck-settings': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1000], ui: { icons: 'bold' }, steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
   'ck-board': { page: 'board', size: [1280, 800], scale: 1, ready: '.who' },
+  'ck-board-notes': { page: 'board', size: [1280, 800], scale: 1, ui: { look: 'notes' }, ready: '.who' },
+  'ck-board-tools': { page: 'board', size: [1280, 800], ready: '.who', steps: async (tab) => tab.hover('.card:has([data-href])') },
+  'ck-list-notes': { page: 'panel', notesUi: { collapsed: true }, ui: { look: 'notes' }, ready: '.who' },
+  'ck-phone': { page: 'panel', notesUi: { collapsed: true }, size: [420, 900], phone: true, steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="phone"]', '.qr')) },
   'ck-board-orca': { page: 'board', size: [1280, 800], scale: 1, ui: { look: 'orca', icons: 'filled' }, ready: '.who' },
   'ck-columns': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1250], columns: { hidden: ['ready'], names: { doing: 'At sea' } }, steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
   'ck-columns-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1350], steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
@@ -548,7 +552,7 @@ async function captures(bundles, out, only = []) {
     for (const [name, scene] of Object.entries(SCENES)) {
       if (only.length && !only.includes(name)) continue
       for (const theme of THEMES) {
-        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, columns: scene.columns }))
+        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, phone: scene.phone, columns: scene.columns }))
         await tab.open(`${pages[scene.page]}#${seed}`, scene.size ?? PANEL, scene.scale)
         if (!scene.ready) await tab.waitFor(() => document.querySelector('[data-action="open"]'))
         else await tab.waitFor((s) => document.querySelector(s), scene.ready)

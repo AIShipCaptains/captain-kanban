@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.4.0] - 2027-01-01
+
+### Added
+
+- **The board on your phone.** Settings › Your phone opens a small page on this computer's Tailscale address: read the board, add a to-do and move it between columns. Off until you turn it on; the link is secret and can be replaced.
+- On the board, each card has two quiet buttons while you point at it: open its issue on GitHub or GitLab, and copy its number and name (`#20 Fix login`).
+- **Sticky notes**, a third look: paper notes, a colour per project, titles in a hand.
+- Links to GitHub and GitLab, self-hosted GitLab too, show that site's mark.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

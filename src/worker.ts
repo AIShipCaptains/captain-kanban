@@ -111,6 +111,7 @@ import {
   type SyncRecord
 } from './todofile'
 import { issueWork } from './issuework'
+import { phoneWork } from './phone'
 import { shareWork } from './sharework'
 import { COLUMNS_KEY, landTodos, parseColumns, type Columns } from './columns'
 import { kebabName, parseTodoTxt } from './todotxt'
@@ -254,12 +255,14 @@ let stopFiles: (() => Promise<void>) | undefined
 let stopPoll: (() => void) | undefined
 let stopIssues: (() => void) | undefined
 let stopShare: (() => void) | undefined
+let stopPhone: (() => Promise<void>) | undefined
 
 /** Stops looking at the folders and writes pending files before the worker stops. */
 export async function deactivate(): Promise<void> {
   stopPoll?.()
   stopIssues?.()
   stopShare?.()
+  await stopPhone?.()
   await stopFiles?.()
 }
 
@@ -715,7 +718,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     return parent
   }
 
-  handle('todos.add', (input) => {
+  const add = (input: unknown) => {
     const { text, project, status, parent } = fields(input)
     if (typeof text !== 'string') throw invalid('text must be a string, such as "Fix login #auth !high +nova"')
     if (project !== undefined && project !== null && typeof project !== 'string') throw invalid('project must be a name or null')
@@ -731,7 +734,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (!todo) throw invalid('text needs a title besides #tags, !priority, +project, ^parent and links')
       return { todos: [...todos, todo], result: todo }
     })
-  })
+  }
+  handle('todos.add', add)
 
   handle('todos.update', (input) => {
     const id = idOf(input)
@@ -754,7 +758,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
   })
 
-  handle('todos.move', (input) => {
+  const move = (input: unknown) => {
     const id = idOf(input)
     const { status, beforeId } = fields(input)
     if (status !== undefined && !isStatus(status)) throw invalid(`status must be one of ${STATUSES.join(', ')}`)
@@ -768,7 +772,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (!moved) throw invalid(`no to-do with id ${id}`)
       return { todos: moved.todos, result: moved.todo }
     })
-  })
+  }
+  handle('todos.move', move)
 
   handle('todos.remove', (input) => {
     const id = idOf(input)
@@ -1110,6 +1115,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     newId
   })
   stopShare = share.stop
+
+  stopPhone = phoneWork({ orca, handle, load, loadProjects, loadColumns, add, move }).stop
 
   // `hidden`: columns not shown; their to-dos move to the column beside them. `names`: your own names for some.
   handle('columns.set', (input) =>

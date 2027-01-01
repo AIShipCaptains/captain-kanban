@@ -33,10 +33,11 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 - **Issues**: pick the repositories open in Orca and their open issues become to-dos, and changes there (closed, edited, labelled, given to someone) show here within about half a minute. Works with GitHub, GitLab and your own GitLab server. [More](docs/guide.md#issues)
 - **People**: give a to-do to yourself or a teammate, not only to an agent. **Mine** shows what is yours. [More](docs/guide.md#people)
 - **Your computers**: the same board on each one, through Dropbox, iCloud Drive or another folder you keep in sync. [More](docs/guide.md#your-computers)
+- **Your phone**: the board as a small page on your phone, over Tailscale. [More](docs/guide.md#your-phone)
 - **Logos**: give each project its own picture. [More](docs/guide.md#projects)
 - **Columns**: hide the ones you don't use, or rename them. [More](docs/guide.md#columns)
 - **Setup** in four short steps, the first time you open it.
-- **Looks**: AI Ship Captains colours or your own Orca theme, with outline, bold or filled icons.
+- **Looks**: AI Ship Captains colours, your own Orca theme or sticky notes, with outline, bold or filled icons.
 
 Nothing changes on GitHub or GitLab unless you press a button that says so, and confirm it.
 

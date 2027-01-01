@@ -31,8 +31,42 @@ declare module 'node:os' {
   export function hostname(): string
   export function homedir(): string
   export function tmpdir(): string
+  export function networkInterfaces(): Record<string, { address: string; netmask: string; family: string | number }[] | undefined>
 }
 
 declare module 'node:path' {
   export function normalize(path: string): string
+}
+
+declare module 'node:http' {
+  export type IncomingMessage = {
+    method?: string
+    url?: string
+    headers: Record<string, string | undefined>
+    setEncoding(encoding: 'utf8'): void
+    on(event: 'data', listener: (chunk: string) => void): void
+    on(event: 'end', listener: () => void): void
+    on(event: 'error', listener: (error: Error) => void): void
+    destroy(): void
+  }
+  export type ServerResponse = {
+    writeHead(status: number, headers: Record<string, string>): void
+    end(text: string): void
+    destroy(): void
+  }
+  export type Server = {
+    requestTimeout: number
+    listen(port: number, host: string, done: () => void): void
+    once(event: 'error', listener: (error: Error) => void): void
+    on(event: 'error', listener: (error: Error) => void): void
+    address(): { port: number } | string | null
+    close(done: () => void): void
+    closeAllConnections(): void
+  }
+  export function request(
+    url: string,
+    options: { method: string; headers: Record<string, string> },
+    done: (reply: { statusCode: number; headers: Record<string, string | undefined>; setEncoding(encoding: 'utf8'): void; on(event: 'data' | 'end', listener: (chunk: string) => void): void }) => void
+  ): { on(event: 'error', listener: (error: Error) => void): void; end(body: string): void }
+  export function createServer(answer: (request: IncomingMessage, response: ServerResponse) => void): Server
 }

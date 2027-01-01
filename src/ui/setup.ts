@@ -3,7 +3,9 @@ import { issuesUrl, PROVIDER_NAME, signInCommand, type IssueComment, type IssueI
 import type { Todo } from '../model'
 import { initials, isMe, isMine, peopleToAdd, personName, type People } from '../people'
 import type { ShareState } from '../share'
+import { siteIcon } from './links'
 import { esc } from './markdown'
+import { qrSvg } from './qr'
 
 const icon = (inner: string, cls = ''): string => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`
 export const ISSUES_ICON = icon('<circle class="can-fill" cx="8" cy="8" r="5.75"/><circle class="dot-fill" cx="8" cy="8" r="1.4"/>')
@@ -17,11 +19,12 @@ const COPY = icon('<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5"/><pat
 export const MARK =
   '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path fill-rule="evenodd" d="M14 0H50A14 14 0 0 1 64 14V50A14 14 0 0 1 50 64H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0ZM45.76 10.5V36.3H38.45L33.03 45.33H23.57L28.99 36.3H19.1ZM4.48 44.04L13.94 53.5H50.06L59.52 44.04Z"/></svg>'
 
-export type Look = 'captain' | 'orca'
+export type Look = 'captain' | 'orca' | 'notes'
 export type Icons = 'outline' | 'bold' | 'filled'
 export const LOOKS: readonly { value: Look; label: string; hint: string }[] = [
   { value: 'captain', label: 'Captain', hint: 'AI Ship Captains colours' },
-  { value: 'orca', label: 'Orca', hint: 'Your Orca theme' }
+  { value: 'orca', label: 'Orca', hint: 'Your Orca theme' },
+  { value: 'notes', label: 'Sticky notes', hint: 'A colour per project' }
 ]
 export const ICONS: readonly { value: Icons; label: string }[] = [
   { value: 'outline', label: 'Outline' },
@@ -33,7 +36,7 @@ const choice = (action: string, value: string, on: boolean, inner: string, cls =
   `<button class="choice${cls ? ` ${cls}` : ''}" type="button" role="radio" aria-checked="${on}" data-action="${action}" data-value="${esc(value)}">${inner}</button>`
 
 export const lookChoicesHtml = (look: Look): string =>
-  `<div class="choices" role="radiogroup" aria-label="Colours">${LOOKS.map((l) =>
+  `<div class="choices is-three" role="radiogroup" aria-label="Colours">${LOOKS.map((l) =>
     choice('set-look', l.value, look === l.value, `<span class="look-sample" data-look="${l.value}"><i></i><i></i><i></i></span><span class="choice-name">${l.label}</span><span class="choice-hint">${l.hint}</span>`)
   ).join('')}</div>`
 
@@ -81,7 +84,7 @@ function repoRow(r: IssueRepo, v: RepoView, ago: (at: number) => string): string
     <button class="link-btn" type="button" data-action="issues-look">I have signed in, check again</button>`
   }
   return `<li class="repo-row${r.source ? ' is-connected' : ''}">
-  <span class="repo-mark">${r.source && !r.source.error ? TICK : REPO}</span>
+  <span class="repo-mark">${r.source && !r.source.error ? TICK : r.provider ? siteIcon(r.provider) : REPO}</span>
   <span class="setting-text"><span class="setting-name">${esc(r.repo)}</span><span class="setting-hint${r.source?.error ? ' is-error' : ''}" title="${esc(where)}">${esc(state)}</span></span>
   ${button}${more ? `<div class="repo-more">${more}</div>` : ''}
 </li>`
@@ -131,7 +134,7 @@ function setupStep(v: SetupView, ago: (at: number) => string): { title: string; 
   if (v.step === 2) {
     return {
       title: 'Choose how it looks',
-      lead: 'Both follow Orca’s light and dark.',
+      lead: 'Each follows Orca’s light and dark.',
       body: `<h2 class="field-label">Colours</h2>${lookChoicesHtml(v.look)}<h2 class="field-label">Icons</h2>${iconChoicesHtml(v.icons)}`
     }
   }
@@ -191,6 +194,27 @@ export const sharePageHtml = (nav: string, v: ShareView, ago: (at: number) => st
 <h1 class="page-title">Your computers</h1>
 <p class="connect-lead">Have the same to-dos on each computer. They go through a folder you already keep in sync, such as Dropbox or iCloud Drive. Choose the same one on each.</p>
 ${v.share === undefined ? '<p class="setup-note" role="status">Looking for your synced folders…</p>' : v.share ? shareOnHtml(v, v.share, ago) : shareOffHtml(v)}`
+
+// ── Your phone ──
+
+/** `on` is undefined while asking; `url` is null while the page is not open. */
+export type PhoneView = { on: boolean | undefined; url: string | null; error: string | null; busy: boolean; copied: boolean }
+
+function phoneOnHtml(v: PhoneView): string {
+  const off = v.busy ? ' disabled' : ''
+  const link = v.url
+    ? `<div class="phone-link">${qrSvg(v.url)}<ol class="phone-steps"><li>On your phone, open Tailscale and connect.</li><li>Point the camera at this code and open the link.</li><li>To keep it, use Share › Add to Home Screen.</li></ol></div>
+<div class="share-actions"><button class="start-btn is-plain" type="button" data-action="phone-copy">${v.copied ? 'Copied' : 'Copy the link'}</button><button class="text-btn" type="button" data-action="phone-renew" title="The old link stops working"${off}>New link</button><button class="text-btn" type="button" data-action="phone-stop"${off}>Turn off</button></div>
+<p class="setup-note">Anyone on your Tailscale network who has this link can read and change your to-dos, so keep it to yourself. If it gets out, press New link.</p>`
+    : `<div class="share-actions"><button class="text-btn" type="button" data-action="phone-stop"${off}>Turn off</button></div>`
+  return `${v.error ? `<p class="setup-note is-error" role="alert">${esc(v.error)}</p>` : ''}${link}`
+}
+
+export const phonePageHtml = (nav: string, v: PhoneView): string => `${nav}
+<h1 class="page-title">Your phone</h1>
+<p class="connect-lead">Orca’s phone app does not show plugins, so this computer can open the board as a small web page for your phone. It works while this computer is awake with Orca open.</p>
+${v.on === undefined ? '<p class="setup-note" role="status">Looking…</p>' : v.on ? phoneOnHtml(v) : `<p class="setup-note">It goes through Tailscale, a free app that joins your own devices privately. Have it on this computer and on your phone, signed in to the same account. Nothing is put on the internet.</p>
+<div class="share-actions"><button class="start-btn is-main" type="button" data-action="phone-start"${v.busy ? ' disabled' : ''}>${v.busy ? 'Opening…' : 'Turn on'}</button></div>`}`
 
 // ── People ──
 

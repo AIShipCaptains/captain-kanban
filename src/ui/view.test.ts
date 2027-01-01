@@ -117,7 +117,7 @@ test('links show as chips that open on a click: one on a row, all in the details
 test('a row ticks only from its box, opens details from its title, drags, and has no delete', () => {
   const html = listHtml([todo({ id: 'a', title: 'Fix login', tags: ['auth'], priority: 'high' })], 'active', '', 'any', {})
   assert.deepEqual(actions(html), ['toggle', 'open', 'cycle'])
-  assert.match(html, /class="row" draggable="true" data-drag-id="a"/)
+  assert.match(html, /class="row" data-color="yellow" draggable="true" data-drag-id="a"/)
   assert.match(html, /role="checkbox" aria-checked="false" data-status="ready" aria-label="Fix login"/)
   assert.match(html, /data-action="open"[^>]*><span class="title-text">Fix login<\/span>/)
 })
@@ -157,7 +157,7 @@ test('a to-do ticked done a moment ago stays where it was, drawn done, until it 
   const leaving = new Map<string, Status>([['a', 'doing']])
   const active = listHtml(list, 'active', '', 'any', {}, true, leaving)
   assert.deepEqual(dropZones(active), ['doing', 'ready'])
-  assert.match(active, /data-drop-status="doing"><div class="row is-done is-leaving" draggable="true" data-drag-id="a">\s*<button class="status-icon"[^>]*aria-checked="true" data-status="done"/)
+  assert.match(active, /data-drop-status="doing"><div class="row is-done is-leaving" data-color="yellow" draggable="true" data-drag-id="a">\s*<button class="status-icon"[^>]*aria-checked="true" data-status="done"/)
   assert.ok(!listHtml(list, 'active', '', 'any', {}).includes('data-drag-id="a"'), 'let go: it leaves Active')
   assert.match(boardHtml(list, '', 'any', {}, true, leaving), /data-drop-status="doing"><article class="card is-done is-leaving"[^>]*data-drag-id="a"/)
   assert.ok(!listHtml([todo({ id: 'a' })], 'active', '', 'any', {}, true, leaving).includes('is-leaving'), 'reopened meanwhile: drawn as it is')
@@ -574,7 +574,7 @@ test('details: Send to session lists running agents with their state and place; 
 test('refs: muted on rows and cards, a copy chip in the details', () => {
   const t = todo({ id: 'a', ref: 'WEB-12', title: 'Fix login' })
   assert.match(listHtml([t], 'active', '', 'any', {}), /<\/button><span class="row-ref">WEB-12<\/span>\n  <button class="prio"/)
-  assert.match(boardHtml([t], '', 'any', {}), /<p class="card-title"><span>Fix login<\/span><\/p><span class="card-ref">WEB-12<\/span><\/div>/)
+  assert.match(boardHtml([t], '', 'any', {}), /<p class="card-title"><span>Fix login<\/span><\/p><span class="card-ref">WEB-12<\/span><span class="card-tools">/)
   assert.ok(!listHtml([todo({})], 'active', '', 'any', {}).includes('row-ref'), 'no ref yet, nothing shown')
   assert.match(detailsHtml(t, 'panel'), /<div class="d-nav"><button class="back"[^]*<\/button><span id="d-ref" class="d-ref"><\/span><\/div>/)
   assert.match(refChipHtml('WEB-12', null), /^<button class="ref-chip copy-btn" type="button" data-action="copy-ref" title="Copy WEB-12" aria-label="Copy WEB-12"><span class="copy-idle">WEB-12<\/span><span class="copy-done" aria-hidden="true">/)
@@ -625,7 +625,7 @@ test('the header’s ? opens the Guide and its gear Settings, each lit while its
 
 test('settings: one row each with a hint and its control; a page goes back to the list or to Settings', () => {
   const html = settingsHtml({ notes: false, projects: 3 }, pageNavHtml('panel', null))
-  assert.deepEqual(actions(html), ['close', 'issues', 'share', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'set-column', 'set-column', 'set-column', 'set-column', 'open-projects', 'setup', 'guide', 'check-update'])
+  assert.deepEqual(actions(html), ['close', 'issues', 'share', 'phone', 'set-look', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'set-column', 'set-column', 'set-column', 'set-column', 'open-projects', 'setup', 'guide', 'check-update'])
   assert.match(html, /id="s-theme">Theme<\/span><span class="setting-hint">Light or dark for this panel\.<\/span>/)
   assert.match(html, /aria-checked="true" data-action="set-theme" data-value="auto">Match Orca<.*aria-checked="false" data-action="set-theme" data-value="light">Light</s)
   const light = settingsHtml({ notes: false, projects: 0, appearance: 'light' }, '')

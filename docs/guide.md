@@ -31,6 +31,16 @@ Each computer keeps its own to-dos until you turn this on. In **Settings › You
 - Each computer writes only its own file there, and reads the others'. Anyone who can open the folder can read your to-dos.
 - **Stop on this computer** keeps the to-dos here and leaves its file in the folder.
 
+## Your phone
+
+Orca's phone app does not show plugins, so Captain Kanban can open the board as a small web page for your phone.
+
+1. Have [Tailscale](https://tailscale.com) on the computer and on your phone, signed in to the same account.
+2. On the computer, open **Settings › Your phone** and press **Turn on**.
+3. Point the phone's camera at the code. To keep the page, use Share › **Add to Home Screen**.
+
+You can read the board, add a to-do and move it between columns. Moving one there never changes its issue. The page works while that computer is awake with Orca open, so turn it on where Orca is always running. Anyone on your Tailscale network who has the link can use it; **New link** replaces it, and **Turn off** closes the page.
+
 ## The open workspace
 
 The line above the list names the workspace open in Orca and the project linked to its repository. Click the project to see only its to-dos, or **Link it** if there is none. A workspace on another computer is recognised once both sync.
@@ -77,6 +87,7 @@ orca plugin dev request $K todos.claim --data "{\"id\":\"<id>\",\"workspace\":\"
 | Folders | `folders.offers`, `folders.connectOffers` (`repos?`), `folders.dismissOffer` (`repo`), `folders.default`, `folders.setDefault` (`folder`; `null` clears it), `files.open` (`project`, `file` relative to its folder) |
 | Columns | `columns.set` (`hidden`: a list of statuses, `names`: a name per status) |
 | Your computers | `share.status`, `share.start` (`folder`), `share.now`, `share.stop` |
+| Your phone | `phone.status`, `phone.start`, `phone.renew`, `phone.stop` |
 | Views | `board.open` (the large view, in the focused workspace) |
 
 `parent` is a to-do's id or address, or `null` to clear it. Sub-issues go one level deep: a sub-issue cannot have its own, and a to-do with sub-issues cannot become one. `todos.get` adds `parent` and `children`; removing a parent keeps its sub-issues as plain to-dos.
