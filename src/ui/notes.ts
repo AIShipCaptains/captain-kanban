@@ -4,6 +4,7 @@ import { clampSplit, isMarkdownFile, NOTES_KEY, NOTES_SETTING, NOTES_UI_KEY, par
 import { coalesceReload } from '../store'
 import { back, canBack, canForward, currentId, forward, LIST, previous, prune, push, startHistory, type History } from './history'
 import { copyText } from './clipboard'
+import { request, storage } from './orca'
 import { esc } from './html'
 import { continueList, lineEndOffset } from './markdown'
 import { notesHeadHtml, notesListHtml, notesToggleTitle, noteViewHtml, undoHtml } from './notes-view'
@@ -68,7 +69,7 @@ export function startNotes(): NotesNav {
 
   function saveUi(patch: Partial<NotesUi>): void {
     ui = { ...ui, ...patch }
-    void orca.storage.set(NOTES_UI_KEY, ui)
+    void storage.set(NOTES_UI_KEY, ui)
   }
 
   function say(html: string, ms: number): void {
@@ -190,7 +191,7 @@ export function startNotes(): NotesNav {
   const closeNote = (): void => navigate(previous(history)?.kind === 'list' ? back(history) : push(history, LIST), 'back')
 
   async function load(): Promise<void> {
-    notes = await readNotes(orca.storage)
+    notes = await readNotes(storage)
     history = prune(history, exists)
     render()
   }
@@ -199,7 +200,7 @@ export function startNotes(): NotesNav {
   const reloadNotes = coalesceReload(load)
 
   async function add(text: string, source: string | null, edit = false): Promise<void> {
-    const note = (await run(orca.plugin.request('notes.add', { body: text, source }))) as Note | null
+    const note = (await run(request('notes.add', { body: text, source }))) as Note | null
     if (!note) return
     notes = [note, ...notes.filter((n) => n.id !== note.id)]
     if (ui.collapsed) fold(false)
@@ -214,7 +215,7 @@ export function startNotes(): NotesNav {
     const note = notes.find((n) => n.id === id)
     if (!note || note.body === area.value) return
     notes = notes.map((n) => (n.id === id ? { ...n, body: area.value, updatedAt: Date.now() } : n))
-    void run(orca.plugin.request('notes.update', { id, body: area.value }))
+    void run(request('notes.update', { id, body: area.value }))
   }
 
   function openEditor(note: Note, line: number | null): void {
@@ -249,7 +250,7 @@ export function startNotes(): NotesNav {
       notes = notes.filter((n) => n.id !== id)
       history = prune(history, exists)
       if (last === id) last = null
-      void run(orca.plugin.request('notes.remove', { id }))
+      void run(request('notes.remove', { id }))
     }
     render()
   }
@@ -260,7 +261,7 @@ export function startNotes(): NotesNav {
     clearTimeout(timer)
     removing = null
     notes = notes.filter((n) => n.id !== note.id)
-    void run(orca.plugin.request('notes.remove', { id: note.id }))
+    void run(request('notes.remove', { id: note.id }))
   }
 
   /** The note folds away, the bars come back, and a toast offers Undo; the note is only removed once that passes. */
@@ -337,7 +338,7 @@ export function startNotes(): NotesNav {
       const body = toggleChecklistItem(note.body, Number(check.dataset.index))
       notes = notes.map((n) => (n.id === note.id ? { ...n, body, updatedAt: Date.now() } : n))
       render()
-      void run(orca.plugin.request('notes.update', { id: note.id, body }))
+      void run(request('notes.update', { id: note.id, body }))
       return
     }
     switch (name) {
@@ -501,7 +502,7 @@ export function startNotes(): NotesNav {
   })
 
   void (async () => {
-    ui = parseNotesUi(await orca.storage.get(NOTES_UI_KEY))
+    ui = parseNotesUi(await storage.get(NOTES_UI_KEY))
     // The note open last time opens again, with the bars one step back.
     if (ui.selected) history = push(history, { kind: 'details', id: ui.selected })
     await readSetting()

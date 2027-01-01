@@ -52,6 +52,7 @@ const SCENES = {
   'ck-info': { page: 'panel', notesUi: { collapsed: true }, size: [436, 1000], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
   'ck-info-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1050], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
   'ck-info-board': { page: 'board', size: [1280, 900], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
+  'ck-busy': { page: 'panel', notesUi: { collapsed: true }, steps: busy },
   'ck-columns-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1350], steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
   'ck-share-off': { page: 'panel', notesUi: { collapsed: true }, steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="share"]', '.repo-list')) },
   'ck-share-on': { page: 'panel', notesUi: { collapsed: true }, share: true, size: [300, 800], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="share"]', '.share-actions')) },
@@ -363,6 +364,17 @@ async function openAgent(tab, id) {
 /** Following the demo's focused workspace, ws-web: its repo acme/web is Web's. */
 async function followingWeb(tab) {
   await tab.waitFor(() => document.querySelector('.scope-name')?.textContent === 'Web')
+}
+
+/** Changes one priority after another, quickly; Orca's limit on messages must never show. */
+async function busy(tab) {
+  for (let i = 0; i < 14; i++) {
+    await tab.call((n) => { const all = document.querySelectorAll('#list [data-action="cycle"]:not([disabled])'); all[n % all.length]?.click() }, i)
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  const { messages, error } = await tab.call(() => ({ messages: globalThis.demo.messages, error: document.querySelector('#error:not([hidden])')?.textContent ?? null }))
+  console.log(`busy: ${messages} messages, error: ${error}`)
+  if (error) throw new Error(error)
 }
 
 /** Settings › Info, scrolled to its Version row. */

@@ -194,7 +194,7 @@ const UPDATES: Record<string, unknown> = {
   'rate-limited': { state: 'failed', current, reason: 'rate-limited', retryAt: new Date(now).setHours(14, 5, 0, 0) }
 }
 /** What the demo did that leaves it: update checks asked, and pages opened. */
-const demo = { checks: 0, opened: [] as string[] }
+const demo = { checks: 0, messages: 0, opened: [] as string[] }
 Object.assign(globalThis, { demo })
 const replies: Record<string, (input: Record<string, unknown>) => unknown> = {
   'projects.folders': async () => {
@@ -261,19 +261,30 @@ const replies: Record<string, (input: Record<string, unknown>) => unknown> = {
 }
 
 const quiet = { dispose: () => undefined }
+
+// As Orca does: a panel gets 120 messages in 10 seconds, and the rest are refused.
+const sent: number[] = []
+const watchers: ((change: { key: string }) => void)[] = []
+async function admit(): Promise<void> {
+  const at = performance.now()
+  while (sent.length && sent[0] <= at - 10_000) sent.shift()
+  demo.messages++
+  if (sent.length >= 120) throw Object.assign(new Error('too many panel requests'), { code: 'rate_limited', retryable: true, retryAfterMs: sent[0] + 10_000 - at })
+  sent.push(at)
+}
 Object.assign(globalThis, {
   orca: {
     storage: {
-      get: async (key: string) => structuredClone(storage[key] ?? null),
-      set: async (key: string, value: unknown) => void (storage[key] = value),
-      onDidChange: () => quiet
+      get: async (key: string) => (await admit(), structuredClone(storage[key] ?? null)),
+      set: async (key: string, value: unknown) => (await admit(), void (storage[key] = value)),
+      onDidChange: (handler: (change: { key: string }) => void) => (watchers.push(handler), quiet)
     },
     settings: {
       get: async (key: string) => settings[key],
       set: async (key: string, value: unknown) => void (settings[key] = value),
       onDidChange: () => quiet
     },
-    plugin: { request: async (name: string, input: Record<string, unknown> = {}) => structuredClone(replies[name] ? await replies[name](input) : (requests[name] ?? null)) },
+    plugin: { request: async (name: string, input: Record<string, unknown> = {}) => (await admit(), name === 'todos.update' && setTimeout(() => watchers.forEach((w) => w({ key: 'todos' }))), structuredClone(replies[name] ? await replies[name](input) : (requests[name] ?? null))) },
     // Orca names the focused workspace to each new subscriber: web, on its feature branch.
     on: (event: string, handler: (payload: unknown) => void) => {
       if (event === 'workspace.changed') setTimeout(() => handler({ context: { workspaceId: 'ws-web', branch: 'feat/login', displayName: 'web', terminals: [{ id: 'term-claude' }] } }))

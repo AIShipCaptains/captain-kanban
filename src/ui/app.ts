@@ -59,6 +59,8 @@ import {
 import { parseRefState, REFS_KEY, type RefState } from '../refs'
 import { CONFLICTS_KEY, FOLDER_STATUS_KEY, parseConflicts, parseFolderStatuses, TODO_DIR, type Conflict, type FolderStatuses, type RefreshSummary } from '../todofile'
 import { coalesceReload, readChunked } from '../store'
+import { kept } from './ask'
+import { request, storage } from './orca'
 import { CATALOG_URL, parseUpdateCheck, RELEASES_URL, type UpdateCheck } from '../version'
 import { COLUMNS_KEY, isShown, landing, landTodos, parseColumns, type Columns } from '../columns'
 import { parseShareState, SHARE_STATE_KEY } from '../share'
@@ -692,7 +694,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   function lookForRepos(): void {
     const ask = ++repoLooks
     repoView = { ...repoView, repos: null, error: null }
-    orca.plugin.request('issues.repos', {}, { timeoutMs: 60_000 }).then(
+    request('issues.repos', {}, { timeoutMs: 60_000 }).then(
       (answer) => {
         if (ask !== repoLooks) return
         const without = fieldsOf(answer).without
@@ -708,13 +710,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     )
   }
 
-  function connectRepo(busy: string, request: { repo: string } | { url: string }): void {
+  function connectRepo(busy: string, which: { repo: string } | { url: string }): void {
     if (repoView.busy) return
     repoView = { ...repoView, busy }
     showError(null)
     render()
-    orca.plugin
-      .request('issues.connect', request, { timeoutMs: 120_000 })
+    request('issues.connect', which, { timeoutMs: 120_000 })
       .then(
         () => {
           const field = detailsView.querySelector<HTMLInputElement>('#i-url')
@@ -724,7 +725,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       )
       .then(() => {
         repoView = { ...repoView, busy: null }
-        reloadTodos()
+        reloadAll()
         lookForRepos()
         render()
       })
@@ -732,7 +733,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   /** Who shares the board, for choosing where agents start. */
   function loadComputers(): void {
-    orca.plugin.request('agents.status').then(
+    request('agents.status').then(
       (answer) => {
         const r = fieldsOf(answer)
         const one = (v: unknown): { id: string; name: string }[] => {
@@ -747,12 +748,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
 
   function askAgents(change: { on?: boolean; paused?: boolean; runner?: string; agent?: string; max?: number }): void {
-    run(orca.plugin.request('agents.set', change).then(() => reloadTodos()))
+    run(request('agents.set', change).then(() => reloadAll()))
   }
 
   function loadShare(): void {
     loadComputers()
-    orca.plugin.request('share.status').then(
+    request('share.status').then(
       (answer) => {
         const r = fieldsOf(answer)
         const on = fieldsOf(r.share)
@@ -772,7 +773,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     )
   }
 
-  function loadPhone(ask: Promise<unknown> = orca.plugin.request('phone.status')): Promise<void> {
+  function loadPhone(ask: Promise<unknown> = request('phone.status')): Promise<void> {
     return ask.then((answer) => {
       const r = fieldsOf(answer)
       phoneView = { ...phoneView, on: r.on === true, url: typeof r.url === 'string' ? r.url : null, error: typeof r.error === 'string' ? r.error : null, copied: false }
@@ -785,7 +786,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     phoneView = { ...phoneView, busy: true }
     render()
     run(
-      loadPhone(orca.plugin.request(name)).finally(() => {
+      loadPhone(request(name)).finally(() => {
         phoneView = { ...phoneView, busy: false }
         render()
       })
@@ -797,9 +798,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     shareView = { ...shareView, busy: true }
     render()
     run(
-      orca.plugin.request(name, input, { timeoutMs: 60_000 }).finally(() => {
+      request(name, input, { timeoutMs: 60_000 }).finally(() => {
         shareView = { ...shareView, busy: false }
-        reloadTodos()
+        reloadAll()
         loadShare()
       })
     )
@@ -816,7 +817,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     setColumns(columns)
     todos = landTodos(todos, columns)
     render()
-    run(orca.plugin.request('columns.set', columns))
+    run(request('columns.set', columns))
   }
 
   /** Links the open workspace's repository to the project named like it, or a new one. */
@@ -829,9 +830,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     linking = true
     render()
     run(
-      orca.plugin.request(old ? 'projects.update' : 'projects.add', { name: old?.name ?? name, repo }).finally(() => {
+      request(old ? 'projects.update' : 'projects.add', { name: old?.name ?? name, repo }).finally(() => {
         linking = false
-        reloadTodos()
+        reloadAll()
       })
     )
   }
@@ -857,7 +858,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const me = field.value.trim()
     if (me === people.me) return
     people = { ...people, me }
-    run(orca.plugin.request('people.setMe', { name: me }))
+    run(request('people.setMe', { name: me }))
   }
 
   /** The issue a to-do came from, while its repository is connected. */
@@ -876,8 +877,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     issueAsk = sent
     render()
     run(
-      orca.plugin
-        .request(`issues.${what}`, { id: todo.id, ...more }, { timeoutMs: 60_000 })
+      request(`issues.${what}`, { id: todo.id, ...more }, { timeoutMs: 60_000 })
         .then(() => {
           if (what !== 'comment') return
           // Words written since the click stay.
@@ -890,7 +890,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         })
         .finally(() => {
           if (issueAsk === sent) issueAsk = null
-          reloadTodos()
+          reloadAll()
           loadComments()
           render()
         })
@@ -903,7 +903,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (!todo || !issueOf(todo)) return
     const { id } = todo
     if (comments?.id !== id) comments = { id, list: null, error: null }
-    orca.plugin.request('issues.comments', { id }, { timeoutMs: 60_000 }).then(
+    request('issues.comments', { id }, { timeoutMs: 60_000 }).then(
       (answer) => {
         if (comments?.id !== id) return
         const list = fieldsOf(answer).comments
@@ -923,7 +923,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   function lookNow(): void {
     if (document.hidden || !sources.length || Date.now() - lookedAt < 10_000) return
     lookedAt = Date.now()
-    void orca.plugin.request('issues.look', {}, { timeoutMs: 180_000 }).catch(() => undefined)
+    void request('issues.look', {}, { timeoutMs: 180_000 }).catch(() => undefined)
     loadComments()
   }
   document.addEventListener('visibilitychange', lookNow)
@@ -1120,7 +1120,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     workspaceList = null
     recent = null
     startIn = null
-    orca.plugin.request('workspaces.list').then(
+    request('workspaces.list').then(
       (result) => {
         if (load !== agentLoads) return
         workspaceList = parseWorkspaces(result)
@@ -1141,7 +1141,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const workspaceId = startWorkspace()
     recent = null
     const local = workspaceList?.workspaces.some((w) => !w.computer && w.id === workspaceId)
-    orca.plugin.request('sessions.recent', workspaceId && local ? { workspaceId } : {}).then(
+    request('sessions.recent', workspaceId && local ? { workspaceId } : {}).then(
       (result) => {
         if (load !== agentLoads || workspaceId !== startWorkspace()) return
         recent = parseRecent(result)
@@ -1160,7 +1160,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   function loadRunning(): void {
     const load = agentLoads
     running = null
-    orca.plugin.request('agents.running').then(
+    request('agents.running').then(
       (result) => {
         if (load !== agentLoads) return
         running = parseRunning(result)
@@ -1180,8 +1180,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const name = agentName(running?.find((a) => a.terminalId === terminalId)?.agent ?? null)
     sendingId = todo.id
     render()
-    orca.plugin
-      .request('todos.send', { id: todo.id, terminalId })
+    request('todos.send', { id: todo.id, terminalId })
       .then(
         () => load === agentLoads && say(`Sent to ${name}`, false),
         (error: unknown) => load === agentLoads && say(error instanceof Error ? error.message : `Could not send to ${name}.`, true)
@@ -1228,7 +1227,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const p = todo.project ? projects.find((r) => r.name.toLowerCase() === todo.project?.toLowerCase()) : undefined
     if (!p || !isConnected(p)) return Promise.resolve(null)
     if (todoFile?.id !== todo.id || todoFile.ref !== todo.ref) {
-      const file = orca.plugin.request('todos.get', { id: todo.id }).then(
+      const file = request('todos.get', { id: todo.id }).then(
         (result) => {
           const r = fieldsOf(result)
           return typeof r.file === 'string' ? { path: r.file, list: r.list === true } : null
@@ -1243,14 +1242,14 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   /** Takes a list item out of its list into `<REF>.md`; the storage echo reloads the File row. */
   function moveToFile(todo: Todo): void {
     todoFile = null
-    run(orca.plugin.request('todos.moveToFile', { id: todo.id }))
+    run(request('todos.moveToFile', { id: todo.id }))
   }
 
   /** Asks which repos can be connected from their declared or default folder; the panel only. */
   function loadOffers(): void {
     if (mode !== 'panel') return
     const ask = ++offerLoads
-    orca.plugin.request('folders.offers').then(
+    request('folders.offers').then(
       (result) => {
         if (ask !== offerLoads) return
         offers = parseOffers(result)
@@ -1265,12 +1264,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (offersBusy || offers.length === 0) return
     offersBusy = true
     render()
-    const request = orca.plugin.request('folders.connectOffers', { repos: offers.map((o) => o.repo) }).finally(() => {
+    const connecting = request('folders.connectOffers', { repos: offers.map((o) => o.repo) }).finally(() => {
       offersBusy = false
       render()
       loadOffers()
     })
-    run(request)
+    run(connecting)
   }
 
   /** Dismisses every offered repo; they are not offered again. */
@@ -1279,11 +1278,11 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (offersBusy || repos.length === 0) return
     offers = []
     render()
-    run(Promise.all(repos.map((repo) => orca.plugin.request('folders.dismissOffer', { repo }))), loadOffers)
+    run(Promise.all(repos.map((repo) => request('folders.dismissOffer', { repo }))), loadOffers)
   }
 
   async function loadVersion(): Promise<void> {
-    const shipped = fieldsOf(await orca.plugin.request('version.get').catch(() => null)).version
+    const shipped = fieldsOf(await request('version.get').catch(() => null)).version
     version = { ...version, version: typeof shipped === 'string' ? shipped : null }
     render()
   }
@@ -1293,8 +1292,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (version.check === 'checking') return
     version = { ...version, check: 'checking' }
     render()
-    orca.plugin
-      .request('version.check', {}, { timeoutMs: 20_000 })
+    request('version.check', {}, { timeoutMs: 20_000 })
       .then(
         (answer) => parseUpdateCheck(answer, version.version),
         (): UpdateCheck => ({ state: 'failed', current: version.version ?? '', reason: 'unavailable' })
@@ -1312,7 +1310,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
 
   async function loadDefaultFolder(): Promise<void> {
-    const folder = fieldsOf(await orca.plugin.request('folders.default').catch(() => null)).folder
+    const folder = fieldsOf(await request('folders.default').catch(() => null)).folder
     defaultFolder = typeof folder === 'string' ? folder : null
     render()
   }
@@ -1321,7 +1319,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   function saveDefaultFolder(field: HTMLInputElement): void {
     const folder = field.value.trim() || null
     if (folder === defaultFolder) return
-    orca.plugin.request('folders.setDefault', { folder }).then(
+    request('folders.setDefault', { folder }).then(
       (result) => {
         const saved = fieldsOf(result).folder
         defaultFolder = typeof saved === 'string' ? saved : null
@@ -1355,8 +1353,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       return
     }
     pending++
-    orca.plugin
-      .request('projects.setPrefix', { name: project.name, prefix })
+    request('projects.setPrefix', { name: project.name, prefix })
       .then(
         (result) => {
           const reply = fieldsOf(result)
@@ -1417,7 +1414,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error('Scanning the repo took too long.')), 15_000)
     })
-    Promise.race([orca.plugin.request('projects.folders', { repo, ...(p ? { name: p.name } : {}) }), timeout])
+    Promise.race([request('projects.folders', { repo, ...(p ? { name: p.name } : {}) }), timeout])
       .then(
         (result) => {
           if (folderScan?.key !== key) return
@@ -1487,7 +1484,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const target = repo ? connectProject(p, name, repo) : Promise.resolve(p!)
     target.then(async (project) => {
       const input: Record<string, string> = repo ? { name: project.name, repo, folder } : { name: project.name, path: folder }
-      connected(project, await orca.plugin.request('projects.connect', input))
+      connected(project, await request('projects.connect', input))
     }).catch((error: unknown) => connectFailed(error instanceof Error ? error.message : 'Could not connect the folder.'))
   }
 
@@ -1497,7 +1494,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const checked = checkProjectName(projects, name ?? '')
     if (typeof checked === 'string') throw new Error(`${checked[0].toUpperCase()}${checked.slice(1)}.`)
     const color = randomProjectColor()
-    await orca.plugin.request('projects.add', { name: checked.name, repo, color })
+    await request('projects.add', { name: checked.name, repo, color })
     const made: Project = { name: checked.name, color, repo, folder: null, createdAt: Date.now() }
     projects = [...projects, made]
     if (connectPage) connectPage = { ...connectPage, project: made.name }
@@ -1517,7 +1514,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     render()
     connectProject(p, name, repo)
       .then((target) =>
-        orca.plugin.request('projects.setup', { name: target.name, repo, folder, terminalId }).then((result) => {
+        request('projects.setup', { name: target.name, repo, folder, terminalId }).then((result) => {
           connected(target, result)
           say(`Sent to ${agent}`, false)
         })
@@ -1531,7 +1528,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (connectPage) connectPage = { ...connectPage, busy: null, result: { read, written: typeof reply.written === 'number' ? reply.written : 0 } }
     problemsOpen = read.errors.length ? p.name.toLowerCase() : null
     showError(null)
-    reloadTodos()
+    reloadAll()
   }
 
   function connectFailed(message: string): void {
@@ -1557,7 +1554,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   function disconnect(p: Project): void {
     projects = projects.map((r) => (r === p ? { ...r, folder: null } : r))
     render()
-    run(orca.plugin.request('projects.disconnect', { name: p.name }))
+    run(request('projects.disconnect', { name: p.name }))
   }
 
   /** Pastes the conversion brief into a running agent. */
@@ -1568,8 +1565,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     convertSending = true
     importFor = null
     render()
-    orca.plugin
-      .request('projects.convert', { name: p.name, terminalId })
+    request('projects.convert', { name: p.name, terminalId })
       .then(
         () => say(`Sent to ${name}`, false),
         (error: unknown) => say(error instanceof Error ? error.message : `Could not send to ${name}.`, true)
@@ -1586,8 +1582,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     importFor = name.toLowerCase()
     importFile = file
     render()
-    orca.plugin
-      .request('projects.importTodoTxt', { name, file })
+    request('projects.importTodoTxt', { name, file })
       .then(
         (result) => {
           const n = fieldsOf(result).written
@@ -1618,7 +1613,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   /** Once per Manage projects opening, for the Repository menus. */
   function loadRepos(): void {
     repos = null
-    orca.plugin.request('workspaces.list').then(
+    request('workspaces.list').then(
       (result) => {
         repos = parseRepos(result)
         render()
@@ -1643,7 +1638,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       if (ui.scope.toLowerCase() === `project:${p.name.toLowerCase()}`) saveUi({ scope: `project:${patch.rename}` })
     }
     render()
-    run(orca.plugin.request('projects.update', { name, ...patch }))
+    run(request('projects.update', { name, ...patch }))
   }
 
   /** Lets the person choose a picture and keeps a 64 px copy of it, never the file. */
@@ -1687,7 +1682,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       return null
     }
     projects = [...projects, { name: checked.name, color, repo: null, folder: null, createdAt: Date.now() }]
-    run(orca.plugin.request('projects.add', { name: checked.name, color }))
+    run(request('projects.add', { name: checked.name, color }))
     return checked.name
   }
 
@@ -1708,7 +1703,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     projects = removed.projects
     if (ui.scope.toLowerCase() === `project:${p.name.toLowerCase()}`) saveUi({ scope: 'all' })
     render()
-    run(orca.plugin.request('projects.remove', { name }))
+    run(request('projects.remove', { name }))
   }
 
   /** A pick in a project's ⋯ menu; Repository and Folder turn the same menu into their lists. */
@@ -1778,13 +1773,13 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     render()
     let unread = ''
     const issues = sources.length
-      ? orca.plugin.request('issues.sync', {}, { timeoutMs: 180_000 }).then((summary) => {
+      ? request('issues.sync', {}, { timeoutMs: 180_000 }).then((summary) => {
           const errors = fieldsOf(summary).errors
           const first = Array.isArray(errors) ? fieldsOf(errors[0]) : {}
           if (typeof first.error === 'string') unread = `Issues of ${String(first.repo)} not read: ${first.error}`
         })
       : Promise.resolve()
-    const files = !projects.some(isConnected) ? Promise.resolve() : orca.plugin.request('todos.refresh').then((summary) => {
+    const files = !projects.some(isConnected) ? Promise.resolve() : request('todos.refresh').then((summary) => {
       const errors = fieldsOf(summary).errors
       if (Array.isArray(errors) && errors.length) {
         const connected = projects.filter(isConnected)
@@ -1816,10 +1811,13 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       .then(
         () => {
           showError(null)
+          // Its change may not have been told yet; a reload for another one must not bring the old list back.
+          stored.stale(STORAGE_KEY)
           then?.()
         },
         (error: unknown) => {
           showError(error instanceof Error ? error.message : 'The change could not be saved.')
+          stored.stale()
           staleWhilePending = true
         }
       )
@@ -1844,7 +1842,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       todos = next.todos
       render()
     }
-    run(orca.plugin.request('todos.update', { id, ...patch }))
+    run(request('todos.update', { id, ...patch }))
   }
 
   const BEAT_MS = 600
@@ -1931,27 +1929,30 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   function saveUi(next: Partial<Ui>): void {
     ui = { ...ui, ...next }
     render()
-    void orca.storage.set(UI_KEY, ui)
+    void storage.set(UI_KEY, ui)
   }
+
+  /** What the views show, as stored; a change reads only what changed. */
+  const stored = kept((key) => (key === STORAGE_KEY ? readChunked(storage, key) : storage.get(key)))
 
   /** The to-dos, the project records, their folder status and skipped edits, which change together. */
   async function loadTodos(): Promise<void> {
-    const [stored, records, status, skipped, refs, who, from, cols, flown, ran] = await Promise.all([
-      readChunked(orca.storage, STORAGE_KEY),
-      orca.storage.get(PROJECTS_KEY),
-      orca.storage.get(FOLDER_STATUS_KEY),
-      orca.storage.get(CONFLICTS_KEY),
-      orca.storage.get(REFS_KEY),
-      orca.storage.get(PEOPLE_KEY),
-      orca.storage.get(SOURCES_KEY),
-      orca.storage.get(COLUMNS_KEY),
-      orca.storage.get(PILOT_KEY),
-      orca.storage.get(RUNS_KEY)
+    const [list, records, status, skipped, refs, who, from, cols, flown, ran] = await Promise.all([
+      stored.get(STORAGE_KEY),
+      stored.get(PROJECTS_KEY),
+      stored.get(FOLDER_STATUS_KEY),
+      stored.get(CONFLICTS_KEY),
+      stored.get(REFS_KEY),
+      stored.get(PEOPLE_KEY),
+      stored.get(SOURCES_KEY),
+      stored.get(COLUMNS_KEY),
+      stored.get(PILOT_KEY),
+      stored.get(RUNS_KEY)
     ])
     pilot = parsePilot(flown)
     setAgents(pilot, parseRuns(ran))
     const next = parseSources(from)
-    const held = await Promise.all(next.map(async (s) => [s.id, parseItems(await orca.storage.get(itemsKey(s.id)))] as const))
+    const held = await Promise.all(next.map(async (s) => [s.id, parseItems(await stored.get(itemsKey(s.id)))] as const))
     sources = next
     issueItems = Object.fromEntries(held)
     people = parsePeople(who)
@@ -1960,7 +1961,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (ui.filter === 'backlog' && !isShown(columns, 'backlog')) ui = { ...ui, filter: 'active' }
     // The picker shows each repository as last read.
     if (repoView.repos) repoView = { ...repoView, repos: repoView.repos.map((r) => ({ ...r, source: sources.find((s) => s.provider === r.provider && s.host === r.host && s.path === r.path) ?? null })) }
-    todos = parseTodos(stored)
+    todos = parseTodos(list)
     projects = parseProjects(records)
     statuses = parseFolderStatuses(status)
     conflicts = parseConflicts(skipped)
@@ -1971,9 +1972,14 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   /** One reload at a time: a save's burst of storage changes queues just one more, and none rejects uncaught. */
   const reloadTodos = coalesceReload(loadTodos)
+  /** Reads everything again, where no change may have been told. */
+  const reloadAll = (): void => {
+    stored.stale()
+    reloadTodos()
+  }
 
   async function loadColors(): Promise<void> {
-    colors = parseTagColors(await orca.storage.get(TAG_COLORS_KEY))
+    colors = parseTagColors(await storage.get(TAG_COLORS_KEY))
     render()
   }
 
@@ -2207,7 +2213,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       recent = null
     } else if (name === 'link-session') {
       const todo = selected()
-      if (todo) run(orca.plugin.request('todos.linkSession', { id: todo.id, sessionId: value }))
+      if (todo) run(request('todos.linkSession', { id: todo.id, sessionId: value }))
     } else if (name === 'send-session') {
       const todo = selected()
       if (todo) send(todo, value)
@@ -2286,7 +2292,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         const { markdown, text } = removeChecklistItem(current[field], index)
         if (!text.trim()) break
         update(current.id, { [field]: markdown })
-        run(orca.plugin.request('todos.add', { text, parent: current.id }))
+        run(request('todos.add', { text, parent: current.id }))
         break
       }
       case 'set-theme':
@@ -2342,7 +2348,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         paletteTag = null
         if (tag && isTagColor(value)) {
           colors = { ...colors, [tag]: value }
-          run(orca.plugin.request('tags.setColor', { tag, color: value }))
+          run(request('tags.setColor', { tag, color: value }))
         }
         render()
         break
@@ -2362,7 +2368,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         if (todo) {
           todos = todos.filter((t) => t.id !== todo.id)
           render()
-          run(orca.plugin.request('todos.remove', { id: todo.id }))
+          run(request('todos.remove', { id: todo.id }))
         }
         break
       case 'filter':
@@ -2383,7 +2389,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         confirmingClear = false
         todos = todos.filter((t) => !ids.includes(t.id))
         render()
-        run(orca.plugin.request('todos.clearDone', { ids }))
+        run(request('todos.clearDone', { ids }))
         break
       }
       case 'delete-none':
@@ -2402,7 +2408,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
           .filter((t) => !gone.has(t.id))
           .map((t) => (t.parentId && gone.has(t.parentId) ? { ...t, parentId: null } : t))
         render()
-        run(orca.plugin.request('todos.removeAll', { scope: 'none' }))
+        run(request('todos.removeAll', { scope: 'none' }))
         break
       }
       case 'search':
@@ -2420,7 +2426,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         break
       case 'session-open': {
         const key = target.dataset.key
-        if (todo && key) run(orca.plugin.request('sessions.open', { id: todo.id, key }))
+        if (todo && key) run(request('sessions.open', { id: todo.id, key }))
         break
       }
       case 'session-unlink': {
@@ -2431,7 +2437,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
           todos = next.todos
           render()
         }
-        run(orca.plugin.request('todos.unlinkSession', { id: todo.id, key }))
+        run(request('todos.unlinkSession', { id: todo.id, key }))
         break
       }
       case 'session-start': {
@@ -2439,7 +2445,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         if (!todo || !place || startingId) break
         startingId = todo.id
         render()
-        const started = orca.plugin.request('todos.start', { id: todo.id, workspaceId: place.id, agent: ui.agent, ...(place.computer ? { computer: place.computer } : {}) })
+        const started = request('todos.start', { id: todo.id, workspaceId: place.id, agent: ui.agent, ...(place.computer ? { computer: place.computer } : {}) })
         run(
           started.finally(() => {
             startingId = null
@@ -2454,7 +2460,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         break
       }
       case 'expand':
-        run(orca.plugin.request('board.open'))
+        run(request('board.open'))
         break
       case 'issues':
         openPage('issues')
@@ -2539,7 +2545,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         askAgents({ paused: value === 'on' })
         break
       case 'agents-retry':
-        if (todo) run(orca.plugin.request('agents.retry', { id: todo.id }).then(() => reloadTodos()))
+        if (todo) run(request('agents.retry', { id: todo.id }).then(() => reloadAll()))
         break
       case 'set-column':
         if (isStatus(value)) saveColumns({ ...columns, hidden: isShown(columns, value) ? [...columns.hidden, value] : columns.hidden.filter((s) => s !== value) })
@@ -2562,7 +2568,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         connectTyped()
         break
       case 'issues-disconnect':
-        if (value) run(orca.plugin.request('issues.disconnect', { id: value }), () => (reloadTodos(), lookForRepos()))
+        if (value) run(request('issues.disconnect', { id: value }), () => (reloadAll(), lookForRepos()))
         break
       case 'copy-command':
         if (value) {
@@ -2656,14 +2662,14 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         closeDetails()
         break
       case 'file-open':
-        if (todo) run(orca.plugin.request('todos.openFile', { id: todo.id }))
+        if (todo) run(request('todos.openFile', { id: todo.id }))
         break
       case 'problems-show':
         problemsShown = !problemsShown
         render()
         break
       case 'problem-open':
-        if (target.dataset.tag && value) run(orca.plugin.request('files.open', { project: target.dataset.tag, file: value }))
+        if (target.dataset.tag && value) run(request('files.open', { project: target.dataset.tag, file: value }))
         break
       case 'conflict-mine':
       case 'conflict-file':
@@ -2671,7 +2677,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         // Gone at once; the storage echo brings the to-do as resolved.
         delete conflicts[todo.id]
         render()
-        run(orca.plugin.request('todos.resolveConflict', { id: todo.id, use: target.dataset.action === 'conflict-mine' ? 'mine' : 'file' }))
+        run(request('todos.resolveConflict', { id: todo.id, use: target.dataset.action === 'conflict-mine' ? 'mine' : 'file' }))
         break
       case 'file-move':
         if (todo) moveToFile(todo)
@@ -2710,7 +2716,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         if (target.dataset.tag && target.dataset.value) importTodoTxt(target.dataset.tag, target.dataset.value)
         break
       case 'make-list':
-        if (target.dataset.tag && target.dataset.value) run(orca.plugin.request('projects.makeList', { name: target.dataset.tag, file: target.dataset.value }))
+        if (target.dataset.tag && target.dataset.value) run(request('projects.makeList', { name: target.dataset.tag, file: target.dataset.value }))
         break
       case 'copy-convert':
         copyConvert()
@@ -2762,7 +2768,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const project = scope.startsWith('project:') ? scope.slice('project:'.length) : null
     // The Backlog tab adds to the backlog.
     const status = layoutNow() === 'list' && ui.filter === 'backlog' ? 'backlog' : 'ready'
-    run(orca.plugin.request('todos.add', { text, project, status }))
+    run(request('todos.add', { text, project, status }))
   })
 
   searchInput.addEventListener('input', () => {
@@ -2881,7 +2887,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         field.value = ''
         field.blur()
       } else if (event.key === 'Enter' && !event.isComposing && field.value.trim()) {
-        run(orca.plugin.request('todos.add', { text: field.value, parent: todo.id }))
+        run(request('todos.add', { text: field.value, parent: todo.id }))
         field.value = ''
       }
       return
@@ -3190,7 +3196,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   function setParent(id: string, parent: string | null): void {
     todos = todos.map((t) => (t.id === id ? { ...t, parentId: parent, updatedAt: Date.now() } : t))
     render()
-    run(orca.plugin.request('todos.update', { id, parent }))
+    run(request('todos.update', { id, parent }))
   }
 
   /** The item a drop at `y` lands before; null for the end. */
@@ -3266,7 +3272,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       todos = moved.todos
       render()
     }
-    run(orca.plugin.request('todos.move', { id, status, beforeId }))
+    run(request('todos.move', { id, status, beforeId }))
   })
   document.addEventListener('dragend', () => {
     dragId = null
@@ -3277,6 +3283,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   // External changes wait for our in-flight writes (see `run`), so nothing flips back.
   orca.storage.onDidChange(({ key }) => {
+    stored.stale(key)
     // Only the to-dos' index key; a part's write or delete is not watched.
     if (key === STORAGE_KEY || key === PROJECTS_KEY || key === FOLDER_STATUS_KEY || key === CONFLICTS_KEY || key === REFS_KEY || key === PEOPLE_KEY || key === SOURCES_KEY || key === COLUMNS_KEY || key === PILOT_KEY || key === RUNS_KEY || key.startsWith('issues.items.')) {
       if (pending > 0) staleWhilePending = true
@@ -3307,8 +3314,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   function loadFollow(): void {
     const key = focusKey
     if (key === undefined || followed?.key === key) return
-    orca.plugin
-      .request('workspaces.list')
+    request('workspaces.list')
       .catch(() => null)
       .then((result) => {
         if (key !== focusKey) return
@@ -3327,7 +3333,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   /** Follow workspace picked or left in the other view: this one goes along, with its fixed scope. */
   async function syncFollow(): Promise<void> {
-    const stored = parseUi(await orca.storage.get(UI_KEY))
+    const stored = parseUi(await storage.get(UI_KEY))
     if (stored.follow === ui.follow) return
     ui = { ...ui, follow: stored.follow, scope: stored.scope }
     loadFollow()
@@ -3335,9 +3341,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
 
   async function start(): Promise<void> {
-    ui = parseUi(await orca.storage.get(UI_KEY))
+    ui = parseUi(await storage.get(UI_KEY))
     loadFollow()
-    colors = parseTagColors(await orca.storage.get(TAG_COLORS_KEY))
+    colors = parseTagColors(await storage.get(TAG_COLORS_KEY))
     notesEnabled = (await orca.settings.get(NOTES_SETTING)) !== false
     await loadTodos()
     lookNow()
@@ -3346,7 +3352,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     void loadVersion()
     loadShare()
     // A fresh install opens the setup once; the worker decides and keeps the flag.
-    if (mode === 'panel' && fieldsOf(await orca.plugin.request('guide.firstRun').catch(() => null)).show === true) openPage('setup')
+    if (mode === 'panel' && fieldsOf(await request('guide.firstRun').catch(() => null)).show === true) openPage('setup')
   }
 
   start().catch((error: unknown) => showError(error instanceof Error ? error.message : 'Could not load the to-dos.'))

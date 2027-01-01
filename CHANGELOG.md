@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.7.1] - 2027-01-01
+
+### Fixed
+
+- **Too many panel requests**: several quick changes in a row could hit Orca's limit, and the last one was refused. The board now reads only what changed, and a change that still meets the limit waits and is sent again.
+
 ## [0.7.0] - 2027-01-01
 
 ### Added
