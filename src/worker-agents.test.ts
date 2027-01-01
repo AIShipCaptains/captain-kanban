@@ -10,11 +10,12 @@ let workers: TestWorker[] = []
 let root = ''
 /** What Orca's own command line was asked. */
 let ran: (readonly string[])[] = []
-tools.run = async (tool, args) => (tool === 'orca' && ran.push(args), { ok: true, missing: false, out: '', err: '' })
+const real = tools.run
 afterEach(async () => {
   for (const w of workers) await w.deactivate()
   workers = []
   ran = []
+  tools.run = real
   if (root) await rm(root, { recursive: true, force: true })
   root = ''
 })
@@ -22,6 +23,8 @@ afterEach(async () => {
 type Made = { name: string; prompt: string; projectId: string }
 /** One computer with the Git project `web`; each workspace made there is listed from then on. */
 const computer = (options: { fail?: string; open?: boolean; disk?: string; unnamed?: boolean; storage?: Record<string, unknown> } = {}): MockHost => {
+  // Set for each computer: other test files put the real one back after every test.
+  tools.run = async (tool, args) => (tool === 'orca' && ran.push(args), { ok: true, missing: false, out: '', err: '' })
   const rows: unknown[] = options.open ? [{ id: 'main', kind: 'worktree', name: 'main', project: 'web', projectId: 'p1', path: '/nowhere/web', branch: 'relaunch', hostId: null }] : []
   let n = 0
   return mockHost({

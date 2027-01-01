@@ -85,7 +85,8 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
 
   /** Puts a new workspace under the project's main one in Orca's sidebar. Plugins have no call for it, so Orca's own command line does it; without it the workspace stays where it is. */
   const nest = async (path: string, under: string): Promise<void> => {
-    if (!path.startsWith('/') || !under.startsWith('/') || path === under) return
+    const absolute = /^(?:\/|[A-Za-z]:[\\/])/
+    if (!absolute.test(path) || !absolute.test(under) || path === under) return
     const ran = await tools.run('orca', ['worktree', 'set', '--environment', 'local', '--worktree', `path:${path}`, '--parent-worktree', `path:${under}`, '--json'])
     if (!ran.ok) orca.log('Could not put the workspace under its project.')
   }
