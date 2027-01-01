@@ -32,6 +32,7 @@ import {
   menuHtml,
   priorityItems,
   priorityMenuHtml,
+  sizeMenuHtml,
   scopeItems,
   scopePickerHtml,
   FOLLOW_WORKSPACE,
@@ -104,7 +105,7 @@ const selectedPicks = (html: string): string[] =>
 test('links show as chips that open on a click: one on a row, all in the details', () => {
   const links = ['https://github.com/acme/web/pull/7', 'https://github.com/acme/web', 'https://docs.dev/guide']
   const row = listHtml([todo({ id: 'a', links })], 'active', '', 'any', {})
-  assert.deepEqual(actions(row), ['toggle', 'open', 'link', 'cycle'])
+  assert.deepEqual(actions(row), ['toggle', 'open', 'link', 'chat', 'cycle'])
   assert.match(row, /data-action="link" data-href="https:\/\/github.com\/acme\/web\/pull\/7"[^>]*>.*<span>web#7<\/span>/)
   assert.match(row, /class="more"[^>]*>\+1</, 'the repository itself is left to the details')
   const issue = 'https://gitlab.acme.dev/a/web/-/work_items/4'
@@ -117,7 +118,7 @@ test('links show as chips that open on a click: one on a row, all in the details
 
 test('a row ticks only from its box, opens details from its title, drags, and has no delete', () => {
   const html = listHtml([todo({ id: 'a', title: 'Fix login', tags: ['auth'], priority: 'high' })], 'active', '', 'any', {})
-  assert.deepEqual(actions(html), ['toggle', 'open', 'cycle'])
+  assert.deepEqual(actions(html), ['toggle', 'open', 'chat', 'cycle'])
   assert.match(html, /class="row" data-color="yellow" draggable="true" data-drag-id="a"/)
   assert.match(html, /role="checkbox" aria-checked="false" data-status="ready" aria-label="Fix login"/)
   assert.match(html, /data-action="open"[^>]*><span class="title-text">Fix login<\/span>/)
@@ -489,7 +490,7 @@ const panel = (over: Partial<AgentPanel>): AgentPanel => ({
 test('the newest session shows as a chip that opens it, inside the row title and on cards', () => {
   const t = todo({ id: 'a', sessions: [session({}), session({ terminalId: 'term_0', state: 'done' })] })
   const row = listHtml([t], 'active', '', 'any', {})
-  assert.deepEqual(actions(row), ['toggle', 'open', 'session-open', 'cycle'])
+  assert.deepEqual(actions(row), ['toggle', 'open', 'session-open', 'chat', 'cycle'])
   assert.match(row, /<span class="title-text">x<\/span><span class="session-chip" data-action="session-open" data-id="a" data-key="term_1"/)
   assert.match(row, /<span class="agent-dot is-working"[^>]*><\/span><span class="session-agent">Claude<\/span><span class="session-where">· web<\/span>/)
   assert.match(row, /title="Claude: Working in web · feat\/login\. Click to open\."/)
@@ -574,7 +575,7 @@ test('details: Send to session lists running agents with their state and place; 
 
 test('refs: muted on rows and cards, a copy chip in the details', () => {
   const t = todo({ id: 'a', ref: 'WEB-12', title: 'Fix login' })
-  assert.match(listHtml([t], 'active', '', 'any', {}), /<\/button><span class="row-ref">WEB-12<\/span>\n  <button class="prio"/)
+  assert.match(listHtml([t], 'active', '', 'any', {}), /<\/button><span class="row-end"><span class="row-ref">WEB-12<\/span><button class="card-tool chat-tool"[^]*?<\/button><\/span>\n  <button class="prio"/)
   assert.match(boardHtml([t], '', 'any', {}), /<p class="card-title"><span>Fix login<\/span><\/p><span class="card-ref">WEB-12<\/span><span class="card-tools">/)
   assert.ok(!listHtml([todo({})], 'active', '', 'any', {}).includes('row-ref'), 'no ref yet, nothing shown')
   assert.match(detailsHtml(t, 'panel'), /<div class="d-nav"><button class="back"[^]*<\/button><span id="d-ref" class="d-ref"><\/span><\/div>/)
@@ -1021,7 +1022,7 @@ test('rows: the parent label and sub-issue chip stay outside the title, whose ch
   assert.match(title, /class="project"[^]*class="label"/, 'project and labels wrap away inside the title')
   assert.ok(!title.includes('sub-chip') && !title.includes('parent-label'), 'kept chips are not in the title')
   assert.match(parentRow, /<\/button><span class="row-kin"[^>]*><span class="sub-chip"[^]*<span class="links">[^]*<span class="row-ref">WEB-1<\/span>/, 'then the links (dropped when narrow), then the ref')
-  assert.match(rowOf(flat, 'k'), /<\/button><span class="row-kin"[^>]*><span class="parent-label"[^>]*>↳ WEB-1<\/span><\/span><span class="row-ref">/)
+  assert.match(rowOf(flat, 'k'), /<\/button><span class="row-kin"[^>]*><span class="parent-label"[^>]*>↳ WEB-1<\/span><\/span><span class="row-end"><span class="row-ref">/)
 
   const nested = listHtml([parent, kid], 'all', '', 'any', {}, true, new Map(), {}, true)
   const flatKid = rowOf(flat, 'k').replace('class="row"', 'class="row is-child"').replace(/<span class="row-kin"[^>]*><span class="parent-label"[^>]*>[^<]*<\/span><\/span>/, '')
@@ -1290,4 +1291,13 @@ test('info: the version, help and AI Ship Captains, every link to a fixed https 
   assert.ok(hrefs.length >= 8)
   for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/(AIShipCaptains\/captain-kanban|0xskars\/todo-kanso))[^?]*$/)
   assert.match(html, /Based on .*Todo Kanso<\/a> by 0xskars/)
+})
+
+test('the size menu counts each size in the tab, and the note names both filters', () => {
+  const list = [todo({ id: 'a', size: 'm' }), todo({ id: 'b', size: 'm', status: 'done' }), todo({ id: 'c' })]
+  const open = sizeMenuHtml(list, 'active', 'm', true, 0)
+  assert.deepEqual(picks(open), ['any', 'xs', 's', 'm', 'l', 'xl', 'none'].map((s) => `size:${s}`))
+  assert.deepEqual(selectedPicks(open), ['m'])
+  assert.match(open, /data-value="m">.*?Medium<\/span><span class="menu-hint">1</s)
+  assert.match(filterNoteHtml(1, 3, 'high', 'm'), /Only <strong>High<\/strong> and <strong>Size M<\/strong> · 1 of 3/)
 })

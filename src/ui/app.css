@@ -894,21 +894,85 @@ html.dark[data-appearance='auto'] [data-color] {
 
 .size {
   display: inline-grid;
-  place-items: center;
   flex: none;
-  min-width: 24px;
-  height: 20px;
-  padding: 0 5px;
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  color: var(--text-2);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
+}
+
+.size svg,
+.size-pick svg {
+  display: block;
+  width: 27px;
+  height: 23px;
+  overflow: visible;
+}
+
+:is(.size, .size-pick) path {
+  fill: var(--c-bg);
+  stroke: var(--c-dot);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+:is(.size, .size-pick) text {
+  stroke: none;
+  fill: var(--c-fg);
+  font: 700 10.5px/1 'Archivo', sans-serif;
+  letter-spacing: -0.2px;
 }
 
 .row .size {
   margin-right: 4px;
+}
+
+.menu-list .size svg {
+  width: 21px;
+  height: 18px;
+}
+
+.size-pick {
+  padding: 2px 4px;
+  border-radius: 7px;
+}
+
+.size-pick svg {
+  width: 31px;
+  height: 27px;
+}
+
+.size-pick.is-off path {
+  fill: transparent;
+  stroke: var(--border-strong);
+}
+
+.size-pick.is-off text {
+  fill: var(--text-3);
+}
+
+.size-pick.is-off:hover {
+  background: var(--hover);
+}
+
+/* A row's address gives way to the chat button while the row is pointed at. */
+.row-end {
+  display: grid;
+  flex: none;
+  align-items: center;
+}
+
+.row-end > * {
+  grid-area: 1 / 1;
+}
+
+.row-end .chat-tool {
+  justify-self: center;
+  opacity: 0;
+}
+
+.row:is(:hover, :focus-within) .row-end .chat-tool {
+  opacity: 1;
+}
+
+.row:is(:hover, :focus-within) .row-end .row-ref {
+  opacity: 0;
 }
 
 .is-done .size {
@@ -4869,7 +4933,11 @@ html[data-icons='filled'] .icon-sample:not([data-icons='filled']) .can-fill {
   margin-left: 6px;
 }
 
-.card-foot .whos {
+.card-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
 }
 
@@ -5486,18 +5554,36 @@ html[data-icons] svg.site-mark path {
   top: -3px;
   right: -5px;
   display: flex;
-  gap: 2px;
-  padding-left: 6px;
+  flex-direction: column;
   border-radius: 6px;
   background: var(--card-hover);
   opacity: 0;
   pointer-events: none;
 }
 
+.card-tools .card-tool {
+  height: 21px;
+}
+
+/* Without a line of labels the column would reach the people: they make room. */
+.card:not(:has(.card-meta)) .card-foot {
+  padding-right: 22px;
+}
+
+/* Only a title: too low for a column. */
+.card:not(:has(.card-meta, .card-foot)) .card-tools {
+  flex-direction: row;
+  padding-left: 6px;
+}
+
 .card:hover .card-tools,
 .card:focus-within .card-tools {
   opacity: 1;
   pointer-events: auto;
+}
+
+.card:is(:hover, :focus-within) .card-head .card-ref {
+  opacity: 0;
 }
 
 .card.is-done:hover .card-tools {
@@ -5697,9 +5783,15 @@ html[data-look='notes'] .card-title {
   letter-spacing: 0;
 }
 
-html[data-look='notes'] :is(.card, .row) :is(.chip, .label, .size) {
+html[data-look='notes'] :is(.card, .row) .label {
   background: rgba(255, 255, 255, 0.5);
   color: #1f1e1b;
+}
+
+/* Priority and size keep their colour on paper, in the light and the dark theme. */
+html[data-look='notes'] :is(.card, .row) :is(.chip, .size) {
+  --c-bg: color-mix(in srgb, var(--c-dot) 45%, #fff);
+  --c-fg: color-mix(in srgb, var(--c-dot) 35%, #1f1e1b);
 }
 
 html[data-look='notes'] :is(.card, .row).is-done {

@@ -581,3 +581,10 @@ test('sizes: read from quick add, patches, storage and search', () => {
   assert.equal('size' in parseTodos([{ ...added, size: 'huge' }])[0], false)
   assert.deepEqual(ids(visibleTodos([added, { ...added, id: 'b', size: 's' }], 'all', '~l')), ['a'])
 })
+
+test('the size filter works alone and with the priority filter', () => {
+  const list = [todo({ id: 'a', size: 'm', priority: 'high' }), todo({ id: 'b', size: 'm' }), todo({ id: 'c' })]
+  assert.deepEqual(ids(visibleTodos(list, 'all', '', 'any', 'm')), ['a', 'b'])
+  assert.deepEqual(ids(visibleTodos(list, 'all', '', 'high', 'm')), ['a'])
+  assert.deepEqual(ids(visibleTodos(list, 'all', '', 'any', 'none')), ['c'])
+})

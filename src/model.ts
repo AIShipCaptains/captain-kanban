@@ -91,6 +91,7 @@ export const TEXT_MAX = 20_000
 export type Filter = 'active' | 'backlog' | 'done' | 'all'
 
 export type PriorityFilter = 'any' | Priority | 'none'
+export type SizeFilter = 'any' | Size | 'none'
 
 const PRIORITY_WORDS: Record<string, Priority> = {
   high: 'high',
@@ -503,6 +504,8 @@ export function matchesPriority(todo: Todo, priority: PriorityFilter): boolean {
   return (todo.priority ?? 'none') === priority
 }
 
+export const matchesSize = (todo: Todo, size: SizeFilter): boolean => size === 'any' || (todo.size ?? 'none') === size
+
 export function matchesStatus(todo: Todo, filter: Filter): boolean {
   if (filter === 'all') return true
   if (filter === 'active') return active.includes(todo.status)
@@ -513,13 +516,14 @@ export function visibleTodos(
   todos: readonly Todo[],
   filter: Filter,
   query: string,
-  priority: PriorityFilter = 'any'
+  priority: PriorityFilter = 'any',
+  only: SizeFilter = 'any'
 ): Todo[] {
   const q = query.trim().toLowerCase().replace(/^#/, '')
   const size = sizeWord(q)
   return todos
     .filter((t) => {
-      if (!matchesStatus(t, filter) || !matchesPriority(t, priority)) return false
+      if (!matchesStatus(t, filter) || !matchesPriority(t, priority) || !matchesSize(t, only)) return false
       if (!q) return true
       if (size) return t.size === size
       return (

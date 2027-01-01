@@ -27,6 +27,7 @@ import {
   SIZES,
   type Priority,
   type Size,
+  type SizeFilter,
   type PriorityFilter,
   type Session,
   type Status,
@@ -150,9 +151,15 @@ export const priorityChip = (priority: Priority | null): string =>
     ? `<span class="chip" data-color="${esc(PRIORITY_COLOR[priority])}">${esc(PRIORITY_NAME[priority])}</span>`
     : '<span class="chip-none">—</span>'
 
-/** Outlined, so it never reads as a priority. */
+/** Green to red: the bigger, the hotter. */
+export const SIZE_COLOR: Record<Size, TagColor> = { xs: 'green', s: 'teal', m: 'yellow', l: 'orange', xl: 'red' }
+
+const shirt = (size: Size): string =>
+  `<svg viewBox="0 0 30 26" aria-hidden="true"><path d="M10.5 2C11.6 4.9 18.4 4.9 19.5 2L28 5.8 25.6 12 23 11V22.5A1.5 1.5 0 0 1 21.5 24H8.5A1.5 1.5 0 0 1 7 22.5V11L4.4 12 2 5.8Z"/><text x="15" y="17.6" text-anchor="middle">${size.toUpperCase()}</text></svg>`
+
+/** A T-shirt with its size on it, so it never reads as a priority. */
 export const sizeChip = (size: Size | undefined): string =>
-  size ? `<span class="size" title="Size: ${SIZE_NAME[size]}">${size.toUpperCase()}</span>` : ''
+  size ? `<span class="size" role="img" aria-label="Size: ${SIZE_NAME[size]}" title="Size: ${SIZE_NAME[size]}" data-color="${SIZE_COLOR[size]}">${shirt(size)}</span>` : ''
 
 export function progressHtml(todo: Todo): string {
   const { done, total } = todoChecklist(todo)
@@ -293,7 +300,7 @@ function rowHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: bool
   const kin = (child ? '' : parentLabelHtml(family.parent)) + subChipHtml(family.subs)
   return `<div class="row${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}${child ? ' is-child' : ''}" data-color="${esc(noteColor(todo, projectColors))}" draggable="true" data-drag-id="${id}">
   ${statusIcon(todo)}
-  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${refHtml(todo, 'row-ref')}${sizeChip(todo.size)}
+  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}<span class="row-end">${refHtml(todo, 'row-ref')}${chatButton(todo)}</span>${sizeChip(todo.size)}
   <button class="prio" type="button" data-action="cycle" data-id="${id}" aria-label="Priority ${name}, change" title="Priority: ${name} (click to change)"${isDone(todo) ? ' disabled' : ''}>${priorityChip(todo.priority)}</button>
 </div>`
 }
@@ -395,10 +402,13 @@ export function tabsHtml(todos: readonly Todo[], current: Filter): string {
     .join('')
 }
 
-/** Empty when no priority filter is on. */
-export function filterNoteHtml(shown: number, total: number, priority: PriorityFilter): string {
-  if (priority === 'any') return ''
-  return `<span>Only <strong>${esc(PRIORITY_NAME[priority])}</strong> · ${shown} of ${total}</span><button class="text-btn" type="button" data-action="clear-priority">Clear filter</button>`
+const sizeName = (size: Size | 'none'): string => (size === 'none' ? 'No size' : SIZE_NAME[size])
+
+/** Empty when no priority or size filter is on. */
+export function filterNoteHtml(shown: number, total: number, priority: PriorityFilter, size: SizeFilter = 'any'): string {
+  const only = [...(priority === 'any' ? [] : [PRIORITY_NAME[priority]]), ...(size === 'any' ? [] : [size === 'none' ? 'No size' : `Size ${size.toUpperCase()}`])]
+  if (!only.length) return ''
+  return `<span>Only ${only.map((name) => `<strong>${esc(name)}</strong>`).join(' and ')} · ${shown} of ${total}</span><button class="text-btn" type="button" data-action="clear-priority">Clear filter</button>`
 }
 
 export function priorityItems(todos: readonly Todo[], current: Filter): MenuItem[] {
@@ -429,6 +439,25 @@ export function priorityMenuHtml(
   return menuHtml('priority', label, priorityItems(todos, current), priority, open, active, `priority${priority === 'any' ? '' : ' is-on'}`, 'Priority filter')
 }
 
+/** Like the priority menu, for sizes; a chosen one shows as its T-shirt. */
+export function sizeItems(todos: readonly Todo[], current: Filter): MenuItem[] {
+  const inTab = todos.filter((t) => matchesStatus(t, current))
+  return [
+    { value: 'any', label: 'Any size' },
+    ...[...SIZES, 'none' as const].map((s) => ({
+      value: s,
+      label: sizeName(s),
+      hint: String(inTab.filter((t) => (t.size ?? 'none') === s).length),
+      mark: s === 'none' ? '<span class="menu-dot" data-color="gray"></span>' : sizeChip(s)
+    }))
+  ]
+}
+
+export function sizeMenuHtml(todos: readonly Todo[], current: Filter, size: SizeFilter, open: boolean, active: number): string {
+  const label = size === 'any' ? 'Size' : size === 'none' ? '<span class="chip" data-color="gray">No size</span>' : sizeChip(size)
+  return menuHtml('size', label, sizeItems(todos, current), size, open, active, `priority size-menu${size === 'any' ? '' : ' is-on'}`, 'Size filter')
+}
+
 const empty = (title: string, hint: string, more = ''): string =>
   `<div class="empty"><p class="empty-title">${esc(title)}</p><p class="empty-hint">${esc(hint)}</p>${more}</div>`
 
@@ -444,12 +473,14 @@ export function listHtml(
   projectColors: Colors = {},
   nested = false,
   all: readonly Todo[] = todos,
-  connect: string | null = null
+  connect: string | null = null,
+  size: SizeFilter = 'any'
 ): string {
-  const shown = visibleTodos(placed(todos, leaving), current, query, priority)
+  const shown = visibleTodos(placed(todos, leaving), current, query, priority, size)
   if (shown.length === 0) {
     const q = query.trim()
     if (q) return empty('No matches', `Nothing matches “${q}”.`)
+    if (size !== 'any') return empty(priority === 'any' ? `No to-dos ${size === 'none' ? 'without a size' : `of size ${size.toUpperCase()}`}` : 'No to-dos with both filters', 'Clear the filter to see the rest.')
     if (priority !== 'any') {
       const what = priority === 'none' ? 'without a priority' : `with ${PRIORITY_NAME[priority]} priority`
       return empty(`No to-dos ${what}`, 'Clear the filter to see the rest.')
@@ -487,32 +518,36 @@ export function listHtml(
     .join('')
 }
 
+const CHAT_ICON = icon16('<path class="can-fill" d="M3.5 2.5h9A1.5 1.5 0 0 1 14 4v6a1.5 1.5 0 0 1-1.5 1.5H7L4 14v-2.5h-.5A1.5 1.5 0 0 1 2 10V4a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M5.5 7h5M8.5 5l2 2-2 2"/>')
 const OPEN_ICON = icon16('<path d="M9.5 3H13v3.5M13 3 7.5 8.5M11.5 9.5V12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V6A1.5 1.5 0 0 1 4 4.5h2.5"/>')
 const COPY_ICON = icon16('<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5"/><path d="M10.5 3.2H4.7a1.5 1.5 0 0 0-1.5 1.5v5.8"/>')
 const COPIED_ICON = icon16('<path d="M3.5 8.5 6.5 11.5 12.5 5"/>')
 
-/** Over the card's address while the card is pointed at: to its issue, and its number and name as text. */
+/** Copies the to-do and puts it in the agent's chat, for the user to finish and send. */
+const chatButton = (todo: Todo): string =>
+  `<button class="card-tool chat-tool" type="button" data-action="chat" data-id="${esc(todo.id)}" aria-label="Copy it to the agent’s chat" title="Copy it to the agent’s chat"><span class="copy-idle">${CHAT_ICON}</span><span class="copy-done">${COPIED_ICON}</span></button>`
+
+/** Over the card's address while the card is pointed at: into the agent's chat, to its issue, and its number and name as text. */
 function cardToolsHtml(todo: Todo): string {
   const issue = issueLink(todo.links)
   const name = issue?.site === 'gitlab' ? 'GitLab' : issue?.site === 'github' ? 'GitHub' : 'the browser'
   const open = issue ? `<button class="card-tool" type="button" data-action="link" data-href="${esc(issue.href)}" aria-label="Open the issue on ${name}" title="Open ${esc(issue.number)} on ${name}">${OPEN_ICON}</button>` : ''
-  return `<span class="card-tools">${open}<button class="card-tool" type="button" data-action="copy-card" data-id="${esc(todo.id)}" aria-label="Copy the number and name" title="Copy “${esc(cardText(todo))}”"><span class="copy-idle">${COPY_ICON}</span><span class="copy-done">${COPIED_ICON}</span></button></span>`
+  return `<span class="card-tools">${chatButton(todo)}${open}<button class="card-tool" type="button" data-action="copy-card" data-id="${esc(todo.id)}" aria-label="Copy the number and name" title="Copy “${esc(cardText(todo))}”"><span class="copy-idle">${COPY_ICON}</span><span class="copy-done">${COPIED_ICON}</span></button></span>`
 }
 
 /** A note's colour on Sticky notes: its project's, else yellow. */
 const noteColor = (todo: Todo, colors: Colors): string => (todo.project ? tagColor(todo.project.toLowerCase(), colors) : 'yellow')
 
-/** Title; then parent, project, priority, size and labels; then a quiet line of progress, sub-issues, links and the agent session. */
+/** Title; then parent, project and labels; then a quiet line of progress, sub-issues, links and the agent session, with priority, size and people at its end. */
 function cardHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boolean, projectColors: Colors, family: Family): string {
   const id = esc(todo.id)
   const meta = [
     parentLabelHtml(family.parent),
     showProject && todo.project ? projectChip(todo.project, projectColors) : '',
-    todo.priority ? priorityChip(todo.priority) : '',
-    sizeChip(todo.size),
     labelsHtml(todo, colors)
   ].join('')
-  const foot = [progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button'), runChip(todo), whoHtml(todo, known)].join('')
+  const end = (todo.priority ? priorityChip(todo.priority) : '') + sizeChip(todo.size) + whoHtml(todo, known)
+  const foot = [progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button'), runChip(todo), end ? `<span class="card-end">${end}</span>` : ''].join('')
   return `<article class="card${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}" draggable="true" data-drag-id="${id}" data-action="open" data-id="${id}" tabindex="0" data-color="${esc(noteColor(todo, projectColors))}">
   <div class="card-head">${statusIcon(todo)}<p class="card-title"><span>${esc(todo.title)}</span></p>${refHtml(todo, 'card-ref')}${cardToolsHtml(todo)}</div>${meta ? `<div class="card-meta">${meta}</div>` : ''}${foot ? `<div class="card-foot">${foot}</div>` : ''}
 </article>`
@@ -526,9 +561,10 @@ export function boardHtml(
   showProject = true,
   leaving: Leaving = new Map(),
   projectColors: Colors = {},
-  all: readonly Todo[] = todos
+  all: readonly Todo[] = todos,
+  size: SizeFilter = 'any'
 ): string {
-  const shown = visibleTodos(placed(todos, leaving), 'all', query, priority)
+  const shown = visibleTodos(placed(todos, leaving), 'all', query, priority, size)
   const byId = new Map(todos.map((t) => [t.id, t]))
   return shownStatuses().map((status) => {
     const items = shown.filter((t) => t.status === status)
@@ -774,7 +810,7 @@ export function detailsSizeHtml(todo: Todo): string {
     .map((s) => {
       const on = (todo.size ?? null) === s
       const name = s ? SIZE_NAME[s] : 'No size'
-      return `<button class="chip${on ? '' : ' is-off'}" type="button" role="radio" aria-checked="${on}" aria-label="${name}" title="${name}" data-color="${s ? 'teal' : 'gray'}" data-action="set-size" data-value="${s ?? ''}">${s ? s.toUpperCase() : 'None'}</button>`
+      return `<button class="${s ? 'size-pick' : 'chip'}${on ? '' : ' is-off'}" type="button" role="radio" aria-checked="${on}" aria-label="${name}" title="${name}" data-color="${s ? SIZE_COLOR[s] : 'gray'}" data-action="set-size" data-value="${s ?? ''}">${s ? shirt(s) : 'None'}</button>`
     })
     .join('')
 }
@@ -1593,6 +1629,8 @@ export type SendNote = { text: string; error: boolean; leaving: boolean }
 
 /** What the Agent section shows besides the to-do; null lists are still loading. */
 export type AgentPanel = {
+  /** Choosing a chat to put it in, unsent. */
+  drafting?: boolean
   workspaces: readonly WorkspaceOption[] | null
   workspaceId: string | null
   agent: Agent
@@ -1669,7 +1707,7 @@ export function detailsAgentHtml(todo: Todo, p: AgentPanel, now: number): string
   )
   const send = menuHtml(
     'send-session',
-    `${SEND_ICON}${p.sending ? 'Sending…' : 'Send to session'}`,
+    `${SEND_ICON}${p.sending ? 'Sending…' : p.drafting ? 'Put it in which chat?' : 'Send to session'}`,
     runningItems(p.running ?? []),
     '',
     open('send-session'),

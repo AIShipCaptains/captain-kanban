@@ -4,6 +4,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.9.0] - 2027-01-01
+
+### Added
+
+- **Size filter**, beside Priority: see one size, or the to-dos without one. Both filters work together.
+- **Into the chat**: the speech bubble on a card or row copies the to-do and puts it in your agent's chat, without sending it. When several agents could take it, you choose.
+
+### Changed
+
+- Sizes are small T-shirts, from green (XS) to red (XL).
+- On cards, priority and size sit beside the people, and the buttons shown on pointing stand in a column.
+- On Sticky notes, priorities keep their colours: red, orange and blue.
+
 ## [0.8.0] - 2027-01-01
 
 Update every computer that shares a board together: 0.7.1 does not know sizes, and a to-do changed there loses its size.

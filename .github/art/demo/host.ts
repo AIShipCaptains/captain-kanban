@@ -158,6 +158,7 @@ const requests: Record<string, unknown> = {
     here: { name: 'relaunch', branch: 'feat/login', project: 'acme/web', computer: null, known: true }
   },
   'sessions.recent': [],
+  'todos.chat': { how: 'choose' },
   'agents.running': [
     { terminalId: 'term-claude', agent: 'claude', title: 'Ship dark mode', state: 'working', workspace: 'web', branch: 'feat/login' },
     { terminalId: 'term-codex', agent: 'codex', title: null, state: 'done', workspace: 'api', branch: 'main' }

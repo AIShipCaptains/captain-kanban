@@ -9,6 +9,7 @@ import {
   childrenOf,
   asPaste,
   handoffText,
+  readSize,
   isStatus,
   isTagColor,
   linkSession,
@@ -34,6 +35,7 @@ import {
   type AgentState,
   type Filter,
   type PriorityFilter,
+  type SizeFilter,
   type Scope,
   type Session,
   type TagColor,
@@ -340,14 +342,16 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   handle('todos.list', async (input) => {
     const repos = projectRepos(await loadProjects())
-    const { filter, priority, query, project, repo } = fields(input)
+    const { filter, priority, size, query, project, repo } = fields(input)
+    const only: SizeFilter = size === 'none' ? 'none' : ((typeof size === 'string' ? readSize(size) : null) ?? 'any')
     const scope: Scope =
       typeof project === 'string' && project ? `project:${project}` : typeof repo === 'string' && repo ? `repo:${repo}` : 'all'
     return visibleTodos(
       (await load()).filter((t) => matchesScope(t, scope, repos)),
       typeof filter === 'string' && FILTERS.includes(filter) ? (filter as Filter) : 'all',
       typeof query === 'string' ? query : '',
-      typeof priority === 'string' && PRIORITY_FILTERS.includes(priority) ? (priority as PriorityFilter) : 'any'
+      typeof priority === 'string' && PRIORITY_FILTERS.includes(priority) ? (priority as PriorityFilter) : 'any',
+      only
     )
   })
 
@@ -2078,8 +2082,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   handle('agents.running', async () => (await runningAgents()).map(({ sessionId: _, ...agent }) => agent))
 
-  /** Pastes `text` into the agent's terminal and submits it; Orca types only into the focused workspace's terminals, so another workspace's agent is shown first. */
-  const pasteInto = async (agent: Running, text: string, what: string): Promise<void> => {
+  /** Pastes `text` into the agent's terminal and, with `submit`, submits it; Orca types only into the focused workspace's terminals, so another workspace's agent is shown first. */
+  const pasteInto = async (agent: Running, text: string, what: string, submit = true): Promise<void> => {
     const context = await orca.host.call('workspace.readContext').catch(() => null)
     if (!context?.terminals.some((t) => t.id === agent.terminalId)) {
       await orca.host.call('terminal.focus', { terminalId: agent.terminalId }).catch(() => undefined)
@@ -2090,7 +2094,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (end < text.length && /[\ud800-\udbff]/.test(text[end - 1])) end--
       const { accepted } = await host(
         `send ${what} to ${agent.agent ?? 'the agent'} in ${agent.workspace}`,
-        orca.host.call('terminal.sendText', { terminalId: agent.terminalId, text: text.slice(start, end), enter: end === text.length })
+        orca.host.call('terminal.sendText', { terminalId: agent.terminalId, text: text.slice(start, end), enter: submit && end === text.length })
       )
       if (!accepted) throw Object.assign(new Error(`The terminal in ${agent.workspace} did not take the text`), { code: 'action_failed' })
       start = end
@@ -2119,6 +2123,28 @@ export default function activate(orca: OrcaWorkerApi): void {
       sessionId: agent.sessionId,
       state: 'working'
     })
+  })
+
+  /**
+   * Puts a to-do in an agent's chat for the user to finish and send: nothing is submitted and no session is linked.
+   * Without `terminalId`: the to-do's own agent, else the only one in the open workspace, else the only one running.
+   */
+  handle('todos.chat', async (input) => {
+    const todo = await todoOf(idOf(input))
+    const wanted = fields(input).terminalId
+    const [agents, context] = [await runningAgents(), await orca.host.call('workspace.readContext').catch(() => null)]
+    if (!agents.length) return { how: 'none' }
+    const near = agents.filter((a) => context?.terminals.some((t) => t.id === a.terminalId))
+    const agent =
+      wanted !== undefined
+        ? await agentIn(textOf(input, 'terminalId', 'a terminal id from agents.running'))
+        : (agents.find((a) => todo.sessions.some((s) => s.terminalId === a.terminalId)) ?? (near.length === 1 ? near[0] : agents.length === 1 ? agents[0] : undefined))
+    if (!agent) return { how: 'choose' }
+    // Text typed over an open question could answer it.
+    if (agent.state === 'blocked') throw invalid(`${agent.agent ?? 'The agent'} in ${agent.workspace} is asking you something; answer it first`)
+    await pasteInto(agent, asPaste(handoffText(todo, await fileOf(todo), await load())), 'the to-do', false)
+    await orca.host.call('terminal.focus', { terminalId: agent.terminalId }).catch(() => undefined)
+    return { how: 'pasted', agent: agent.agent, workspace: agent.workspace }
   })
 
   // Pastes a brief for converting the connected folder's files that do not parse into an agent already running in a terminal.

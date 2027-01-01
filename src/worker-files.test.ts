@@ -402,3 +402,38 @@ test('board.open opens the large view on an empty .captain/Captain board of the 
   await assert.rejects(worker.request('board.open'), invalid)
   assert.deepEqual(worker.refusals, [])
 })
+
+test('into the chat: pasted unsent to the right agent, asked when unclear, never over an open question', async () => {
+  let agents = [{ id: 't1', state: 'waiting' }]
+  let open = ['t1']
+  worker = await mountWorker(workerModule, {
+    host: mockHost({
+      results: {
+        'workspace.list': listing('/src/web'),
+        'agents.list': () => ({ agents: agents.map((a) => ({ terminalId: a.id, title: null, agent: 'claude', state: a.state, stateStartedAt: 1 })) }),
+        'workspace.readContext': () => ({ workspaceId: 'wt1', branch: 'main', displayName: 'web', terminals: open.map((id) => ({ id })) }),
+        'terminal.focus': { focused: true },
+        'terminal.sendText': { accepted: true }
+      } as never
+    })
+  })
+  const a = (await worker.request('todos.add', { text: 'Fix login +web' })) as Todo
+  const chat = async (more = {}) => ((await worker!.request('todos.chat', { id: a.id, ...more })) as { how: string }).how
+  const sent = () => worker!.host.callsOf('terminal.sendText') as { terminalId: string; enter: boolean }[]
+  assert.equal(await chat(), 'pasted')
+  assert.deepEqual(sent().map((s) => [s.terminalId, s.enter]), [['t1', false]])
+  const after = (await worker.request('todos.get', { id: a.id })) as Todo
+  assert.deepEqual([after.status, after.sessions.length], ['ready', 0], 'nothing was sent, so nothing starts')
+
+  agents = [...agents, { id: 't2', state: 'waiting' }]
+  assert.equal(await chat(), 'pasted', 'the one in the open workspace')
+  open = ['t1', 't2']
+  assert.equal(await chat(), 'choose')
+  assert.equal(await chat({ terminalId: 't2' }), 'pasted')
+  assert.equal(sent().at(-1)?.terminalId, 't2')
+  agents = [{ id: 't1', state: 'blocked' }]
+  await assert.rejects(worker.request('todos.chat', { id: a.id }), /answer it first/)
+  assert.equal(sent().length, 3)
+  agents = []
+  assert.equal(await chat(), 'none')
+})

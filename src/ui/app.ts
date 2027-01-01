@@ -28,6 +28,8 @@ import {
   workspaceKey,
   type Filter,
   type PriorityFilter,
+  type SizeFilter,
+  isSize,
   type Scope,
   type Status,
   type TagColor,
@@ -134,6 +136,8 @@ import {
   menuListHtml,
   priorityItems,
   priorityMenuHtml,
+  sizeItems,
+  sizeMenuHtml,
   projectActions,
   projectMark,
   projectMenu,
@@ -341,6 +345,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   let query = ''
   /** Not persisted; resets on a new focus. */
   let priority: PriorityFilter = 'any'
+  let size: SizeFilter = 'any'
+  /** The Send menu was opened to put the to-do in a chat, not to send it. */
+  let drafting = false
   /** The open menu and its keyboard-highlighted item. */
   let menu: { name: string; active: number } | null = null
   /** Only what is given to me; not persisted. */
@@ -561,16 +568,17 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const marks = projectColors(projects)
     const filter = listFilter()
     const priorityActive = menu?.name === 'priority' ? menu.active : null
-    paint(priorityMenu, mineHtml(mine, mine ? inScope : todos.filter((t) => matchesScope(t, scope, projectRepos(projects))), people) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
+    paint(priorityMenu, mineHtml(mine, mine ? inScope : todos.filter((t) => matchesScope(t, scope, projectRepos(projects))), people) + sizeMenuHtml(inScope, filter, size, menu?.name === 'size', menu?.name === 'size' ? menu.active : -1) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
     const note = filterNoteHtml(
-      visibleTodos(inScope, filter, query, priority).length,
+      visibleTodos(inScope, filter, query, priority, size).length,
       visibleTodos(inScope, filter, query, 'any').length,
-      priority
+      priority,
+      size
     )
     paint(filterNote, note)
     filterNote.hidden = note === ''
     board.hidden = !asBoard
-    if (asBoard) paint(board, boardHtml(inScope, query, priority, colors, showProject, leaving, marks, todos))
+    if (asBoard) paint(board, boardHtml(inScope, query, priority, colors, showProject, leaving, marks, todos, size))
     if (listView && tabs && list && foot) {
       // The panel swaps the list for the details; the board tab's details are a drawer over it.
       listView.hidden = mode === 'panel' ? !detailsView.hidden : asBoard
@@ -581,7 +589,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       // A focused project not yet connected offers a folder when it has no to-dos.
       const focused = scope.startsWith('project:') ? projects.find((p) => `project:${p.name}`.toLowerCase() === scope.toLowerCase()) : undefined
       const offer = focused && !isConnected(focused) ? focused.name : null
-      paint(list, hereHtml(here, projects, scope, linking) + offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer))
+      paint(list, hereHtml(here, projects, scope, linking) + offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer, size))
       const footer = asBoard ? '' : footHtml({ done: inScope.filter((t) => t.status === 'done').length, clearing: confirmingClear, none: scope === 'none' ? inScope.length : 0, confirmingNone: confirmingDeleteAll })
       paint(foot, footer)
       foot.hidden = footer === ''
@@ -1054,6 +1062,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
           menu,
           running,
           sending: sendingId === todo.id,
+          drafting: drafting && menu?.name === 'send-session',
           note: sendNote,
           copied: copied?.what === 'handoff' ? copied.result : null
         },
@@ -1174,6 +1183,28 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         say(error instanceof Error ? error.message : 'Could not list the running agents.', true)
       }
     )
+  }
+
+  /** Copies the to-do and puts it in an agent's chat, unsent; asks which when several run. */
+  async function chat(todo: Todo, button: HTMLElement | null, terminalId?: string): Promise<void> {
+    const file = await fileFor(todo).catch(() => null)
+    const copiedIt = await copyText(handoffText(todo, file?.path ?? null, todos))
+    const then = copiedIt ? ' The text is copied, so you can paste it yourself.' : ''
+    try {
+      const { how } = (await request('todos.chat', { id: todo.id, ...(terminalId ? { terminalId } : {}) })) as { how: string }
+      if (how === 'none') return showError(`No agent is running on this computer.${then}`)
+      if (how === 'choose') {
+        openDetails(todo.id)
+        if (menu?.name !== 'send-session') toggleMenu('send-session')
+        drafting = true
+        return render()
+      }
+      showError(null)
+      button?.classList.add('is-copied')
+      setTimeout(() => button?.classList.remove('is-copied'), 1400)
+    } catch (error) {
+      showError(`${(error instanceof Error ? error.message : 'Could not reach the agent').replace(/\.$/, '')}.${then}`)
+    }
   }
 
   /** Pastes the hand-off into a running agent; the worker links the session. */
@@ -2156,6 +2187,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
 
   function toggleMenu(name: string): void {
+    drafting = false
     if (menu?.name === name) {
       menu = null
     } else {
@@ -2197,9 +2229,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       confirmingDeleteAll = false
       // A new focus starts unfiltered.
       priority = 'any'
+      size = 'any'
       saveUi(pickScope(value))
       loadFollow()
       loadOffers()
+    } else if (name === 'size') {
+      size = value === 'none' || isSize(value) ? value : 'any'
     } else if (name === 'priority') {
       priority = parsePriority(value)
     } else if (name === 'pilot-runner') {
@@ -2218,7 +2253,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       if (todo) run(request('todos.linkSession', { id: todo.id, sessionId: value }))
     } else if (name === 'send-session') {
       const todo = selected()
-      if (todo) send(todo, value)
+      if (todo && drafting) void chat(todo, null, value)
+      else if (todo) send(todo, value)
+      drafting = false
     }
     render()
     if (name !== 'project') focusTrigger(name)
@@ -2421,6 +2458,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         break
       case 'clear-priority':
         priority = 'any'
+        size = 'any'
         render()
         break
       case 'menu':
@@ -2521,6 +2559,11 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
           })
         }
         break
+      case 'chat': {
+        const todo = todos.find((t) => t.id === target.dataset.id)
+        if (todo) void chat(todo, target)
+        break
+      }
       case 'copy-card': {
         const todo = todos.find((t) => t.id === target.dataset.id)
         if (!todo) break
@@ -3329,6 +3372,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         // A new focus starts unfiltered.
         if (scopeNow() !== before) {
           priority = 'any'
+          size = 'any'
           confirmingClear = false
           confirmingDeleteAll = false
         }
