@@ -93,6 +93,8 @@ const people = { me: 'Sam Reed', logins: ['sam'], list: [{ login: 'ana', name: '
 const ranOn = { computer: 'a', computerName: 'Mac Studio', workspaceId: 'w', workspace: '', branch: null, agent: 'claude', note: null, at: now - 4 * min, auto: true }
 if (seed.agents) for (const t of todos) t.status = ({ 'web-3': 'queued', 'doc-1': 'queued', 'api-2': 'doing' } as Record<string, Todo['status']>)[t.id] ?? t.status
 
+if (seed.many) for (let i = 0; i < 27; i++) todos.push({ ...todos.find((t) => t.id === 'web-3')!, id: `many-${i}`, ref: `WEB-${40 + i}`, title: `Long column ${i + 1}`, order: 100 + i })
+
 const storage: Record<string, unknown> = {
   todos: seed.fresh ? [] : todos,
   projects: seed.fresh ? [] : projects,

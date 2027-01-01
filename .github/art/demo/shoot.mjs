@@ -53,6 +53,10 @@ const SCENES = {
   'ck-info-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1050], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
   'ck-info-board': { page: 'board', size: [1280, 900], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
   'ck-tools-web': { page: 'board', ui: { scope: 'project:Web' }, size: [1280, 800], ready: '.who', steps: async (tab) => tab.hover('.card[data-drag-id="web-3"]') },
+  'ck-more': { page: 'board', size: [1480, 2700], scale: 1, many: true, ready: '.load-more', steps: still },
+  'ck-more-notes': { page: 'board', ui: { look: 'notes' }, size: [1480, 2700], scale: 1, many: true, ready: '.load-more', steps: still },
+  'ck-more-list': { page: 'panel', notesUi: { collapsed: true }, size: [300, 900], many: true, ready: '.load-more' },
+  'ck-empty-agents': { page: 'board', ui: { scope: 'project:API' }, size: [1480, 800], scale: 1, agents: 'on', ready: '.column-empty' },
   'ck-size-menu': { page: 'panel', notesUi: { collapsed: true }, size: [300, 800], steps: (tab) => tab.click('[data-menu="size"] .menu-button', '.size-menu .menu-list') },
   'ck-size-only': { page: 'board', size: [1280, 800], scale: 1, steps: async (tab) => (await tab.click('[data-menu="size"] .menu-button', '.size-menu .menu-list'), tab.click('[data-menu="size"][data-value="m"]', '.filter-note strong')) },
   'ck-row-chat': { page: 'panel', notesUi: { collapsed: true }, size: [300, 700], steps: (tab) => tab.hover('.row[data-drag-id="web-3"]') },
@@ -384,6 +388,19 @@ async function busy(tab) {
   if (error) throw new Error(error)
 }
 
+/** Pointing at a card moves nothing on it; Load more adds ten, then the rest. */
+async function still(tab) {
+  const at = () => tab.call(() => [...document.querySelectorAll('.card .card-end > *, .card .card-title')].map((e) => { const r = e.getBoundingClientRect(); return `${r.x},${r.y}` }).join(' '))
+  const before = await at()
+  await tab.hover('.card[data-drag-id="web-3"]')
+  if ((await at()) !== before) throw new Error('a card moved under the pointer')
+  const count = () => tab.call(() => document.querySelectorAll('[data-drop-status="ready"] .card').length)
+  const seen = [await count()]
+  await tab.click('.column-items[data-drop-status="ready"] .load-more')
+  seen.push(await count())
+  if (String(seen) !== '10,20') throw new Error(`Load more showed ${seen}`)
+}
+
 /** Settings › Info, scrolled to its Version row. */
 async function openVersion(tab) {
   await tab.click('[data-action="settings"]', '.settings')
@@ -585,7 +602,7 @@ async function captures(bundles, out, only = []) {
     for (const [name, scene] of Object.entries(SCENES)) {
       if (only.length && !only.includes(name)) continue
       for (const theme of THEMES) {
-        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, phone: scene.phone, columns: scene.columns, agents: scene.agents }))
+        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, phone: scene.phone, columns: scene.columns, agents: scene.agents, many: scene.many }))
         await tab.open(`${pages[scene.page]}#${seed}`, scene.size ?? PANEL, scene.scale)
         if (!scene.ready) await tab.waitFor(() => document.querySelector('[data-action="open"]'))
         else await tab.waitFor((s) => document.querySelector(s), scene.ready)

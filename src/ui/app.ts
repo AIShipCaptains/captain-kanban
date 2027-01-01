@@ -77,6 +77,8 @@ import { continueList, lineEndOffset, renderMarkdown } from './markdown'
 import {
   agentItems,
   agentName,
+  PAGE,
+  type More,
   boardHtml,
   detailsAgentHtml,
   detailsDatesHtml,
@@ -346,6 +348,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   /** Not persisted; resets on a new focus. */
   let priority: PriorityFilter = 'any'
   let size: SizeFilter = 'any'
+  /** Columns opened with Load more; resets on a new focus. */
+  let more: More = {}
   /** The Send menu was opened to put the to-do in a chat, not to send it. */
   let drafting = false
   /** The open menu and its keyboard-highlighted item. */
@@ -578,7 +582,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     paint(filterNote, note)
     filterNote.hidden = note === ''
     board.hidden = !asBoard
-    if (asBoard) paint(board, boardHtml(inScope, query, priority, colors, showProject, leaving, marks, todos, size))
+    if (asBoard) paint(board, boardHtml(inScope, query, priority, colors, showProject, leaving, marks, todos, size, more))
     if (listView && tabs && list && foot) {
       // The panel swaps the list for the details; the board tab's details are a drawer over it.
       listView.hidden = mode === 'panel' ? !detailsView.hidden : asBoard
@@ -589,7 +593,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       // A focused project not yet connected offers a folder when it has no to-dos.
       const focused = scope.startsWith('project:') ? projects.find((p) => `project:${p.name}`.toLowerCase() === scope.toLowerCase()) : undefined
       const offer = focused && !isConnected(focused) ? focused.name : null
-      paint(list, hereHtml(here, projects, scope, linking) + offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer, size))
+      paint(list, hereHtml(here, projects, scope, linking) + offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer, size, more))
       const footer = asBoard ? '' : footHtml({ done: inScope.filter((t) => t.status === 'done').length, clearing: confirmingClear, none: scope === 'none' ? inScope.length : 0, confirmingNone: confirmingDeleteAll })
       paint(foot, footer)
       foot.hidden = footer === ''
@@ -2230,6 +2234,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       // A new focus starts unfiltered.
       priority = 'any'
       size = 'any'
+      more = {}
       saveUi(pickScope(value))
       loadFollow()
       loadOffers()
@@ -2460,6 +2465,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         priority = 'any'
         size = 'any'
         render()
+        break
+      case 'more':
+        if (isStatus(value)) {
+          more = { ...more, [value]: (more[value] ?? PAGE) + PAGE }
+          render()
+        }
         break
       case 'menu':
         if (value) toggleMenu(value)
@@ -2816,6 +2827,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const project = scope.startsWith('project:') ? scope.slice('project:'.length) : null
     // The Backlog tab adds to the backlog.
     const status = layoutNow() === 'list' && ui.filter === 'backlog' ? 'backlog' : 'ready'
+    // It lands at the end, so the column opens to show it.
+    more = { ...more, [status]: Infinity }
     run(request('todos.add', { text, project, status }))
   })
 
@@ -3295,7 +3308,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     event.preventDefault()
     clearDropMarks()
     const before = dropTarget(zone, event.clientY)
-    if (before) before.classList.add('drop-before')
+    const mark = before ?? zone.querySelector('.load-more')
+    if (mark) mark.classList.add('drop-before')
     else zone.classList.add('drop-end')
   })
   document.addEventListener('drop', (event) => {
@@ -3313,7 +3327,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (!zone || !id || !status) return
     event.preventDefault()
     release(id)
-    const beforeId = dropTarget(zone, event.clientY)?.dataset.dragId ?? null
+    const beforeId = dropTarget(zone, event.clientY)?.dataset.dragId ?? zone.querySelector<HTMLElement>('.load-more')?.dataset.next ?? null
     clearDropMarks()
     const moved = moveTodo(todos, id, status, beforeId, Date.now())
     if (moved) {
@@ -3373,6 +3387,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         if (scopeNow() !== before) {
           priority = 'any'
           size = 'any'
+          more = {}
           confirmingClear = false
           confirmingDeleteAll = false
         }

@@ -1301,3 +1301,21 @@ test('the size menu counts each size in the tab, and the note names both filters
   assert.match(open, /data-value="m">.*?Medium<\/span><span class="menu-hint">1</s)
   assert.match(filterNoteHtml(1, 3, 'high', 'm'), /Only <strong>High<\/strong> and <strong>Size M<\/strong> · 1 of 3/)
 })
+
+test('load more: a long column and list group show ten, then as many as opened', () => {
+  const list = Array.from({ length: 23 }, (_, i) => todo({ id: `t${i}`, order: i }))
+  const cards = (html: string) => html.match(/data-drag-id="/g)?.length ?? 0
+  const first = boardHtml(list, '', 'any', {})
+  assert.equal(cards(first), 10)
+  assert.match(first, /data-action="more" data-value="ready" data-next="t10">Load more<span class="n">13<\/span>/)
+  assert.match(first, /<span class="n">23<\/span>/, 'the head still counts them all')
+  const open = (n: number) => boardHtml(list, '', 'any', {}, true, new Map(), {}, list, 'any', { ready: n })
+  assert.equal(cards(open(20)), 20)
+  assert.ok(!open(30).includes('load-more'))
+  assert.match(listHtml(list, 'active', '', 'any', {}), /data-next="t10">Load more/)
+})
+
+test('load more: a list never splits a to-do from its nested sub-issues', () => {
+  const list = [...Array.from({ length: 10 }, (_, i) => todo({ id: `t${i}`, order: i })), todo({ id: 'sub', parentId: 't9', order: 20 }), todo({ id: 'last', order: 30 })]
+  assert.match(listHtml(list, 'active', '', 'any', {}, true, new Map(), {}, true), /data-drag-id="sub"[^]*data-next="last">Load more<span class="n">1</)
+})

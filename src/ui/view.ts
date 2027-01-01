@@ -474,7 +474,8 @@ export function listHtml(
   nested = false,
   all: readonly Todo[] = todos,
   connect: string | null = null,
-  size: SizeFilter = 'any'
+  size: SizeFilter = 'any',
+  more: More = {}
 ): string {
   const shown = visibleTodos(placed(todos, leaving), current, query, priority, size)
   if (shown.length === 0) {
@@ -512,7 +513,11 @@ export function listHtml(
   }
   return groups
     .map((g) => {
-      const rows = g.items.map((i) => row(i.t, i.child))
+      // Never between a to-do and its nested sub-issues.
+      let limit = more[g.status] ?? PAGE
+      while (g.items[limit]?.child) limit++
+      const rows = g.items.slice(0, limit).map((i) => row(i.t, i.child))
+      if (g.items.length > limit) rows.push(moreHtml(g.status, g.items.length - limit, g.items[limit].t.id))
       return `${titled ? `<div class="group" data-color="${esc(STATUS_COLOR[g.status])}"><span class="dot"></span>${esc(STATUS_NAME[g.status])}<span class="n">${g.items.length}</span>${g.status === 'queued' ? pilotHtml() : ''}</div>` : ''}<div class="group-items" data-drop-status="${esc(g.status)}">${rows.join('')}</div>`
     })
     .join('')
@@ -538,7 +543,7 @@ function cardToolsHtml(todo: Todo): string {
 /** A note's colour on Sticky notes: its project's, else yellow. */
 const noteColor = (todo: Todo, colors: Colors): string => (todo.project ? tagColor(todo.project.toLowerCase(), colors) : 'yellow')
 
-/** Title; then parent, project and labels; then a quiet line of progress, sub-issues, links and the agent session, with priority, size and people at its end. */
+/** Title; then parent, project and labels; then a quiet line of people, priority, size, progress, sub-issues, links and the agent session. */
 function cardHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boolean, projectColors: Colors, family: Family): string {
   const id = esc(todo.id)
   const meta = [
@@ -546,12 +551,21 @@ function cardHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boo
     showProject && todo.project ? projectChip(todo.project, projectColors) : '',
     labelsHtml(todo, colors)
   ].join('')
-  const end = (todo.priority ? priorityChip(todo.priority) : '') + sizeChip(todo.size) + whoHtml(todo, known)
-  const foot = [progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button'), runChip(todo), end ? `<span class="card-end">${end}</span>` : ''].join('')
+  const end = whoHtml(todo, known) + (todo.priority ? priorityChip(todo.priority) : '') + sizeChip(todo.size)
+  const foot = [end ? `<span class="card-end">${end}</span>` : '', progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button'), runChip(todo)].join('')
   return `<article class="card${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}" draggable="true" data-drag-id="${id}" data-action="open" data-id="${id}" tabindex="0" data-color="${esc(noteColor(todo, projectColors))}">
   <div class="card-head">${statusIcon(todo)}<p class="card-title"><span>${esc(todo.title)}</span></p>${refHtml(todo, 'card-ref')}${cardToolsHtml(todo)}</div>${meta ? `<div class="card-meta">${meta}</div>` : ''}${foot ? `<div class="card-foot">${foot}</div>` : ''}
 </article>`
 }
+
+/** How many cards a column or list group shows at first, and adds with each Load more. */
+export const PAGE = 10
+/** What Load more has opened: how many a status shows, when more than PAGE. */
+export type More = Partial<Record<Status, number>>
+
+/** The end of a shortened column. `next` is the first to-do it hides, so a card dropped at the end lands before it. */
+const moreHtml = (status: Status, hidden: number, next: string): string =>
+  `<button class="load-more" type="button" data-action="more" data-value="${esc(status)}" data-next="${esc(next)}">Load more<span class="n">${hidden}</span></button>`
 
 export function boardHtml(
   todos: readonly Todo[],
@@ -562,19 +576,21 @@ export function boardHtml(
   leaving: Leaving = new Map(),
   projectColors: Colors = {},
   all: readonly Todo[] = todos,
-  size: SizeFilter = 'any'
+  size: SizeFilter = 'any',
+  more: More = {}
 ): string {
   const shown = visibleTodos(placed(todos, leaving), 'all', query, priority, size)
   const byId = new Map(todos.map((t) => [t.id, t]))
   return shownStatuses().map((status) => {
     const items = shown.filter((t) => t.status === status)
-    const cards = items.map((t) => {
+    const limit = more[status] ?? PAGE
+    const cards = items.slice(0, limit).map((t) => {
       const real = byId.get(t.id) ?? t
       return cardHtml(real, colors, showProject, real !== t, projectColors, familyOf(all, real))
     })
     return `<section class="column" aria-label="${esc(STATUS_NAME[status])}">
   <header class="column-head" data-color="${esc(STATUS_COLOR[status])}"><span class="dot"></span>${esc(STATUS_NAME[status])}<span class="n">${items.length}</span>${status === 'queued' ? pilotHtml() : ''}</header>
-  <div class="column-items" data-drop-status="${esc(status)}">${cards.join('') || `<p class="column-empty">${status === 'queued' ? 'Drop a card here and an agent starts on it' : 'Drop here'}</p>`}</div>
+  <div class="column-items" data-drop-status="${esc(status)}">${cards.join('') || `<p class="column-empty">${status === 'queued' ? 'Drop a card here to start an agent' : 'Drop here'}</p>`}${items.length > limit ? moreHtml(status, items.length - limit, items[limit].id) : ''}</div>
 </section>`
   }).join('')
 }
