@@ -404,7 +404,6 @@ test('projects show as a dot and name unless the view is focused on one; the pic
     ['project:Docs', '0'],
     ['project:Nova', '1'],
     ['none', '0'],
-    ['repo:acme/docs', '0'],
     ['repo:acme/web', '1'],
     ['manage-projects', undefined]
   ])
@@ -440,13 +439,14 @@ test('the picker drops repos only done to-dos link to, keeps linked or focused o
   const repos = (scope: 'all' | `repo:${string}`) =>
     scopeItems([done, open], scope, records).filter((i) => i.group === 'Repositories').map((i) => [i.value, i.label, i.hint, i.title])
   assert.deepEqual(repos('all'), [
-    ['repo:/Users/sam/Workspaces/agent-monitor', 'agent-monitor', '1', '/Users/sam/Workspaces/agent-monitor'],
     ['repo:acme/web', 'acme/web', '1', undefined]
-  ])
-  assert.deepEqual(repos('repo:acme/old').map((r) => r[0]), ['repo:/Users/sam/Workspaces/agent-monitor', 'repo:acme/old', 'repo:acme/web'], 'kept while in focus')
-  const linkedOnly = scopeItems([], 'all', records).filter((i) => i.group === 'Repositories')
-  assert.deepEqual(linkedOnly.map((i) => i.hint), ['0'], 'a project still links it')
-  const html = menuHtml('scope', 'x', scopeItems([done, open], 'all', records), 'all', true, -1)
+  ], 'one linked to a single project, with the same to-dos, is not listed twice')
+  assert.deepEqual(repos('repo:/Users/sam/Workspaces/agent-monitor')[0], ['repo:/Users/sam/Workspaces/agent-monitor', 'agent-monitor', '1', '/Users/sam/Workspaces/agent-monitor'])
+  assert.deepEqual(repos('repo:acme/old').map((r) => r[0]), ['repo:acme/old', 'repo:acme/web'], 'kept while in focus')
+  const elsewhere = todo({ links: ['https://github.com/acme/old/pull/3'] })
+  const more = scopeItems([open, elsewhere], 'all', [{ ...records[0], repo: 'acme/old' }]).filter((i) => i.group === 'Repositories')
+  assert.deepEqual(more.map((i) => [i.value, i.hint]), [['repo:acme/old', '2'], ['repo:acme/web', '1']], 'it holds more than its project')
+  const html = menuHtml('scope', 'x', scopeItems([done, open], 'repo:/Users/sam/Workspaces/agent-monitor', records), 'all', true, -1)
   assert.match(html, /title="\/Users\/sam\/Workspaces\/agent-monitor"><span class="menu-tick">/)
   assert.match(projectRowsHtml({ projects: [{ ...records[0], open: 1, total: 1, sync: null }], menu: null, renaming: null, palette: null, confirming: null }), /<span class="proj-repo" title="\/Users\/sam\/Workspaces\/agent-monitor">agent-monitor<\/span>/)
 })
@@ -625,7 +625,7 @@ test('the header’s ? opens the Guide and its gear Settings, each lit while its
 
 test('settings: one row each with a hint and its control; a page goes back to the list or to Settings', () => {
   const html = settingsHtml({ notes: false, projects: 3 }, pageNavHtml('panel', null))
-  assert.deepEqual(actions(html), ['close', 'issues', 'share', 'phone', 'set-look', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'set-column', 'set-column', 'set-column', 'set-column', 'open-projects', 'setup', 'guide', 'check-update'])
+  assert.deepEqual(actions(html), ['close', 'issues', 'share', 'phone', 'set-look', 'set-look', 'set-look', 'set-icons', 'set-icons', 'set-icons', 'set-notes', 'set-subs', 'set-subs', 'set-theme', 'set-theme', 'set-column', 'set-column', 'set-column', 'set-column', 'set-agents', 'open-projects', 'setup', 'guide', 'check-update'])
   assert.match(html, /id="s-theme">Theme<\/span><span class="setting-hint">Light or dark for this panel\.<\/span>/)
   assert.match(html, /aria-checked="true" data-action="set-theme" data-value="auto">Match Orca<.*aria-checked="false" data-action="set-theme" data-value="light">Light</s)
   const light = settingsHtml({ notes: false, projects: 0, appearance: 'light' }, '')

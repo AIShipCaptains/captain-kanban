@@ -3,6 +3,7 @@ import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { mkdir, readdir, stat } from 'node:fs/promises'
 import { homedir, hostname, platform } from 'node:os'
+import { parsePilot, parseRun, parseRuns, PILOT_KEY, RUNS_KEY } from './agentqueue'
 import { COLUMNS_KEY, parseColumns } from './columns'
 import { fileStamp, readText, writeAtomic } from './filesync'
 import { itemsKey, parseItems, parseSources, remoteKey, SOURCES_KEY, type IssueItems, type IssueSource } from './issues'
@@ -69,6 +70,9 @@ const lower = (s: string): string => s.toLowerCase()
 /** The to-do whose id both computers keep when each made its own for one issue: the older. */
 const keeper = (a: Todo, b: Todo): Todo => (a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)) <= 0 ? a : b
 
+/** This computer's id, kept after Stop so that starting again uses the same file, not a second one under the same name. */
+const OWN_ID_KEY = 'share.own'
+
 export function shareWork({ orca, handle, serial, load, save, loadProjects, flush, forget, renameRecords, wakeIssues, sawWorkspaces, newId }: Context) {
   const loadShare = async (): Promise<Share | null> => parseShare(await orca.storage.get(SHARE_KEY))
   const loadSources = async (): Promise<IssueSource[]> => parseSources(await orca.storage.get(SOURCES_KEY))
@@ -89,6 +93,9 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
     if (refs) out.set('refs', asJson(parseRefState(refs)))
     const columns = await orca.storage.get(COLUMNS_KEY)
     if (columns) out.set('columns', asJson(parseColumns(columns)))
+    const pilot = await orca.storage.get(PILOT_KEY)
+    if (pilot) out.set('pilot', asJson(parsePilot(pilot)))
+    for (const [id, run] of Object.entries(parseRuns(await orca.storage.get(RUNS_KEY)))) out.set(`run:${id}`, asJson(run))
     return out
   }
 
@@ -98,6 +105,17 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
     await flush()
 
     if (wins.has('columns')) await put(COLUMNS_KEY, parseColumns(wins.get('columns')!.value))
+    if (wins.has('pilot')) await put(PILOT_KEY, parsePilot(wins.get('pilot')!.value))
+    const runs = of('run')
+    if (runs.length) {
+      const next = parseRuns(await orca.storage.get(RUNS_KEY))
+      for (const [id, value] of runs) {
+        const run = value === null ? null : parseRun(value)
+        if (run) next[id] = run
+        else delete next[id]
+      }
+      await put(RUNS_KEY, next)
+    }
 
     // Projects. One renamed elsewhere is gone under its old name and new under another, with the same birth.
     const projectsBefore = await loadProjects()
@@ -341,7 +359,7 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
     if (!stopped) timer = setTimeout(() => void look(), delay)
   }
   const shared = (key: string): boolean =>
-    [TAG_COLORS_KEY, SOURCES_KEY, PROJECTS_KEY, REFS_KEY, COLUMNS_KEY, NOTES_KEY, 'todos'].includes(key) || key.startsWith('issues.items.')
+    [TAG_COLORS_KEY, SOURCES_KEY, PROJECTS_KEY, REFS_KEY, COLUMNS_KEY, PILOT_KEY, RUNS_KEY, NOTES_KEY, 'todos'].includes(key) || key.startsWith('issues.items.')
   orca.storage.onDidChange(({ key }) => {
     if (!shared(key)) return
     dirty = true
@@ -404,7 +422,8 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
     }
     await serial(async () => {
       const old = await loadShare()
-      await put(SHARE_KEY, { id: old?.id ?? newId().replace(/[^a-z0-9]/g, ''), name: old?.name ?? computerName(), folder })
+      const own = await orca.storage.get(OWN_ID_KEY)
+      await put(SHARE_KEY, { id: old?.id ?? (typeof own === 'string' && /^[a-z0-9]+$/.test(own) ? own : null) ?? newId().replace(/[^a-z0-9]/g, ''), name: old?.name ?? computerName(), folder })
       if (old?.folder !== folder) for (const key of await orca.storage.keys()) if (key === SEEN_KEY || key.startsWith(`${SEEN_KEY}.`)) await orca.storage.delete(key)
       reset()
     })
@@ -419,6 +438,8 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
     serial(async () => {
       clearTimeout(timer)
       on = false
+      const old = await loadShare()
+      if (old) await orca.storage.set(OWN_ID_KEY, old.id)
       for (const key of await orca.storage.keys()) if (key === SHARE_KEY || key === SHARE_STATE_KEY || key === SEEN_KEY || key.startsWith(`${SEEN_KEY}.`)) await orca.storage.delete(key)
       reset()
       return { ok: true }
@@ -437,6 +458,13 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
 
   return {
     /** The open workspace as another computer lists it. */
+    /** This computer's id and name, null when nothing is shared. */
+    me: async (): Promise<{ id: string; name: string } | null> => {
+      const share = await loadShare()
+      return share && { id: share.id, name: share.name }
+    },
+    /** The other computers, with the workspaces each had open when it last wrote. */
+    others: () => peers.map(({ id, name, workspaces }) => ({ id, name, workspaces })),
     find: (open: { workspaceId?: string; displayName: string; branch: string }) => peerWorkspace(peers, open),
     stop: (): void => {
       stopped = true

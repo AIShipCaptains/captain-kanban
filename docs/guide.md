@@ -51,6 +51,23 @@ The line above the list names the workspace open in Orca and the project linked 
 
 In **Settings › Columns**, switch off a column you don't use, or type another name for it. Its to-dos move to the column before it, or after it if there is none; showing it again does not move them back. Done always shows, and so does at least one other. With Ready hidden, **Active** includes the backlog. Agents and files still use the usual names, such as `ready` and `doing`.
 
+## For agents
+
+A column that hands its to-dos to agents. Turn it on in **Settings › For agents column**.
+
+1. Choose the computer where agents start, the agent, and how many work at the same time. The choice holds for every computer that shares the board, and exactly one starts agents.
+2. Give the to-do a project linked to a Git repository in Orca on that computer.
+3. Move it to **For agents**. An agent starts in a new workspace with its own branch, and the to-do moves to In progress.
+4. When the agent finishes, the to-do moves to In review and the next one starts. With In review hidden it stays in In progress, marked **Finished**. Agents are told not to push or merge; you look at the branch and decide.
+
+- **Needs you** marks an agent that waits for an answer. It keeps its place, so they never pile up. The status bar counts them.
+- **Pause**, in the head of the column, stops new agents; those at work carry on. It pauses itself when Orca cannot start one.
+- **Did not start** says why in the details, with **Try again**.
+- A to-do that comes into the column from a file or an issue says **Not asked yet** and starts only when you press **Start one**.
+- New branches start from the project's default branch. For another, run `orca repo set-base-ref --repo name:<project> --ref <branch>` on that computer.
+
+To start one agent by hand, open a to-do and choose a workspace under **Agent**. Those open on your other computers are listed too. If that computer is off for more than an hour, it does not start any more.
+
 ## Quick add
 
 ```
@@ -82,7 +99,7 @@ orca plugin dev request $K todos.claim --data "{\"id\":\"<id>\",\"workspace\":\"
 | Area | Requests |
 | --- | --- |
 | To-dos | `todos.list` (`filter?`, `priority?`, `query?`, `project?`, `repo?`), `todos.get` (`ref` or `id`), `todos.add` (`text`, `project?`, `status?`, `parent?`), `todos.update` (`id` plus any of `title`, `status`, `priority`, `tags`, `description`, `notes`, `project`, `links`, `parent`), `todos.move` (`id`, `status?`, `beforeId?`), `todos.remove` (`id`), `todos.clearDone` (`ids?`), `todos.projects`, `todos.refresh` (`project?`), `todos.moveToFile` (`id`), `todos.resolveConflict` (`id`, `use`: `mine` or `file`) |
-| Agents | `todos.start` (`id`, `workspaceId`, `agent`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
+| Agents | `todos.start` (`id`, `workspaceId`, `agent`, `computer?`), `agents.status`, `agents.set` (any of `on`, `paused`, `runner`, `agent`, `max`), `agents.retry` (`id`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
 | Notes | `notes.list`, `notes.add` (`body`, `title?`, `source?`), `notes.update` (`id`, `title?`, `body?`), `notes.remove` (`id`) |
 | Labels | `tags.colors`, `tags.setColor` (`tag`, `color`) |
 | Projects | `projects.list`, `projects.add` (`name`, `color?`, `repo?`), `projects.update` (`name` plus any of `rename`, `color`, `repo`; `repo: null` unlinks), `projects.setPrefix` (`name`, `prefix`), `projects.remove` (`name`), `projects.folders` (`name`, `repo?`), `projects.connect` (`name`, `repo?`, `folder?` or `name`, `path`), `projects.setup` (`name`, `repo?`, `folder?`, `terminalId`), `projects.disconnect` (`name`), `projects.convert` (`name`, `terminalId`), `projects.importTodoTxt` (`name`, `file`), `projects.makeList` (`name`, `file`) |
@@ -94,7 +111,7 @@ orca plugin dev request $K todos.claim --data "{\"id\":\"<id>\",\"workspace\":\"
 
 `parent` is a to-do's id or address, or `null` to clear it. Sub-issues go one level deep: a sub-issue cannot have its own, and a to-do with sub-issues cannot become one. `todos.get` adds `parent` and `children`; removing a parent keeps its sub-issues as plain to-dos.
 
-Statuses are `backlog`, `ready`, `doing`, `review`, `done`.
+Statuses are `backlog`, `ready`, `doing`, `review`, `done`, and `queued` for the For agents column.
 
 ## Projects
 

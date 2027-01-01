@@ -174,3 +174,16 @@ test('a missing folder is refused, a broken file is skipped, and stopping keeps 
   assert.equal(((await worker.request('todos.list', {})) as Todo[]).length, 1)
   assert.equal(((await worker.request('share.status')) as { share: unknown }).share, null)
 })
+
+test('a computer that stops sharing and starts again is still one computer', async () => {
+  await make()
+  const studio = computer()
+  await at(studio, async (w) => {
+    await w.request('todos.add', { text: 'Fix login +Web' })
+    await w.request('share.now')
+    await w.request('share.stop')
+    await w.request('share.start', { folder: `${root}/shared` })
+  })
+  assert.equal((await readdir(`${root}/shared`)).length, 1)
+  assert.equal((await todosOf(studio)).length, 1)
+})

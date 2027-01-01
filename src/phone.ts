@@ -69,7 +69,7 @@ export function phoneWork({ orca, handle, load, loadProjects, loadColumns, add, 
   const board = async (): Promise<JsonValue> => {
     const [todos, projects, columns] = [await load(), await loadProjects(), await loadColumns()]
     return {
-      columns: STATUSES.filter((s) => isShown(columns, s)).map((s) => ({ status: s, name: columns.names[s] ?? STATUS_NAME[s] })),
+      columns: STATUSES.filter((s) => isShown(columns, s)).map((s) => ({ status: s, name: columns.names[s] ?? STATUS_NAME[s], ...(s === 'queued' ? { locked: true } : {}) })),
       projects: projects.map((p) => ({ name: p.name, color: p.color, logo: p.logo ?? null })),
       todos: todos.map((t) => ({
         id: t.id, ref: t.ref, title: t.title, status: t.status, priority: t.priority, tags: t.tags, project: t.project,
@@ -124,6 +124,8 @@ export function phoneWork({ orca, handle, load, loadProjects, loadColumns, add, 
       if (path === 'add') await add({ text: input?.text, project: input?.project ?? null })
       else {
         if (typeof input?.id !== 'string' || !isStatus(input.status) || !isShown(await loadColumns(), input.status)) throw invalid('That column is not on the board.')
+        // The link is enough to add a to-do, so it must not be enough to start an agent on one.
+        if (input.status === 'queued') throw invalid('To-dos go to agents from Orca, not from the phone.')
         await move({ id: input.id, status: input.status })
       }
       json(200, await board())

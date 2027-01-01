@@ -36,6 +36,7 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 - **Your phone**: the board as a small page on your phone, over Tailscale. [More](docs/guide.md#your-phone)
 - **Logos**: give each project its own picture. [More](docs/guide.md#projects)
 - **Columns**: hide the ones you don't use, or rename them. [More](docs/guide.md#columns)
+- **For agents**: a column that starts an agent on each to-do you move there, a few at a time, on the computer you choose. [More](docs/guide.md#for-agents)
 - **Setup** in four short steps, the first time you open it.
 - **Looks**: AI Ship Captains colours, your own Orca theme or sticky notes, with outline, bold or filled icons.
 

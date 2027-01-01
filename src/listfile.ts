@@ -67,6 +67,7 @@ const SECTIONS = new Map<string, Status>([
   ['todo', 'ready'],
   ['open', 'ready'],
   ['next', 'ready'],
+  ['for agents', 'queued'],
   ['doing', 'doing'],
   ['in progress', 'doing'],
   ['wip', 'doing'],
@@ -76,7 +77,7 @@ const SECTIONS = new Map<string, Status>([
   ['closed', 'done'],
   ['shipped', 'done']
 ])
-const SECTION_NAME: Record<Status, string> = { backlog: 'Backlog', ready: 'Ready', doing: 'Doing', review: 'Review', done: 'Done' }
+const SECTION_NAME: Record<Status, string> = { backlog: 'Backlog', ready: 'Ready', queued: 'For agents', doing: 'Doing', review: 'Review', done: 'Done' }
 
 /** The status a `## <name>` line sets, else null. */
 function sectionOf(line: string): Status | null {
@@ -133,7 +134,7 @@ function badBox(line: string): { ref: string | undefined } | null {
   return box ? { ref: refOf(rest.slice(box.length)) } : null
 }
 
-const STATUS_WORD = /^@(backlog|ready|doing|review)$/i
+const STATUS_WORD = /^@(backlog|ready|queued|doing|review)$/i
 const FIELD_WORD = /^([a-z][a-z0-9_-]*):(\S+)$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 /** Front-matter keys Kanso reads; such `key:value` words stay in the title. */

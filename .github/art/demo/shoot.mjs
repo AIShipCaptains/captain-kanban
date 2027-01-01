@@ -52,6 +52,12 @@ const SCENES = {
   'ck-columns-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1350], steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
   'ck-share-off': { page: 'panel', notesUi: { collapsed: true }, steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="share"]', '.repo-list')) },
   'ck-share-on': { page: 'panel', notesUi: { collapsed: true }, share: true, size: [300, 800], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="share"]', '.share-actions')) },
+  'ck-board-agents': { page: 'board', size: [1480, 800], scale: 1, agents: 'on', ready: '.run-chip' },
+  'ck-board-agents-notes': { page: 'board', size: [1480, 800], scale: 1, agents: 'paused', ui: { look: 'notes' }, ready: '.run-chip' },
+  'ck-list-agents': { page: 'panel', notesUi: { collapsed: true }, size: [300, 800], agents: 'paused', ready: '.run-chip' },
+  'ck-agents-settings': { page: 'panel', notesUi: { collapsed: true }, size: [420, 1500], agents: 'on', steps: (tab) => tab.click('[data-action="settings"]', '.pilot-pick') },
+  'ck-agents-settings-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1650], agents: 'on', steps: (tab) => tab.click('[data-action="settings"]', '.pilot-pick') },
+  'ck-agents-details': { page: 'panel', notesUi: { collapsed: true }, size: [420, 900], agents: 'on', steps: async (tab) => (await tab.click('[data-action="open"][data-id="doc-1"]', '.run-line'), tab.click('.workspace-pick .menu-button', '.workspace-pick .menu-list')) },
   'ck-board-columns': { page: 'board', size: [1280, 800], scale: 1, columns: { hidden: ['ready'], names: { doing: 'At sea' } }, ready: '.who' },
   'r3-header': { page: 'panel', size: [420, 360], notesUi: { collapsed: true } },
   'r3-header-300': { page: 'panel', size: [300, 360], notesUi: { collapsed: true } },
@@ -556,7 +562,7 @@ async function captures(bundles, out, only = []) {
     for (const [name, scene] of Object.entries(SCENES)) {
       if (only.length && !only.includes(name)) continue
       for (const theme of THEMES) {
-        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, phone: scene.phone, columns: scene.columns }))
+        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, phone: scene.phone, columns: scene.columns, agents: scene.agents }))
         await tab.open(`${pages[scene.page]}#${seed}`, scene.size ?? PANEL, scene.scale)
         if (!scene.ready) await tab.waitFor(() => document.querySelector('[data-action="open"]'))
         else await tab.waitFor((s) => document.querySelector(s), scene.ready)

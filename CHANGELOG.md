@@ -4,6 +4,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.6.0] - 2027-01-01
+
+Update every computer that shares a board together: 0.5.0 does not know the new column and would move its to-dos to Ready.
+
+### Added
+
+- **For agents**, a column you turn on in Settings. Move a to-do there and an agent starts on it, in its own copy of the project on its own branch. The next one starts when one finishes, and finished work waits in In review. Choose the computer, the agent and how many run at once; pause it from the column. Agents are told not to push, merge, deploy or touch issues.
+- **Start an agent on another computer.** A to-do's details list the workspaces open on your other computers too; that computer starts the agent, and its state shows on each one.
+- The status bar counts the to-dos whose agent needs you.
+
+It asks for one more permission, to create workspaces, so Orca asks you to approve it again.
+
+### Fixed
+
+- Stopping **Your computers** and starting it again no longer lists the same computer twice.
+- The focus menu no longer lists a repository beside the one project that holds all its to-dos.
+
 ## [0.5.0] - 2027-01-01
 
 ### Added

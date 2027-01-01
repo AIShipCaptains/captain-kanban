@@ -4,7 +4,7 @@ import type { Note, NotesUi } from '../../../src/notes'
 import type { Project } from '../../../src/projects'
 import type { Todo } from '../../../src/model'
 
-type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string; fresh?: boolean; access?: 'missing' | 'signed-out'; share?: boolean; phone?: boolean; columns?: unknown }
+type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string; fresh?: boolean; access?: 'missing' | 'signed-out'; share?: boolean; phone?: boolean; columns?: unknown; agents?: 'on' | 'paused' }
 const seed: Seed = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {}
 document.documentElement.classList.add(seed.theme === 'dark' ? 'dark' : 'light')
 
@@ -90,6 +90,9 @@ const sources = [
 const item = (number: number, assignees: string[]) => ({ number, state: 'open', title: '', body: '', assignees })
 const people = { me: 'Sam Reed', logins: ['sam'], list: [{ login: 'ana', name: 'Ana Costa' }, { login: 'kofi', name: 'Kofi Boateng' }] }
 
+const ranOn = { computer: 'a', computerName: 'Mac Studio', workspaceId: 'w', workspace: '', branch: null, agent: 'claude', note: null, at: now - 4 * min, auto: true }
+if (seed.agents) for (const t of todos) t.status = ({ 'web-3': 'queued', 'doc-1': 'queued', 'api-2': 'doing' } as Record<string, Todo['status']>)[t.id] ?? t.status
+
 const storage: Record<string, unknown> = {
   todos: seed.fresh ? [] : todos,
   projects: seed.fresh ? [] : projects,
@@ -99,7 +102,16 @@ const storage: Record<string, unknown> = {
   'issues.items.s-api': { items: { 'api-2': item(7, ['ana']) }, ignored: [] },
   notes,
   tagColors: {},
-  columns: seed.columns ?? null,
+  columns: seed.agents ? { agents: true } : (seed.columns ?? null),
+  'agents.pilot': { paused: seed.agents === 'paused', why: null, runner: 'a', runnerName: 'Mac Studio', agent: 'claude', max: 2 },
+  'agents.runs': seed.agents
+    ? {
+        'web-3': { ...ranOn, state: 'asked' },
+        'doc-1': { ...ranOn, state: 'failed', note: 'Docs is not a Git project in Orca here. Link its repository in Manage projects.' },
+        'api-2': { ...ranOn, state: 'waiting', workspace: 'api-2-pin-vitest', branch: 'api-2-pin-vitest' },
+        'api-1': { ...ranOn, state: 'done', workspace: 'api-1-rate-limit', branch: 'api-1-rate-limit' }
+      }
+    : {},
   refs: { prefixes: { web: 'WEB', api: 'API', docs: 'DOC', mobile: 'MOB' }, next: { WEB: 8, API: 3, DOC: 2 } },
   'folders.status': {
     web: {
@@ -141,6 +153,7 @@ const requests: Record<string, unknown> = {
       { id: 'ws-api', name: 'api', branch: 'main', project: 'acme/api' },
       { id: 'ws-docs', name: 'docs', branch: 'main', project: 'acme/docs' }
     ],
+    ...(seed.agents ? { elsewhere: [{ id: 'there', name: 'acme/web', branch: 'relaunch', computer: 'a', computerName: 'Mac Studio' }] } : {}),
     focused: 'ws-web',
     here: { name: 'relaunch', branch: 'feat/login', project: 'acme/web', computer: null, known: true }
   },
@@ -231,6 +244,7 @@ const replies: Record<string, (input: Record<string, unknown>) => unknown> = {
     without: ['scratch']
   }),
   'phone.status': () => ({ on: seed.phone === true, url: seed.phone ? 'http://100.64.0.7:8747/00112233445566778899aabbccddeeff/' : null, error: null }),
+  'agents.status': () => ({ me: { id: 'b', name: 'MacBook Pro' }, computers: [{ id: 'a', name: 'Mac Studio' }] }),
   'share.status': () => ({
     share: seed.share ? { name: 'MacBook Pro', folder: '/Users/demo/Dropbox/Captain Kanban' } : null,
     name: 'MacBook Pro',

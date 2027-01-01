@@ -1,0 +1,198 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { afterEach, assert, mockHost, mountWorker, test, type MockHost, type TestWorker } from 'orca/testing'
+import { PILOT_KEY, RUNS_KEY, type Pilot, type Runs } from './agentqueue'
+import type { Todo } from './model'
+import * as workerModule from './worker'
+
+let workers: TestWorker[] = []
+let root = ''
+afterEach(async () => {
+  for (const w of workers) await w.deactivate()
+  workers = []
+  if (root) await rm(root, { recursive: true, force: true })
+  root = ''
+})
+
+type Made = { name: string; prompt: string; projectId: string }
+/** One computer with the Git project `web`; each workspace made there is listed from then on. */
+const computer = (options: { fail?: string; open?: boolean; unnamed?: boolean; storage?: Record<string, unknown> } = {}): MockHost => {
+  const rows: unknown[] = options.open ? [{ id: 'main', kind: 'worktree', name: 'main', project: 'web', projectId: 'p1', path: '/nowhere/web', branch: 'relaunch', hostId: null }] : []
+  let n = 0
+  return mockHost({
+    ...(options.storage ? { storage: options.storage } : {}),
+    results: {
+      'workspace.list': () => ({ workspaces: rows, truncated: false }),
+      'project.list': { projects: [{ id: 'p1', name: 'web', kind: 'git', hostId: null, path: '/nowhere/web' }], truncated: false },
+      'agents.list': { agents: [], truncated: false },
+      'agent.launch': { terminalId: 'term_hand' },
+      'workspace.create': (input: Made) => {
+        if (options.fail) throw new Error(options.fail)
+        n++
+        rows.push({ id: `w${n}`, kind: 'worktree', name: input.name, project: 'web', projectId: 'p1', path: `/nowhere/${n}`, branch: input.name, hostId: null })
+        return { workspaceId: `w${n}`, ...(options.unnamed ? {} : { terminalId: `term_${n}` }) }
+      }
+    }
+  } as never)
+}
+const mount = async (host: MockHost): Promise<TestWorker> => {
+  const w = await mountWorker(workerModule, { host })
+  workers.push(w)
+  return w
+}
+const runsOf = (w: TestWorker): Runs => (w.host.data().storage[RUNS_KEY] ?? {}) as Runs
+const pilotOf = (w: TestWorker): Pilot => w.host.data().storage[PILOT_KEY] as Pilot
+const made = (w: TestWorker): Made[] => w.host.callsOf('workspace.create') as unknown as Made[]
+const until = async (what: string, ok: () => boolean | Promise<boolean>): Promise<void> => {
+  for (let i = 0; i < 160; i++) {
+    if (await ok()) return
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  assert.fail(`never: ${what}`)
+}
+const quiet = (): Promise<void> => new Promise((r) => setTimeout(r, 700))
+const add = async (w: TestWorker, text: string): Promise<string> => ((await w.request('todos.add', { text })) as Todo).id
+const statusOf = async (w: TestWorker, id: string): Promise<string | undefined> => ((await w.request('todos.list', { filter: 'all' })) as Todo[]).find((t) => t.id === id)?.status
+const ended = (n: number, outcome: 'success' | 'failure' = 'success') => ({ workspaceId: `w${n}`, paneKey: `p${n}`, terminalId: `term_${n}`, state: 'done' as const, receivedAt: 1, mainAgent: { state: 'done' as const, stateStartedAt: 1, outcome } })
+
+test('cards in the column get an agent each, up to the limit, and the next starts when one is done', async () => {
+  const w = await mount(computer())
+  const ids = [await add(w, 'One +Web'), await add(w, 'Two +Web')]
+  await w.request('agents.set', { on: true, max: 1 })
+  for (const id of ids) await w.request('todos.move', { id, status: 'queued' })
+  await until('the first started', () => runsOf(w)[ids[0]]?.state === 'working')
+  await quiet()
+  assert.equal(made(w).length, 1)
+  assert.equal(made(w)[0].projectId, 'p1')
+  assert.match(made(w)[0].prompt, /Do not push, merge, deploy[\s\S]*One/)
+  assert.equal(await statusOf(w, ids[0]), 'doing')
+  assert.equal(await statusOf(w, ids[1]), 'queued')
+  await w.emit('agent.status.changed', ended(1))
+  await until('the second started', () => runsOf(w)[ids[1]]?.state === 'working')
+  assert.equal(await statusOf(w, ids[0]), 'review')
+  assert.equal(runsOf(w)[ids[0]].state, 'done')
+  assert.deepEqual(w.refusals, [])
+})
+
+test('an agent Orca names no terminal for is found by its workspace: by its event, and by looking when that was missed', async () => {
+  const w = await mount(computer({ unnamed: true }))
+  const ids = [await add(w, 'One +Web'), await add(w, 'Two +Web')]
+  await w.request('agents.set', { on: true, max: 1 })
+  for (const id of ids) await w.request('todos.move', { id, status: 'queued' })
+  await until('the first started', () => runsOf(w)[ids[0]]?.state === 'working')
+  await w.emit('agent.status.changed', ended(1))
+  await until('the second started', () => runsOf(w)[ids[1]]?.state === 'working')
+  assert.equal(await statusOf(w, ids[0]), 'review')
+  assert.equal(runsOf(w)[ids[0]].state, 'done')
+  w.host.respond('agents.list', { agents: [{ terminalId: 'term_2', title: null, agent: 'claude', state: 'done', stateStartedAt: 1 }], truncated: false })
+  await until('the second is done', () => runsOf(w)[ids[1]].state === 'done')
+  assert.equal(await statusOf(w, ids[1]), 'review')
+})
+
+test('with In review hidden a finished card stays, marked done; one that failed is marked stopped', async () => {
+  const w = await mount(computer())
+  const ids = [await add(w, 'One +Web'), await add(w, 'Two +Web')]
+  await w.request('columns.set', { hidden: ['backlog', 'review'] })
+  await w.request('agents.set', { on: true, max: 1 })
+  for (const id of ids) await w.request('todos.move', { id, status: 'queued' })
+  await until('the first started', () => runsOf(w)[ids[0]]?.state === 'working')
+  await w.emit('agent.status.changed', ended(1))
+  await until('the second started', () => runsOf(w)[ids[1]]?.state === 'working')
+  await w.emit('agent.status.changed', ended(2, 'failure'))
+  await until('the second stopped', () => runsOf(w)[ids[1]].state === 'stopped')
+  assert.deepEqual([runsOf(w)[ids[0]].state, await statusOf(w, ids[0]), await statusOf(w, ids[1])], ['done', 'doing', 'doing'])
+})
+
+test('nothing starts while the column is off or paused, or for a card no person moved there', async () => {
+  const w = await mount(computer())
+  const id = await add(w, 'One +Web')
+  await w.request('todos.update', { id, status: 'queued' })
+  await quiet()
+  assert.equal(await statusOf(w, id), 'ready')
+  await w.request('agents.set', { on: true, paused: true })
+  await w.request('todos.update', { id, status: 'queued' })
+  await quiet()
+  assert.equal(made(w).length, 0)
+  assert.equal(runsOf(w)[id].state, 'asked')
+  await w.request('todos.update', { id, status: 'ready' })
+  await until('the ask is gone', () => !runsOf(w)[id])
+  await w.request('agents.set', { paused: false })
+  await quiet()
+  assert.equal(made(w).length, 0)
+  await w.request('todos.update', { id, status: 'queued' })
+  await until('it started', () => made(w).length === 1)
+})
+
+test('a card with no project waits with the reason; Orca refusing pauses the column', async () => {
+  const w = await mount(computer({ fail: 'No disk space' }))
+  const [loose, web] = [await add(w, 'Loose'), await add(w, 'One +Web')]
+  await w.request('agents.set', { on: true })
+  await w.request('todos.move', { id: loose, status: 'queued' })
+  await until('it failed', () => runsOf(w)[loose]?.state === 'failed')
+  assert.match(runsOf(w)[loose].note ?? '', /project first/)
+  assert.equal(pilotOf(w)?.paused ?? false, false)
+  await w.request('todos.move', { id: web, status: 'queued' })
+  await until('paused', () => pilotOf(w)?.paused === true)
+  assert.equal(runsOf(w)[web].note, 'No disk space')
+  assert.equal(made(w).length, 1, 'never tried again by itself')
+})
+
+test('a start cut off by a restart is reported, not repeated', async () => {
+  const host = computer()
+  const w = await mount(host)
+  const id = await add(w, 'One +Web')
+  await w.request('agents.set', { on: true, paused: true })
+  await w.request('todos.move', { id, status: 'queued' })
+  const run = runsOf(w)[id]
+  await w.deactivate()
+  workers = []
+  const stored = host.data().storage
+  const next = computer({ storage: { ...stored, [RUNS_KEY]: { [id]: { ...run, state: 'starting' } }, [PILOT_KEY]: { ...pilotOf(w), paused: false } } })
+  const again = await mount(next)
+  await until('reported', () => runsOf(again)[id]?.state === 'failed')
+  await quiet()
+  assert.equal(made(again).length, 0)
+})
+
+test('two computers: only the chosen one starts cards, and one asks the other to start in its workspace', async () => {
+  root = await mkdtemp(`${tmpdir()}/captain-agents-`)
+  await mkdir(`${root}/shared`, { recursive: true })
+  const [studio, laptop] = [computer({ open: true }), computer()]
+  /** One at a time, as they share this process: `host` starts, syncs, does `work` and syncs again. */
+  const at = async <T>(host: MockHost, work: (w: TestWorker) => Promise<T>): Promise<T> => {
+    const w = await mount(host)
+    await w.request('share.start', { folder: `${root}/shared` })
+    const out = await work(w)
+    await w.request('share.now')
+    await w.deactivate()
+    workers = []
+    return out
+  }
+  const { queued, hand, id } = await at(studio, async (w) => ({
+    queued: await add(w, 'One +Web'),
+    hand: await add(w, 'Two +Web'),
+    id: ((await w.request('agents.status')) as { me: { id: string } }).me.id
+  }))
+  await at(laptop, async (w) => {
+    await w.request('agents.set', { on: true, runner: id })
+    await w.request('todos.move', { id: queued, status: 'queued' })
+    const list = (await w.request('workspaces.list')) as { elsewhere: { id: string; computer: string; branch: string }[] }
+    assert.deepEqual(list.elsewhere.map((x) => [x.id, x.computer, x.branch]), [['main', id, 'relaunch']])
+    await w.request('todos.start', { id: hand, workspaceId: 'main', agent: 'claude', computer: id })
+    await quiet()
+    assert.equal(made(w).length + w.host.callsOf('agent.launch').length, 0, 'the laptop starts nothing')
+    assert.deepEqual([runsOf(w)[queued].state, runsOf(w)[hand].state], ['asked', 'asked'])
+  })
+  await at(studio, async (w) => {
+    await until('the studio started both', () => runsOf(w)[queued]?.state === 'working' && runsOf(w)[hand]?.state === 'working')
+    assert.equal(made(w).length, 1)
+    assert.deepEqual(w.host.callsOf('agent.launch').map((c) => (c as { workspaceId: string }).workspaceId), ['main'])
+    await quiet()
+  })
+  await at(laptop, async (w) => {
+    assert.deepEqual([await statusOf(w, queued), await statusOf(w, hand)], ['doing', 'doing'])
+    assert.deepEqual([runsOf(w)[queued].state, runsOf(w)[hand].state], ['working', 'working'])
+    await quiet()
+    assert.equal(made(w).length, 0)
+  })
+})

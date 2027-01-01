@@ -5,6 +5,7 @@ import {
   addTodo,
   agentPrompt,
   applyAgentEvent,
+  type AgentEvent,
   childrenOf,
   asPaste,
   handoffText,
@@ -66,6 +67,8 @@ import { access, constants, readdir, readFile, stat } from 'node:fs/promises'
 import { platform } from 'node:os'
 import { normalize } from 'node:path'
 import { ensureFile, fileStamp, isMainCheckout, listMarkdown, readText, removeFile, scanTree, writeAtomic } from './filesync'
+import { needsYou, parseRuns, RUNS_KEY } from './agentqueue'
+import { agentWork } from './agentwork'
 import { boardFiles } from './boardfile'
 import { rankFolders } from './folders'
 import { isListFile, itemHash, listItemFile, listPath, parseList, patchList, splitListPath, type ListChange, type ListItem, type ListTodo } from './listfile'
@@ -256,6 +259,7 @@ let stopFiles: (() => Promise<void>) | undefined
 let stopPoll: (() => void) | undefined
 let stopIssues: (() => void) | undefined
 let stopShare: (() => void) | undefined
+let stopAgents: (() => void) | undefined
 let stopPhone: (() => Promise<void>) | undefined
 
 /** Stops looking at the folders and writes pending files before the worker stops. */
@@ -263,6 +267,7 @@ export async function deactivate(): Promise<void> {
   stopPoll?.()
   stopIssues?.()
   stopShare?.()
+  stopAgents?.()
   await stopPhone?.()
   await stopFiles?.()
 }
@@ -738,7 +743,16 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
   handle('todos.add', add)
 
-  handle('todos.update', (input) => {
+  /** Runs a person's change to a to-do; one that puts it in For agents asks for an agent. */
+  const byPerson = async (input: unknown, run: (input: unknown) => Promise<Todo>): Promise<Todo> => {
+    const id = idOf(input)
+    const before = fields(input).status === 'queued' ? (await load()).find((t) => t.id === id)?.status : undefined
+    const todo = await run(input)
+    if (before !== undefined && before !== 'queued' && todo.status === 'queued') await agents.queue(id)
+    return todo
+  }
+
+  const update = (input: unknown): Promise<Todo> => {
     const id = idOf(input)
     const patch = parsePatch(input)
     if (typeof patch === 'string') throw invalid(patch)
@@ -757,9 +771,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       const todo: Todo = { ...updated.todo, parentId, updatedAt: now }
       return { todos: updated.todos.map((t) => (t.id === id ? todo : t)), result: todo }
     })
-  })
+  }
+  handle('todos.update', (input) => byPerson(input, update))
 
-  const move = (input: unknown) => {
+  const move = (input: unknown): Promise<Todo> => {
     const id = idOf(input)
     const { status, beforeId } = fields(input)
     if (status !== undefined && !isStatus(status)) throw invalid(`status must be one of ${STATUSES.join(', ')}`)
@@ -774,7 +789,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return { todos: moved.todos, result: moved.todo }
     })
   }
-  handle('todos.move', move)
+  handle('todos.move', (input) => byPerson(input, move))
 
   handle('todos.remove', (input) => {
     const id = idOf(input)
@@ -841,12 +856,17 @@ export default function activate(orca: OrcaWorkerApi): void {
       orca.host.call('workspace.readContext').catch(() => null)
     ])
     const here = focusedIn(list, context)
-    if (here || !context) return { workspaces: list, focused: here?.id ?? null, here: here ? { name: context?.displayName || here.name, branch: here.branch, project: here.project, computer: null, known: true } : null }
+    // Those of the other computers that share the board, for starting an agent there.
+    const rows = share.others().flatMap((c) => c.workspaces.filter((w) => w.project).map((w) => ({ id: w.id, name: w.project!, branch: w.branch, computer: c.id, computerName: c.name })))
+    const elsewhere = rows.length ? { elsewhere: rows } : {}
+    if (here || !context) return { workspaces: list, ...elsewhere, focused: here?.id ?? null, here: here ? { name: context?.displayName || here.name, branch: here.branch, project: here.project, computer: null, known: true } : null }
     // Orca does not list a paired computer's workspaces to plug-ins; that computer's own file does.
     const there = share.find(context)
     return {
       workspaces: list,
+      ...elsewhere,
       focused: null,
+      ...(there ? { focusedThere: there.workspace.id } : {}),
       here: { name: context.displayName, branch: context.branch || null, project: there?.workspace.project ?? null, computer: there?.computer ?? null, known: there !== null }
     }
   })
@@ -891,6 +911,12 @@ export default function activate(orca: OrcaWorkerApi): void {
     const workspaceId = textOf(input, 'workspaceId', 'a workspace id from workspaces.list')
     const agent = textOf(input, 'agent', 'an agent name, such as "claude" or "codex"')
     const todo = await todoOf(id)
+    // A workspace of another computer that shares the board: that computer starts it.
+    const { computer } = fields(input)
+    if (typeof computer === 'string' && computer) {
+      await agents.askOther(todo, computer, workspaceId, agent)
+      return todo
+    }
     const workspace = (await workspaces()).find((w) => w.id === workspaceId)
     if (!workspace) throw invalid(`Start needs a workspace Orca can list. Pick a workspace from workspaces.list instead of ${workspaceId}.`)
     const { terminalId } = await host(
@@ -996,24 +1022,26 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { how: 'workspace' }
   })
 
-  orca.events.on('agent.status.changed', (event) => {
-    poller.wake()
-    return serial(async () => {
+  /** Puts what an agent does on the to-do it is linked to, and moves it along. */
+  const record = (event: AgentEvent): Promise<void> =>
+    serial(async () => {
       const before = await load()
-      const next = applyAgentEvent(
-        before,
-        {
-          terminalId: event.terminalId,
-          sessionId: event.sessionId,
-          state: event.mainAgent?.state ?? event.state,
-          outcome: event.mainAgent?.outcome
-        },
-        Date.now()
-      )
+      const next = applyAgentEvent(before, event, Date.now())
       if (!next) return
       noteEdits(before, next)
       await save(next)
     }).catch((error: unknown) => orca.log(`Could not record an agent status: ${error instanceof Error ? error.message : 'failed'}`))
+
+  orca.events.on('agent.status.changed', async (event) => {
+    poller.wake()
+    await record({
+      workspaceId: event.workspaceListId ?? event.workspaceId ?? undefined,
+      terminalId: event.terminalId,
+      sessionId: event.sessionId,
+      state: event.mainAgent?.state ?? event.state,
+      outcome: event.mainAgent?.outcome
+    })
+    agents.wake()
   })
 
   handle('tags.colors', async () => parseTagColors(await orca.storage.get(TAG_COLORS_KEY)))
@@ -1121,20 +1149,23 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
   stopShare = share.stop
 
+  /** Stores the columns and moves the to-dos of one that is gone. Inside `serial`. */
+  const setColumns = async (columns: Columns): Promise<Columns> => {
+    const before = await load()
+    await orca.storage.set(COLUMNS_KEY, columns)
+    const after = landTodos(before, columns).map((t, i) => (t === before[i] ? t : { ...t, updatedAt: Date.now() }))
+    noteEdits(before, after)
+    await save(after)
+    return columns
+  }
+
+  const agents = agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setColumns, link, record, me: share.me, others: share.others })
+  stopAgents = agents.stop
+
   stopPhone = phoneWork({ orca, handle, load, loadProjects, loadColumns, add, move }).stop
 
   // `hidden`: columns not shown; their to-dos move to the column beside them. `names`: your own names for some.
-  handle('columns.set', (input) =>
-    serial(async () => {
-      const columns = parseColumns(input)
-      const before = await load()
-      await orca.storage.set(COLUMNS_KEY, columns)
-      const after = landTodos(before, columns).map((t, i) => (t === before[i] ? t : { ...t, updatedAt: Date.now() }))
-      noteEdits(before, after)
-      await save(after)
-      return columns
-    })
-  )
+  handle('columns.set', (input) => serial(() => setColumns(parseColumns(input))))
 
   /** Direct folders keep syncing independently of workspace discovery. */
   const foldersFor = async (projects: readonly Project[]): Promise<Folders> =>
@@ -2286,11 +2317,15 @@ export default function activate(orca: OrcaWorkerApi): void {
   const refreshStatus = (): void => {
     loadColumns()
       .then(load)
-      .then((todos) => orca.host.call('statusBar.update', { id: STATUS_ITEM, ...statusBarText(todos), visible: true }))
+      .then(async (todos) => {
+        const runs = parseRuns(await orca.storage.get(RUNS_KEY))
+        const needs = todos.filter((t) => t.status !== 'done' && runs[t.id] && needsYou(runs[t.id])).length
+        await orca.host.call('statusBar.update', { id: STATUS_ITEM, ...statusBarText(todos, needs), visible: true })
+      })
       .catch((error: unknown) => orca.log(`Could not update the status bar item: ${error instanceof Error ? error.message : 'failed'}`))
   }
   orca.storage.onDidChange(({ key }) => {
-    if (key === STORAGE_KEY || key === COLUMNS_KEY) refreshStatus()
+    if (key === STORAGE_KEY || key === COLUMNS_KEY || key === RUNS_KEY) refreshStatus()
   })
   refreshStatus()
 }

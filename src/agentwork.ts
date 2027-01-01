@@ -1,0 +1,295 @@
+// The For agents column, worker side: starts agents on the computer chosen for it, and those another computer asks this one for.
+import type { HostResult } from 'orca/host'
+import type { JsonValue } from 'orca'
+import type { OrcaWorkerApi } from 'orca/worker'
+import { ASK_MS, columnPrompt, isAgentId, isBusy, MAX_CHOICES, nextUp, parsePilot, parseRuns, PILOT_KEY, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type Pilot, type Run, type Runs } from './agentqueue'
+import { COLUMNS_KEY, type Columns } from './columns'
+import { agentPrompt, type AgentEvent, type Session, type Todo } from './model'
+import { findProject, type Project } from './projects'
+import type { SharedWorkspace } from './share'
+
+const LOOK_MS = 5000
+const SOON_MS = 300
+/** How often agents are looked up by name; their state comes as events. */
+const ALIVE_MS = 20_000
+/** An agent not seen for this long after it was started, or after its workspace is being set up, has ended. */
+const GONE_MS = 60_000
+const SETUP_MS = 15 * 60_000
+
+export type Computer = { id: string; name: string; workspaces: readonly SharedWorkspace[] }
+
+type Context = {
+  orca: OrcaWorkerApi
+  handle: OrcaWorkerApi['panels']['handle']
+  serial: <T>(fn: () => Promise<T>) => Promise<T>
+  load: () => Promise<Todo[]>
+  loadProjects: () => Promise<Project[]>
+  loadColumns: () => Promise<Columns>
+  /** Stores the columns and moves the to-dos of one that is gone. Inside `serial`. */
+  setColumns: (columns: Columns) => Promise<Columns>
+  link: (id: string, session: Omit<Session, 'at'>) => Promise<Todo>
+  /** Puts what an agent does on its to-do. */
+  record: (event: AgentEvent) => Promise<void>
+  /** This computer among those that share the board, null when it is on one only. */
+  me: () => Promise<{ id: string; name: string } | null>
+  others: () => Computer[]
+}
+
+const invalid = (message: string): Error => Object.assign(new Error(message), { code: 'invalid_params' })
+const fields = (input: unknown): Record<string, unknown> => (typeof input === 'object' && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : {})
+const why = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+/** The card itself cannot be started; the others can. */
+class CardProblem extends Error {}
+
+export function agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setColumns, link, record, me, others }: Context) {
+  const loadPilot = async (): Promise<Pilot> => parsePilot(await orca.storage.get(PILOT_KEY))
+  const loadRuns = async (): Promise<Runs> => parseRuns(await orca.storage.get(RUNS_KEY))
+  const saveRuns = (runs: Runs): Promise<void> => orca.storage.set(RUNS_KEY, runs as unknown as JsonValue)
+  const savePilot = (pilot: Pilot): Promise<void> => orca.storage.set(PILOT_KEY, pilot as unknown as JsonValue)
+  /** Starts under way in this worker: one left `starting` by an earlier worker is not among them. */
+  const launching = new Set<string>()
+  /** When an agent's run was last seen alive, by to-do. */
+  const seen = new Map<string, number>()
+  let lastAlive = 0
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let looking = false
+  let again = false
+
+  const setRun = (id: string, patch: Partial<Run>): Promise<void> =>
+    serial(async () => {
+      const runs = await loadRuns()
+      if (runs[id]) await saveRuns({ ...runs, [id]: { ...runs[id], ...patch, at: Date.now() } })
+    })
+
+  /** Orca's project for the to-do's own: the repository it is linked to, else the one named like it. */
+  const projectFor = async (todo: Todo): Promise<{ id: string; hostId: string | null }> => {
+    if (!todo.project) throw new CardProblem('Give it a project first, so the agent knows where to work.')
+    const name = (findProject(await loadProjects(), todo.project)?.repo ?? todo.project).toLowerCase()
+    const { projects } = await orca.host.call('project.list')
+    const named = projects.filter((p) => p.kind === 'git' && p.name.toLowerCase() === name)
+    const found = named.find((p) => p.hostId === null || p.hostId === 'local') ?? named[0]
+    if (!found) throw new CardProblem(`${todo.project} is not a Git project in Orca here. Link its repository in Manage projects.`)
+    return { id: found.id, hostId: found.hostId }
+  }
+
+  type Row = HostResult<'workspace.list'>['workspaces'][number]
+  const rowOf = async (id: string): Promise<Row | undefined> =>
+    (await orca.host.call('workspace.list').catch(() => null))?.workspaces.find((w) => w.id === id)
+
+  /** Starts the agent of a run already stored as `starting`. */
+  const launch = async (todo: Todo, run: Run): Promise<void> => {
+    try {
+      let workspaceId = run.workspaceId
+      let terminalId: string | null = null
+      if (run.auto) {
+        const project = await projectFor(todo)
+        const made = await orca.host.call('workspace.create', {
+          projectId: project.id,
+          ...(project.hostId ? { hostId: project.hostId } : {}),
+          name: workspaceName(todo),
+          agent: run.agent,
+          prompt: columnPrompt(todo)
+        })
+        workspaceId = made.workspaceId
+        terminalId = made.terminalId ?? null
+      } else {
+        if (!workspaceId || !(await rowOf(workspaceId))) throw new CardProblem(`${run.workspace || 'That workspace'} is not open on this computer any more.`)
+        terminalId = (await orca.host.call('agent.launch', { workspaceId, agent: run.agent, prompt: agentPrompt(todo) })).terminalId
+      }
+      const row = await rowOf(workspaceId)
+      const workspace = run.auto ? (row?.name ?? workspaceName(todo)) : (row?.project ?? row?.name ?? run.workspace)
+      seen.set(todo.id, Date.now())
+      await link(todo.id, { workspaceId, workspace, branch: row?.branch ?? null, agent: run.agent, terminalId, sessionId: null, state: 'working' })
+      await setRun(todo.id, { state: 'working', workspaceId, workspace, branch: row?.branch ?? null, note: null })
+    } catch (error) {
+      orca.log(`Could not start an agent: ${why(error)}`)
+      await setRun(todo.id, { state: 'failed', note: why(error) })
+      // What stopped this one would stop the next, and each try can leave a workspace behind.
+      if (run.auto && !(error instanceof CardProblem)) await serial(async () => savePilot({ ...(await loadPilot()), paused: true, why: 'Paused because an agent could not start.' }))
+    }
+  }
+
+  /** Each of this computer's agents: whether it is still there, and its terminal once Orca has opened it. */
+  const alive = async (runs: Runs, todos: readonly Todo[], mine: (r: Run) => boolean): Promise<void> => {
+    lastAlive = Date.now()
+    for (const [id, run] of Object.entries(runs)) {
+      const session = todos.find((t) => t.id === id)?.sessions.find((s) => s.workspaceId === run.workspaceId)
+      if (!mine(run) || !isBusy(run) || run.state === 'starting' || !run.workspaceId || !session) continue
+      const answer = await orca.host.call('agents.list', { workspaceId: run.workspaceId }).then((r) => r.agents, () => null)
+      const agent = answer?.find((a) => (session.terminalId ? a.terminalId === session.terminalId : a.agent === run.agent))
+      if (agent) {
+        seen.set(id, Date.now())
+        // Its events can come before the to-do is linked, or while this worker restarts.
+        if (agent.state !== session.state || (!session.terminalId && agent.terminalId))
+          await record({ workspaceId: run.workspaceId, terminalId: agent.terminalId ?? undefined, sessionId: agent.sessionId ?? undefined, state: agent.state })
+        continue
+      }
+      const since = Date.now() - (seen.get(id) ?? (seen.set(id, Date.now()), Date.now()))
+      if (since > (session.terminalId ? GONE_MS : SETUP_MS)) await setRun(id, { state: 'stopped', note: 'The agent is not running any more.' })
+    }
+  }
+
+  const look = async (): Promise<boolean> => {
+    const starts: { todo: Todo; run: Run }[] = []
+    const now = Date.now()
+    const { runs, todos, mine, more } = await serial(async () => {
+      const [todos, pilot, columns, before, self] = [await load(), await loadPilot(), await loadColumns(), await loadRuns(), await me()]
+      const id = self?.id ?? ''
+      const mine = (r: Run): boolean => r.computer === id
+      let runs = tidyRuns(before, todos)
+      const set = (key: string, patch: Partial<Run>): void => {
+        runs = { ...runs, [key]: { ...runs[key], ...patch, at: now } }
+      }
+      const begin = (todo: Todo): void => {
+        set(todo.id, { state: 'starting', computer: id, computerName: self?.name ?? '', note: null })
+        launching.add(todo.id)
+        starts.push({ todo, run: runs[todo.id] })
+      }
+      for (const todo of todos) {
+        const run = runs[todo.id]
+        if (!run || !mine(run)) continue
+        if (run.state === 'starting' && !launching.has(todo.id)) set(todo.id, { state: 'failed', note: 'Orca closed while it was starting. Look in Orca before you start it again.' })
+        else if (run.state === 'asked' && !run.auto) {
+          if (now - run.at > ASK_MS) set(todo.id, { state: 'failed', note: 'This computer was away for more than an hour, so it was not started.' })
+          else begin(todo)
+        } else if (run.state === 'working' || run.state === 'waiting' || run.state === 'done' || run.state === 'stopped') {
+          const session = todo.sessions.find((s) => s.workspaceId === run.workspaceId)
+          const state = stateFrom(session)
+          // A run that is over only comes back to life, and only on news from its agent.
+          const over = run.state === 'done' || run.state === 'stopped'
+          if (session && state && state !== run.state && (!over || (session.at > run.at && (state === 'working' || state === 'waiting')))) set(todo.id, { state, note: state === 'stopped' ? 'It stopped before it finished.' : null })
+        }
+      }
+      // With the board on more than one computer only the chosen one runs the column, so no card starts twice.
+      if (columns.agents && !pilot.paused && pilot.runner === id) for (const todo of nextUp(todos, runs, pilot.max, id)) begin(todo)
+      if (!same(runs, before)) await saveRuns(runs)
+      return { runs, todos, mine, more: columns.agents === true || Object.values(runs).some((r) => mine(r) && isBusy(r)) }
+    })
+    for (const { todo, run } of starts) void launch(todo, run).catch((error: unknown) => orca.log(why(error))).finally(() => { launching.delete(todo.id); wake() })
+    const unnamed = Object.entries(runs).some(([id, r]) => mine(r) && isBusy(r) && todos.some((t) => t.id === id && t.sessions.some((s) => s.workspaceId === r.workspaceId && !s.terminalId)))
+    if (unnamed || now - lastAlive > ALIVE_MS) await alive(runs, todos, mine)
+    return more
+  }
+
+  const run = async (): Promise<void> => {
+    timer = undefined
+    if (looking) {
+      again = true
+      return
+    }
+    looking = true
+    let more = true
+    try {
+      more = await look()
+    } catch (error) {
+      orca.log(`Could not look after the agents: ${why(error)}`)
+    }
+    looking = false
+    if (again) {
+      again = false
+      wake()
+    } else if (more) plan(LOOK_MS)
+  }
+  const plan = (delay: number): void => {
+    clearTimeout(timer)
+    if (!stopped) timer = setTimeout(() => void run(), delay)
+  }
+  const wake = (): void => plan(SOON_MS)
+  orca.storage.onDidChange(({ key }) => {
+    if (key === RUNS_KEY || key === PILOT_KEY || key === COLUMNS_KEY) wake()
+  })
+
+  const ask = (id: string, run: Pick<Run, 'computer' | 'computerName' | 'workspaceId' | 'workspace' | 'branch' | 'agent' | 'auto'>): Promise<Run> =>
+    serial(async () => {
+      const runs = await loadRuns()
+      if (runs[id] && (isBusy(runs[id]) || launching.has(id))) throw invalid('An agent is already on it.')
+      const next: Run = { ...run, state: 'asked', note: null, at: Date.now() }
+      await saveRuns({ ...runs, [id]: next })
+      wake()
+      return next
+    })
+
+  /** A person put the card in the column. One an agent is still on stays with that agent. */
+  const queue = async (id: string): Promise<void> => {
+    const pilot = await loadPilot()
+    const old = (await loadRuns())[id]
+    if (old && isBusy(old)) return
+    await ask(id, { computer: pilot.runner, computerName: pilot.runnerName, workspaceId: null, workspace: '', branch: null, agent: pilot.agent, auto: true })
+  }
+
+  handle('agents.status', async () => {
+    const self = await me()
+    return { me: self, computers: others().map(({ id, name }) => ({ id, name })) }
+  })
+
+  // `on` shows the column, or hides it and moves its to-dos back; `runner` is an id from agents.status.
+  handle('agents.set', (input) =>
+    serial(async () => {
+      const { on, paused, runner, agent, max } = fields(input)
+      const self = await me()
+      const pilot = await loadPilot()
+      const next = { ...pilot }
+      if (on === true && !(await loadColumns()).agents && ![self?.id ?? '', ...others().map((c) => c.id)].includes(pilot.runner)) Object.assign(next, { runner: self?.id ?? '', runnerName: self?.name ?? '' })
+      if (runner !== undefined) {
+        const found = self?.id === runner ? self : !self && runner === '' ? { id: '', name: '' } : others().find((c) => c.id === runner)
+        if (!found) throw invalid('runner must be a computer from agents.status')
+        Object.assign(next, { runner: found.id, runnerName: found.name })
+      }
+      if (paused !== undefined) Object.assign(next, { paused: paused === true, why: null })
+      if (agent !== undefined) {
+        if (!isAgentId(agent)) throw invalid('agent must be an agent name, such as "claude"')
+        next.agent = agent
+      }
+      if (max !== undefined) {
+        const n = MAX_CHOICES.find((m) => m === max)
+        if (!n) throw invalid(`max must be one of ${MAX_CHOICES.join(', ')}`)
+        next.max = n
+      }
+      if (!same(pilot, next)) await savePilot(next)
+      if (typeof on === 'boolean') {
+        const columns = await loadColumns()
+        if ((columns.agents === true) !== on) await setColumns({ hidden: columns.hidden, names: columns.names, ...(on ? { agents: true as const } : {}) })
+      }
+      wake()
+      return { ...next, on: (await loadColumns()).agents === true }
+    })
+  )
+
+  // Starts a card that failed once more, where it was to start.
+  handle('agents.retry', async (input) => {
+    const { id } = fields(input)
+    if (typeof id !== 'string') throw invalid('id must be a to-do')
+    const old = (await loadRuns())[id]
+    if (!old) {
+      // It came into the column on its own, from a file or an issue; now a person asks.
+      if (!(await load()).some((t) => t.id === id && t.status === 'queued')) throw invalid('id must be a to-do with an agent that did not start')
+      await queue(id)
+      return { ok: true }
+    }
+    if (old.state !== 'failed') throw invalid('Only a start that failed can be tried again.')
+    if (old.auto) await queue(id)
+    else await ask(id, old)
+    return { ok: true }
+  })
+
+  wake()
+
+  return {
+    queue,
+    /** Asks another computer to start an agent in one of its workspaces. */
+    askOther: async (todo: Todo, computer: string, workspaceId: string, agent: string): Promise<Run> => {
+      const there = others().find((c) => c.id === computer)
+      const workspace = there?.workspaces.find((w) => w.id === workspaceId)
+      if (!there || !workspace) throw invalid('That workspace is not open on the other computer any more.')
+      if (!isAgentId(agent)) throw invalid('agent must be an agent name, such as "claude"')
+      return ask(todo.id, { computer: there.id, computerName: there.name, workspaceId, workspace: workspace.project ?? workspace.name, branch: workspace.branch, agent, auto: false })
+    },
+    wake,
+    stop: (): void => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }
+}

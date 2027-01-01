@@ -109,6 +109,11 @@ import {
   refreshOf,
   setPeople,
   setColumns,
+  setAgents,
+  runnerItems,
+  maxItems,
+  workspaceValue,
+  type Computers,
   setLogos,
   hereHtml,
   type Here,
@@ -157,6 +162,7 @@ import {
   type VersionView,
   type WorkspaceOption
 } from './view'
+import { parsePilot, parseRuns, PILOT_KEY, RUNS_KEY } from '../agentqueue'
 import { back, canBack, canForward, current, currentId, forward, LIST, previous, prune, push, startHistory, type Entry, type History, type Page } from './history'
 import type { NotesNav } from './notes'
 import { logoFrom } from './logo'
@@ -204,7 +210,15 @@ function parseWorkspaces(value: unknown): { workspaces: WorkspaceOption[]; focus
       ? [{ id: w.id, name: w.name, branch: typeof w.branch === 'string' ? w.branch : null }]
       : []
   })
-  return { workspaces, focused: typeof r.focused === 'string' ? r.focused : null }
+  const elsewhere = (Array.isArray(r.elsewhere) ? r.elsewhere : []).flatMap((item: unknown): WorkspaceOption[] => {
+    const w = fieldsOf(item)
+    return typeof w.id === 'string' && typeof w.name === 'string' && typeof w.computer === 'string' && typeof w.computerName === 'string'
+      ? [{ id: w.id, name: w.name, branch: typeof w.branch === 'string' ? w.branch : null, computer: w.computer, computerName: w.computerName }]
+      : []
+  })
+  // The one in front may be another computer's, seen from here.
+  const there = elsewhere.find((w) => w.id === r.focusedThere)
+  return { workspaces: [...workspaces, ...elsewhere], focused: typeof r.focused === 'string' ? r.focused : there ? workspaceValue(there) : null }
 }
 
 /** The open workspace of `workspaces.list`, with its repo (`project`). */
@@ -335,6 +349,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   let repoView: RepoView = { repos: null, without: [], error: null, busy: null, copied: null }
   let repoLooks = 0
   let phoneView: PhoneView = { on: undefined, url: null, error: null, busy: false, copied: false }
+  let pilot = parsePilot(null)
+  let computers: Computers = { me: null, list: [] }
   let shareView: ShareView = { share: undefined, name: '', places: [], state: parseShareState(null), busy: false }
   let columns: Columns = parseColumns(null)
   /** The open workspace, and whether its project is being linked. */
@@ -480,6 +496,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       return { items: todo ? recentItems(todo, recent ?? [], Date.now()) : [], current: '' }
     }
     if (name === 'send-session') return { items: runningItems(running ?? []), current: '' }
+    if (name === 'pilot-runner') return { items: runnerItems(computers), current: pilot.runner }
+    if (name === 'pilot-max') return { items: maxItems(), current: String(pilot.max) }
     if (name === 'parent') {
       const todo = selected()
       const typed = detailsView.querySelector<HTMLInputElement>('#d-parent-find')?.value ?? ''
@@ -600,7 +618,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
               ? phonePageHtml(nav, phoneView, shareView.name, shareView.share ? shareView.state.peers.map((p) => p.name) : [])
               : kind === 'setup'
                 ? setupHtml({ step: setupStep, people, repos: repoView, look: ui.look, icons: ui.icons, agent: ui.agent, agents: agentItems(), connected: sources.length }, agoNow)
-                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version, columns, share: shareView.share != null, phone: phoneView.on === true, computer: shareView.name }, nav)
+                : settingsHtml({ look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, version, columns, share: shareView.share != null, phone: phoneView.on === true, computer: shareView.name, computers, menu }, nav)
       if (fresh) {
         detailsView.innerHTML = html
         // A long page starts at its top, wherever the view before was scrolled.
@@ -709,7 +727,28 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       })
   }
 
+  /** Who shares the board, for choosing where agents start. */
+  function loadComputers(): void {
+    orca.plugin.request('agents.status').then(
+      (answer) => {
+        const r = fieldsOf(answer)
+        const one = (v: unknown): { id: string; name: string }[] => {
+          const c = fieldsOf(v)
+          return typeof c.id === 'string' && typeof c.name === 'string' ? [{ id: c.id, name: c.name }] : []
+        }
+        computers = { me: one(r.me)[0] ?? null, list: (Array.isArray(r.computers) ? r.computers : []).flatMap(one) }
+        render()
+      },
+      () => undefined
+    )
+  }
+
+  function askAgents(change: { on?: boolean; paused?: boolean; runner?: string; agent?: string; max?: number }): void {
+    run(orca.plugin.request('agents.set', change).then(() => reloadTodos()))
+  }
+
   function loadShare(): void {
+    loadComputers()
     orca.plugin.request('share.status').then(
       (answer) => {
         const r = fieldsOf(answer)
@@ -1068,7 +1107,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   function startWorkspace(): string | null {
     if (!workspaceList) return null
-    const ids = workspaceList.workspaces.map((w) => w.id)
+    const ids = workspaceList.workspaces.map(workspaceValue)
     return [startIn, workspaceList.focused].find((id) => id !== null && ids.includes(id)) ?? ids[0] ?? null
   }
 
@@ -1098,7 +1137,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const load = agentLoads
     const workspaceId = startWorkspace()
     recent = null
-    orca.plugin.request('sessions.recent', workspaceId ? { workspaceId } : {}).then(
+    const local = workspaceList?.workspaces.some((w) => !w.computer && w.id === workspaceId)
+    orca.plugin.request('sessions.recent', workspaceId && local ? { workspaceId } : {}).then(
       (result) => {
         if (load !== agentLoads || workspaceId !== startWorkspace()) return
         recent = parseRecent(result)
@@ -1893,7 +1933,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   /** The to-dos, the project records, their folder status and skipped edits, which change together. */
   async function loadTodos(): Promise<void> {
-    const [stored, records, status, skipped, refs, who, from, cols] = await Promise.all([
+    const [stored, records, status, skipped, refs, who, from, cols, flown, ran] = await Promise.all([
       readChunked(orca.storage, STORAGE_KEY),
       orca.storage.get(PROJECTS_KEY),
       orca.storage.get(FOLDER_STATUS_KEY),
@@ -1901,8 +1941,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       orca.storage.get(REFS_KEY),
       orca.storage.get(PEOPLE_KEY),
       orca.storage.get(SOURCES_KEY),
-      orca.storage.get(COLUMNS_KEY)
+      orca.storage.get(COLUMNS_KEY),
+      orca.storage.get(PILOT_KEY),
+      orca.storage.get(RUNS_KEY)
     ])
+    pilot = parsePilot(flown)
+    setAgents(pilot, parseRuns(ran))
     const next = parseSources(from)
     const held = await Promise.all(next.map(async (s) => [s.id, parseItems(await orca.storage.get(itemsKey(s.id)))] as const))
     sources = next
@@ -2147,6 +2191,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       loadOffers()
     } else if (name === 'priority') {
       priority = parsePriority(value)
+    } else if (name === 'pilot-runner') {
+      askAgents({ runner: value })
+    } else if (name === 'pilot-agent') {
+      askAgents({ agent: value })
+    } else if (name === 'pilot-max') {
+      askAgents({ max: Number(value) })
     } else if (name === 'agent') {
       saveUi({ agent: parseUi({ agent: value }).agent })
     } else if (name === 'workspace' && value !== startWorkspace()) {
@@ -2382,11 +2432,11 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         break
       }
       case 'session-start': {
-        const workspaceId = startWorkspace()
-        if (!todo || !workspaceId || startingId) break
+        const place = workspaceList?.workspaces.find((w) => workspaceValue(w) === startWorkspace())
+        if (!todo || !place || startingId) break
         startingId = todo.id
         render()
-        const started = orca.plugin.request('todos.start', { id: todo.id, workspaceId, agent: ui.agent })
+        const started = orca.plugin.request('todos.start', { id: todo.id, workspaceId: place.id, agent: ui.agent, ...(place.computer ? { computer: place.computer } : {}) })
         run(
           started.finally(() => {
             startingId = null
@@ -2478,6 +2528,15 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         break
       case 'share-now':
         askShare('share.now')
+        break
+      case 'set-agents':
+        askAgents({ on: !isShown(columns, 'queued') })
+        break
+      case 'agents-pause':
+        askAgents({ paused: value === 'on' })
+        break
+      case 'agents-retry':
+        if (todo) run(orca.plugin.request('agents.retry', { id: todo.id }).then(() => reloadTodos()))
         break
       case 'set-column':
         if (isStatus(value)) saveColumns({ ...columns, hidden: isShown(columns, value) ? [...columns.hidden, value] : columns.hidden.filter((s) => s !== value) })
@@ -3213,7 +3272,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   // External changes wait for our in-flight writes (see `run`), so nothing flips back.
   orca.storage.onDidChange(({ key }) => {
     // Only the to-dos' index key; a part's write or delete is not watched.
-    if (key === STORAGE_KEY || key === PROJECTS_KEY || key === FOLDER_STATUS_KEY || key === CONFLICTS_KEY || key === REFS_KEY || key === PEOPLE_KEY || key === SOURCES_KEY || key === COLUMNS_KEY || key.startsWith('issues.items.')) {
+    if (key === STORAGE_KEY || key === PROJECTS_KEY || key === FOLDER_STATUS_KEY || key === CONFLICTS_KEY || key === REFS_KEY || key === PEOPLE_KEY || key === SOURCES_KEY || key === COLUMNS_KEY || key === PILOT_KEY || key === RUNS_KEY || key.startsWith('issues.items.')) {
       if (pending > 0) staleWhilePending = true
       else reloadTodos()
     }

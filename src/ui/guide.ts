@@ -146,6 +146,8 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     lead: 'Every to-do has an address such as `WEB-12`; click it in the details to copy it. Under **Agent** in the details:',
     items: [
       '**Start** opens an agent in a workspace with the to-do as its prompt.',
+      'It can also start on another computer that shares your board; that one’s workspaces are in the same list.',
+      '**For agents**, a column you turn on in Settings, starts an agent on each to-do you move there and the next when one finishes. They are told not to push or merge.',
       '**Link a past session** ties in one you already ran.',
       '**Send to session** pastes the to-do into a running agent’s prompt. An agent in another workspace is shown first.',
       '**Copy for agent** copies the same hand-off for anywhere else.',
