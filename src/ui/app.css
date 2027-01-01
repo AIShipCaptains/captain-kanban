@@ -5241,6 +5241,33 @@ body:has(.setup) :is(.notes, .notes-divider) {
   vertical-align: -3px;
 }
 
+/* Writing a comment on the issue, under its comments. */
+.d-reply {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.d-reply[hidden] {
+  display: none;
+}
+
+.reply-text {
+  height: auto;
+  min-height: 52px;
+  max-height: 320px;
+  padding: 8px 10px;
+  resize: none;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.reply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* An issue's comments, in a to-do's details. */
 .d-comments {
   margin-top: 20px;
@@ -5464,6 +5491,11 @@ html.dark[data-appearance='auto'] .look-sample[data-look='notes'] {
 .look-sample[data-look='notes'] i:nth-child(1) { background: #fff1a1; box-shadow: none; }
 .look-sample[data-look='notes'] i:nth-child(2) { background: #bfe3ff; box-shadow: none; }
 .look-sample[data-look='notes'] i:nth-child(3) { background: #ffc9dc; box-shadow: none; }
+
+/* A field is not a note: on paper yellow, the dark theme's light text could not be read. */
+html[data-look='notes'] .field {
+  background: var(--hover);
+}
 
 /* Paper stays light in the dark, so its ink is always dark. */
 html[data-look='notes'] :is(.card, .row) {

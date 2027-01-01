@@ -254,7 +254,9 @@ export const mineHtml = (on: boolean, todos: readonly Todo[], people: People): s
 
 // ── A to-do's issue ──
 
-export type IssueView = { source: IssueSource; item: IssueItem; confirming: 'close' | 'assign' | null; busy: boolean }
+/** What can be sent to an issue, each behind a second click. */
+export type IssueAction = 'close' | 'reopen' | 'assign' | 'comment'
+export type IssueView = { source: IssueSource; item: IssueItem; confirming: IssueAction | null; busy: boolean }
 
 /** What the to-do and its issue hold differently, with a two-click button for each change to send. */
 export function detailsIssueHtml(todo: Todo, v: IssueView | null): string {
@@ -265,12 +267,13 @@ export function detailsIssueHtml(todo: Todo, v: IssueView | null): string {
   const url = `${issuesUrl(source)}/${item.number}`
   const given = todo.assignees ?? []
   const people = given.length !== item.assignees.length || given.some((g) => !item.assignees.some((a) => a.toLowerCase() === g.toLowerCase()))
-  const ask = (what: 'close' | 'assign', label: string, question: string, yes: string): string =>
+  const ask = (what: 'close' | 'reopen' | 'assign', label: string, question: string, yes: string): string =>
     v.confirming === what
       ? `<span class="issue-ask"><span>${question}</span><button class="start-btn is-plain" type="button" data-action="issue-${what}"${v.busy ? ' disabled' : ''}>${v.busy ? 'Sending…' : yes}</button><button class="text-btn" type="button" data-action="issue-cancel"${v.busy ? ' disabled' : ''}>Cancel</button></span>`
       : `<button class="link-btn" type="button" data-action="issue-ask" data-value="${what}">${label}</button>`
   const actions = [
     todo.status === 'done' && item.state === 'open' ? ask('close', `Close it on ${site} too`, `Close ${esc(name)} on ${site}?`, 'Close issue') : '',
+    todo.status !== 'done' && item.state === 'closed' ? ask('reopen', `Reopen it on ${site}`, `Reopen ${esc(name)} on ${site}?`, 'Reopen issue') : '',
     people && item.state === 'open'
       ? ask('assign', `Send people to ${site}`, given.length ? `Give ${esc(name)} to ${given.map(esc).join(', ')} on ${site}?` : `Take everyone off ${esc(name)} on ${site}?`, 'Send')
       : ''
@@ -278,15 +281,35 @@ export function detailsIssueHtml(todo: Todo, v: IssueView | null): string {
   return `<span class="issue-line"><button class="link-chip" type="button" data-action="link" data-href="${esc(url)}" title="Open on ${site}">${ISSUES_ICON}<span>${esc(name)}</span></button><span class="issue-state">${site} · ${item.state}</span></span>${actions}`
 }
 
+/** For a to-do without an issue: makes one in each repository of its project. `confirming`: the source asked about. */
+export function newIssueHtml(homes: readonly IssueSource[], confirming: string | null, busy: boolean): string {
+  return homes
+    .map((s) => {
+      const where = `${esc(s.path)} on ${PROVIDER_NAME[s.provider]}`
+      return confirming === s.id
+        ? `<span class="issue-ask"><span>Make an issue in ${where}, with this title and description? Everyone who can see that repository’s issues can read it.</span><button class="start-btn is-plain" type="button" data-action="issue-create" data-value="${esc(s.id)}"${busy ? ' disabled' : ''}>${busy ? 'Sending…' : 'Create issue'}</button><button class="text-btn" type="button" data-action="issue-cancel"${busy ? ' disabled' : ''}>Cancel</button></span>`
+        : `<button class="link-btn" type="button" data-action="issue-ask" data-value="create" data-id="${esc(s.id)}"${busy ? ' disabled' : ''}>Make it an issue in ${where}</button>`
+    })
+    .join('')
+}
+
+/** The buttons under the comment field. `words`: whether anything is written. */
+export function replyActionsHtml(v: IssueView | null, words: boolean): string {
+  if (!v) return ''
+  const site = PROVIDER_NAME[v.source.provider]
+  if (v.confirming !== 'comment') return `<button class="start-btn is-plain" type="button" data-action="issue-ask" data-value="comment"${words && !v.busy ? '' : ' disabled'}>Comment</button>`
+  return `<span class="issue-ask"><span>Post this on ${site}, under your name there?</span><button class="start-btn is-plain" type="button" data-action="issue-comment"${v.busy || !words ? ' disabled' : ''}>${v.busy ? 'Sending…' : 'Post comment'}</button><button class="text-btn" type="button" data-action="issue-cancel"${v.busy ? ' disabled' : ''}>Cancel</button></span>`
+}
+
 /** An issue's comments as last read; `list` null while the first read runs. */
 export type CommentsView = { list: IssueComment[] | null; error: string | null }
 
-/** The issue's comments, oldest first, to read only. `body`: renders one as markdown that runs nothing. */
+/** The issue's comments, oldest first; the field to write one is beside them in the details. `body`: renders one as markdown that runs nothing. */
 export function commentsHtml(v: IssueView | null, c: CommentsView | null, body: (markdown: string) => string, ago: (at: number) => string): string {
   if (!v || !c) return ''
   const site = PROVIDER_NAME[v.source.provider]
   const url = `${issuesUrl(v.source)}/${v.item.number}`
-  const reply = `<button class="link-btn" type="button" data-action="link" data-href="${esc(url)}">Reply on ${site}</button>`
+  const reply = `<button class="link-btn" type="button" data-action="link" data-href="${esc(url)}">Open on ${site}</button>`
   const count = c.list?.length ? ` <span class="n">${c.list.length}</span>` : ''
   const rows = (c.list ?? [])
     .map((m) => `<li class="comment"><div class="comment-by"><b>${esc(m.author)}</b><span>${esc(ago(m.at))}</span></div><div class="md">${body(m.body)}</div></li>`)

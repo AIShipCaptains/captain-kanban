@@ -22,7 +22,7 @@ declare module 'node:child_process' {
     args: readonly string[],
     options: { timeout: number; maxBuffer: number; env: Record<string, string | undefined> },
     done: (error: { code?: string | number } | null, stdout: string, stderr: string) => void
-  ): void
+  ): { stdin: { on(event: 'error', listener: (error: Error) => void): void; end(text: string): void } | null }
 }
 
 declare const process: { platform: string; env: Record<string, string | undefined> }

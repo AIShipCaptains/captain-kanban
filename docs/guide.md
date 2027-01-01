@@ -10,13 +10,15 @@ Click the issues button in the header, or **Settings › Issues**. Each reposito
 - Labels become labels. A label such as `priority: high` sets the priority, and one such as `in progress`, `review` or `backlog` sets the column. When labels change on the issue, these follow.
 - A title, description or person changed on the issue follows, unless you changed that same field here: then yours stays.
 - Changes show here within about half a minute, and at once when you come back to the board.
-- The issue's comments show in the to-do's details, to read only. They are never stored.
+- The issue's comments show in the to-do's details, with a field to write one. They are never stored.
 - An issue closed there is ticked here. One reopened there is ready again.
 - A to-do you delete does not come back.
 - In a project connected to a folder, the to-dos are also written there as files, like any other.
 - **Disconnect** keeps the to-dos; they only stop following.
 
-Reading changes nothing on GitHub or GitLab. In a to-do's details, the **Issue** row offers **Close it on GitHub too** once the to-do is done, and **Send people to GitHub** once its people differ. Each asks again before it does it.
+Reading changes nothing on GitHub or GitLab. In a to-do's details, the **Issue** row offers **Close it on GitHub too** once the to-do is done, **Send people to GitHub** once its people differ, and **Reopen it on GitHub** when you move a to-do back after its issue was closed. **Comment**, under the comments, posts what you wrote under your own name there. Each asks again before it does it.
+
+A to-do that has no issue yet can become one: in a project with a connected repository, its **Issue** row offers **Make it an issue in owner/repo**. Its title and description are sent, never its notes; people and labels are not, and **Send people to GitHub** then offers the people. From then on the to-do follows the issue.
 
 ## People
 

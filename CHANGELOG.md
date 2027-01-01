@@ -4,6 +4,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.5.0] - 2027-01-01
+
+### Added
+
+- **Comment** on a to-do's GitHub or GitLab issue from its details.
+- **Reopen** an issue from a to-do you moved back out of Done.
+- **Make a to-do an issue** in a repository connected to its project. Its title and description are sent, never its notes, and the to-do follows the issue from then on.
+
+Each of these asks again before anything is sent.
+
+### Fixed
+
+- With Sticky notes in the dark, text in the setup's and Settings' fields was too pale to read.
+
 ## [0.4.1] - 2027-01-01
 
 ### Changed

@@ -1,26 +1,31 @@
 // GitHub and GitLab issues, Node side: runs git, gh and glab with the sign-in the person already has. No token is read, kept or logged.
 import { execFile } from 'node:child_process'
 import type { Person } from './people'
-import { parseComments, parseIssue, TOOL, type Access, type Issue, type IssueComment, type Provider, type Remote } from './issues'
+import { parseComments, parseIssue, plainText, TOOL, type Access, type Issue, type IssueComment, type Provider, type Remote } from './issues'
 
 export type Ran = { ok: boolean; missing: boolean; out: string; err: string }
-export type Runner = (tool: string, args: readonly string[]) => Promise<Ran>
+/** `input`: what the tool reads on its standard input. */
+export type Runner = (tool: string, args: readonly string[], input?: string) => Promise<Ran>
 
 /** An app opened from the Dock misses the folders a shell adds; these are where the tools usually are. */
 const FOLDERS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/home/linuxbrew/.linuxbrew/bin']
 const TIMEOUT_MS = 30_000
 
-const runTool: Runner = (tool, args) =>
+const runTool: Runner = (tool, args, input) =>
   new Promise((resolve) => {
     const separator = process.platform === 'win32' ? ';' : ':'
     const path = process.platform === 'win32' ? process.env.PATH : [process.env.PATH, ...FOLDERS].filter(Boolean).join(separator)
     // Never a shell: every argument is passed as it is.
-    execFile(
+    const child = execFile(
       tool,
       [...args],
       { timeout: TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, PATH: path, GH_PROMPT_DISABLED: '1', NO_PROMPT: '1', NO_COLOR: '1' } },
       (error, out, err) => resolve({ ok: !error, missing: error?.code === 'ENOENT', out: String(out), err: String(err) })
     )
+    if (input === undefined) return
+    // A tool that is missing or stops early closes its end; the callback above says why.
+    child.stdin?.on('error', () => undefined)
+    child.stdin?.end(input)
   })
 
 /** Replaced in tests. */
@@ -59,8 +64,8 @@ const failed = (r: Remote, ran: Ran): Error => {
 
 const base = (r: Remote): string => (r.provider === 'github' ? `repos/${r.path}` : `projects/${encodeURIComponent(r.path)}`)
 
-async function api(r: Remote, args: readonly string[]): Promise<unknown> {
-  const ran = await tools.run(TOOL[r.provider], ['api', '--hostname', r.host, ...args])
+async function api(r: Remote, args: readonly string[], input?: string): Promise<unknown> {
+  const ran = await tools.run(TOOL[r.provider], ['api', '--hostname', r.host, ...args], input)
   if (!ran.ok) throw failed(r, ran)
   try {
     return JSON.parse(ran.out)
@@ -109,6 +114,36 @@ export const oneIssue = (r: Remote, number: number): Promise<Issue | null> =>
 export async function closeIssue(r: Remote, number: number): Promise<void> {
   const change = r.provider === 'github' ? ['--method', 'PATCH', '-f', 'state=closed'] : ['--method', 'PUT', '-f', 'state_event=close']
   await api(r, [`${base(r)}/issues/${number}`, ...change])
+}
+
+/** Reopens an issue; only ever run for a confirmed click. */
+export async function reopenIssue(r: Remote, number: number): Promise<void> {
+  const change = r.provider === 'github' ? ['--method', 'PATCH', '-f', 'state=open'] : ['--method', 'PUT', '-f', 'state_event=reopen']
+  await api(r, [`${base(r)}/issues/${number}`, ...change])
+}
+
+/** Sends words as JSON on standard input: nothing in them is read as an option or an array, and no other program sees them in the command line. */
+async function post(r: Remote, path: string, body: Record<string, string>): Promise<unknown> {
+  try {
+    return await api(r, [`${base(r)}/${path}`, '--method', 'POST', '-H', 'Content-Type: application/json', '--input', '-'], JSON.stringify(body))
+  } catch (error) {
+    // It may have arrived though no answer came back; sending again would make a second one.
+    if (error instanceof Error && /did not answer$|cannot read$/.test(error.message)) throw new Error(`${error.message}. Look there before you send it again: it may have arrived`)
+    throw error
+  }
+}
+
+/** Writes a comment; only ever run for a confirmed click. */
+export async function commentOn(r: Remote, number: number, words: string): Promise<void> {
+  await post(r, `issues/${number}/${r.provider === 'github' ? 'comments' : 'notes'}`, { body: plainText(r.provider, words) })
+}
+
+/** Makes an issue and answers it; only ever run for a confirmed click. */
+export async function createIssue(r: Remote, title: string, description: string): Promise<Issue> {
+  const body = plainText(r.provider, description)
+  const made = parseIssue(r.provider, await post(r, 'issues', r.provider === 'github' ? { title, body } : { title, description: body }))
+  if (!made) throw new Error(`${r.host} gave an answer Captain Kanban cannot read. Look there before you send it again: it may have arrived`)
+  return made
 }
 
 const person = (provider: Provider, v: unknown): Person[] => {

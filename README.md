@@ -30,7 +30,7 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 
 ## What is different from Todo Kanso
 
-- **Issues**: pick the repositories open in Orca and their open issues become to-dos, and changes there (closed, edited, labelled, given to someone) show here within about half a minute. Works with GitHub, GitLab and your own GitLab server. [More](docs/guide.md#issues)
+- **Issues**: pick the repositories open in Orca and their open issues become to-dos, and changes there (closed, edited, labelled, given to someone) show here within about half a minute. Comment, close, reopen, give an issue to someone or make a new one from a to-do, without leaving the board. Works with GitHub, GitLab and your own GitLab server. [More](docs/guide.md#issues)
 - **People**: give a to-do to yourself or a teammate, not only to an agent. **Mine** shows what is yours. [More](docs/guide.md#people)
 - **Your computers**: the same board on each one, through Dropbox, iCloud Drive or another folder you keep in sync. [More](docs/guide.md#your-computers)
 - **Your phone**: the board as a small page on your phone, over Tailscale. [More](docs/guide.md#your-phone)

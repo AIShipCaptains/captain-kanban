@@ -3,6 +3,8 @@ import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
   applyIssues,
+  issueHomes,
+  itemOf,
   itemsKey,
   missingOpen,
   parseItems,
@@ -18,8 +20,8 @@ import {
   type IssueSource,
   type Remote
 } from './issues'
-import { accessTo, assignIssue, changedIssues, closeIssue, commentsOf, oneIssue, openIssues, peopleOf, remoteOf, whoAmI } from './issuetools'
-import type { Todo } from './model'
+import { accessTo, assignIssue, changedIssues, closeIssue, commentOn, commentsOf, createIssue, oneIssue, openIssues, peopleOf, remoteOf, reopenIssue, whoAmI } from './issuetools'
+import { TEXT_MAX, type Todo } from './model'
 import { addPeople, cleanPerson, parsePeople, PEOPLE_KEY, type People, type Person } from './people'
 import { hashText } from './share'
 import { checkProjectName, findProject, randomProjectColor, repoOwner, type Project } from './projects'
@@ -85,6 +87,12 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
     marks.set(id, newest)
   }
 
+  /** An issue being made here: a read waits for its to-do to hold it, or it would bring the issue in a second time. */
+  let making: Promise<unknown> | null = null
+  const made = async (): Promise<void> => {
+    while (making) await making.catch(() => undefined)
+  }
+
   /** What changed in one repository since the last look. Nothing is stored when nothing did; a failed look waits for the full read, which says why. */
   const lookOne = async (source: IssueSource): Promise<void> => {
     const since = marks.get(source.id)
@@ -92,6 +100,7 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
     const issues = await changedIssues(source, since).catch(() => [])
     if (issues === null) return syncOne(source, { added: 0, updated: 0, done: 0, errors: [] })
     if (!issues.length) return
+    await made()
     await serial(async () => {
       const now = (await loadSources()).find((s) => s.id === source.id)
       if (!now) return
@@ -119,6 +128,7 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
       await serial(() => patchSource(source.id, { error: why(error) }))
       return
     }
+    await made()
     await serial(async () => {
       const now = (await loadSources()).find((s) => s.id === source.id)
       if (!now) return
@@ -291,18 +301,63 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
     const { source, number } = await issueFor(input)
     return { comments: await commentsOf(source, number) }
   })
-  const noteItem = (source: IssueSource, id: string, patch: { state?: 'closed'; assignees?: string[] }): Promise<void> =>
+  const noteItem = (source: IssueSource, id: string, patch: { state?: 'open' | 'closed'; assignees?: string[] }): Promise<void> =>
     serial(async () => {
       const known = parseItems(await orca.storage.get(itemsKey(source.id)))
       if (known.items[id]) await keep(itemsKey(source.id), { ...known, items: { ...known.items, [id]: { ...known.items[id], ...patch } } })
     })
 
-  // The only two requests that change anything on GitHub or GitLab; each is one confirmed click.
+  // These five are the only requests that change anything on GitHub or GitLab; each is one confirmed click.
   handle('issues.close', async (input) => {
     const { todo, source, number } = await issueFor(input)
     await closeIssue(source, number)
     await noteItem(source, todo.id, { state: 'closed' })
     return { ok: true }
+  })
+  handle('issues.reopen', async (input) => {
+    const { todo, source, number } = await issueFor(input)
+    await reopenIssue(source, number)
+    await noteItem(source, todo.id, { state: 'open' })
+    return { ok: true }
+  })
+  handle('issues.comment', async (input) => {
+    const { text } = fields(input)
+    if (typeof text !== 'string' || !text.trim()) throw invalid('text must be the comment')
+    if (text.length > TEXT_MAX) throw invalid(`A comment can be ${TEXT_MAX} characters long`)
+    const { source, number } = await issueFor(input)
+    await commentOn(source, number, text.trim())
+    return { ok: true }
+  })
+  // `source`: the connected repository's id. Sends the title and description only; the to-do then follows the issue.
+  handle('issues.create', async (input) => {
+    const { id, source: wanted } = fields(input)
+    if (making) throw invalid('Another issue is being made. Try again in a moment')
+    const work = async (): Promise<{ number: number; url: string }> => {
+      const todo = (await load()).find((t) => t.id === id)
+      if (!todo) throw invalid('id must be a to-do id from todos.list')
+      const sources = await loadSources()
+      for (const s of sources) if (parseItems(await orca.storage.get(itemsKey(s.id))).items[todo.id]) throw invalid('This to-do already has an issue')
+      const source = issueHomes(todo, sources).find((s) => s.id === wanted)
+      if (!source) throw invalid('source must be a repository connected to the to-do’s project, without an issue of this to-do')
+      const issue = await createIssue(source, todo.title, todo.description)
+      await serial(async () => {
+        const todos = await load()
+        const at = todos.find((t) => t.id === todo.id)
+        if (!at) return
+        const linked = at.links.includes(issue.url) ? todos : todos.map((t) => (t === at ? { ...t, links: [...t.links, issue.url], updatedAt: Date.now() } : t))
+        // Stored first: a read after this knows the issue even if saving the link fails.
+        const known = parseItems(await orca.storage.get(itemsKey(source.id)))
+        await keep(itemsKey(source.id), { ...known, items: { ...known.items, [todo.id]: itemOf(issue) } })
+        if (linked !== todos) await save(todos, linked)
+      })
+      return { number: issue.number, url: issue.url }
+    }
+    making = work()
+    try {
+      return await making as { number: number; url: string }
+    } finally {
+      making = null
+    }
   })
   handle('issues.assign', async (input) => {
     const { todo, source, number } = await issueFor(input)

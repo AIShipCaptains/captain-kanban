@@ -687,6 +687,7 @@ export function detailsHtml(todo: Todo, mode: 'panel' | 'board'): string {
   <div id="d-dates"></div>
 </div>
 <section id="d-comments" class="d-comments" hidden></section>
+<div id="d-reply" class="d-reply" hidden><textarea id="d-reply-text" class="field reply-text" rows="2" maxlength="20000" placeholder="Write a comment" aria-label="Write a comment on the issue"></textarea><div id="d-reply-actions" class="reply-actions"></div></div>
 <section class="d-notes"><h2 class="d-section">Notes</h2><div id="d-notes" class="md-field" data-field="notes"></div></section>
 <div class="d-foot"><button class="text-btn danger" type="button" data-action="delete" data-id="${esc(todo.id)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>Delete to-do</button></div>`
 }

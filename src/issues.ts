@@ -99,6 +99,30 @@ export function parseComments(provider: Provider, value: unknown): IssueComment[
     .sort((a, b) => a.at - b.at || a.id - b.id)
 }
 
+/** Words that only say something: GitLab would run a line such as `/close` as a command, so its slash is escaped, outside code. */
+export function plainText(provider: Provider, words: string): string {
+  if (provider === 'github') return words
+  let fence = ''
+  return words
+    .split('\n')
+    .map((line) => {
+      const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? ''
+      if (fence) {
+        if (mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = ''
+        return line
+      }
+      if (mark) fence = mark
+      return line.replace(/^(\s*)\/(?=[a-z])/i, '$1\\/')
+    })
+    .join('\n')
+}
+
+/** The connected repositories a to-do could become an issue in: its project's, while it links no issue there. */
+export const issueHomes = (todo: Pick<Todo, 'project' | 'links' | 'status'>, sources: readonly IssueSource[]): IssueSource[] =>
+  todo.status === 'done' || !todo.project
+    ? []
+    : sources.filter((s) => s.project.toLowerCase() === todo.project!.toLowerCase() && !todo.links.some((l) => l.toLowerCase().startsWith(`${issuesUrl(s)}/`.toLowerCase())))
+
 const PRIORITY_LABEL = /^(?:priority|prio|p)?[\s:/_-]*(critical|urgent|highest|high|medium|med|low|lowest)(?:[\s:/_-]*(?:priority|prio))?$/i
 const STATUS_LABEL = /^(?:status|state|workflow)?[\s:/_-]*(backlog|to[\s_-]?do|ready|doing|in[\s_-]?progress|wip|(?:in[\s_-]?)?review)$/i
 
@@ -131,7 +155,7 @@ const hash = (value: string): string => {
 }
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x))
 
-const itemOf = (issue: Issue): IssueItem => ({
+export const itemOf = (issue: Issue): IssueItem => ({
   number: issue.number,
   state: issue.state,
   title: hash(issue.title),

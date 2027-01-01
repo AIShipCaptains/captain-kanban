@@ -62,11 +62,11 @@ import { coalesceReload, readChunked } from '../store'
 import { CATALOG_URL, parseUpdateCheck, RELEASES_URL, type UpdateCheck } from '../version'
 import { COLUMNS_KEY, isShown, landing, landTodos, parseColumns, type Columns } from '../columns'
 import { parseShareState, SHARE_STATE_KEY } from '../share'
-import { itemsKey, parseIssueRepos, parseItems, parseSources, SOURCES_KEY, type IssueComment, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
+import { issueHomes, itemsKey, parseIssueRepos, parseItems, parseSources, SOURCES_KEY, type IssueComment, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
 import { cleanPeople, isMe, isMine, parsePeople, PEOPLE_KEY, type People } from '../people'
 import { copyText } from './clipboard'
 import { cardText } from './links'
-import { commentsHtml, type CommentsView, detailsIssueHtml, detailsPeopleHtml, ICONS, issuesPageHtml, mineHtml, phonePageHtml, type PhoneView, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
+import { commentsHtml, type CommentsView, detailsIssueHtml, detailsPeopleHtml, type IssueAction, newIssueHtml, replyActionsHtml, ICONS, issuesPageHtml, mineHtml, phonePageHtml, type PhoneView, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
 import { AGENT_BRIEF, guideHtml } from './guide'
 import { continueList, lineEndOffset, renderMarkdown } from './markdown'
 import {
@@ -344,7 +344,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   /** The open to-do's issue comments. */
   let comments: ({ id: string } & CommentsView) | null = null
   /** The issue change waiting for its second click. */
-  let issueAsk: { id: string; what: 'close' | 'assign'; busy: boolean } | null = null
+  let issueAsk: { id: string; what: IssueAction | 'create'; source?: string; busy: boolean } | null = null
+  /** Comments being written, by to-do id, until they are posted. */
+  const drafts = new Map<string, string>()
   let searching = false
   /** Follows the current view of `history`. */
   let selectedId: string | null = null
@@ -821,21 +823,35 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     for (const source of sources) {
       const item = issueItems[source.id]?.items[todo.id]
       const ask = issueAsk?.id === todo.id ? issueAsk : null
-      if (item) return { source, item, confirming: ask?.what ?? null, busy: ask?.busy ?? false }
+      if (item) return { source, item, confirming: ask && ask.what !== 'create' ? ask.what : null, busy: ask?.busy ?? false }
     }
     return null
   }
 
-  function sendIssue(todo: Todo, what: 'close' | 'assign'): void {
+  function sendIssue(todo: Todo, what: IssueAction | 'create', more: { text?: string; source?: string } = {}): void {
     if (issueAsk?.busy) return
-    issueAsk = { id: todo.id, what, busy: true }
+    const sent = { id: todo.id, what, source: more.source, busy: true }
+    issueAsk = sent
     render()
     run(
-      orca.plugin.request(`issues.${what}`, { id: todo.id }, { timeoutMs: 60_000 }).finally(() => {
-        issueAsk = null
-        reloadTodos()
-        render()
-      })
+      orca.plugin
+        .request(`issues.${what}`, { id: todo.id, ...more }, { timeoutMs: 60_000 })
+        .then(() => {
+          if (what !== 'comment') return
+          // Words written since the click stay.
+          if (drafts.get(todo.id) === more.text) drafts.delete(todo.id)
+          const field = detailsView.querySelector<HTMLTextAreaElement>('#d-reply-text')
+          if (field && selectedId === todo.id && !drafts.has(todo.id)) {
+            field.value = ''
+            autosize(field)
+          }
+        })
+        .finally(() => {
+          if (issueAsk === sent) issueAsk = null
+          reloadTodos()
+          loadComments()
+          render()
+        })
     )
   }
 
@@ -926,7 +942,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   })
 
   function renderDetails(todo: Todo): void {
-    if (detailsView.dataset.id !== todo.id) {
+    const fresh = detailsView.dataset.id !== todo.id
+    if (fresh) {
       detailsView.dataset.id = todo.id
       detailsView.innerHTML = detailsHtml(todo, mode)
       editing = null
@@ -951,12 +968,20 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     paint(element('#d-status', detailsView), detailsStatusHtml(todo))
     paint(element('#d-priority', detailsView), detailsPriorityHtml(todo))
     paint(element('#d-people', detailsView), detailsPeopleHtml(todo, people, todos))
-    const issue = detailsIssueHtml(todo, issueOf(todo))
+    const view = issueOf(todo)
+    const asked = issueAsk?.id === todo.id && issueAsk.what === 'create' ? issueAsk : null
+    const issue = view ? detailsIssueHtml(todo, view) : newIssueHtml(issueHomes(todo, sources), asked?.source ?? null, asked?.busy ?? false)
     paint(element('#d-issue', detailsView), issue)
     element('#d-issue-row', detailsView).hidden = issue === ''
     const said = commentsHtml(issueOf(todo), comments?.id === todo.id ? comments : null, (text) => renderMarkdown(text, 'comment'), agoNow)
     paint(element('#d-comments', detailsView), said)
     element('#d-comments', detailsView).hidden = said === ''
+    const reply = element<HTMLTextAreaElement>('#d-reply-text', detailsView)
+    if (fresh) reply.value = drafts.get(todo.id) ?? ''
+    element('#d-reply', detailsView).hidden = view === null
+    reply.readOnly = view?.confirming === 'comment' && view.busy
+    paint(element('#d-reply-actions', detailsView), replyActionsHtml(view, (drafts.get(todo.id) ?? '').trim() !== ''))
+    if (fresh && reply.value) autosize(reply)
     if (paletteTag && !todo.tags.includes(paletteTag)) paletteTag = null
     paint(element('#d-labels', detailsView), detailsLabelsHtml(todo, colors, paletteTag))
     paint(element('#d-links', detailsView), detailsLinksHtml(todo))
@@ -2501,8 +2526,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         if (current && value) givePeople(current, (current.assignees ?? []).filter((a) => a !== value))
         break
       case 'issue-ask':
-        if (current && (value === 'close' || value === 'assign')) {
-          issueAsk = { id: current.id, what: value, busy: false }
+        if (current && !issueAsk?.busy && (value === 'close' || value === 'reopen' || value === 'assign' || value === 'comment' || value === 'create')) {
+          issueAsk = { id: current.id, what: value, source: target.dataset.id, busy: false }
           render()
         }
         break
@@ -2516,6 +2541,17 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       case 'issue-assign':
         if (current) sendIssue(current, 'assign')
         break
+      case 'issue-reopen':
+        if (current) sendIssue(current, 'reopen')
+        break
+      case 'issue-create':
+        if (current && value) sendIssue(current, 'create', { source: value })
+        break
+      case 'issue-comment': {
+        const text = current ? drafts.get(current.id) : undefined
+        if (current && text?.trim()) sendIssue(current, 'comment', { text })
+        break
+      }
       case 'refresh':
         refresh()
         break
@@ -2892,6 +2928,14 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     }
     if (!(field instanceof HTMLTextAreaElement)) return
     autosize(field)
+    if (field.id === 'd-reply-text') {
+      if (!selectedId) return
+      drafts.set(selectedId, field.value)
+      // What is posted is what was asked about.
+      if (issueAsk?.what === 'comment' && !issueAsk.busy) issueAsk = null
+      render()
+      return
+    }
     if (field.classList.contains('md-editor')) {
       clearTimeout(saveTimer)
       saveTimer = setTimeout(saveEditor, 600)
