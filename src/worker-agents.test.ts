@@ -1,22 +1,27 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { afterEach, assert, mockHost, mountWorker, test, type MockHost, type TestWorker } from 'orca/testing'
 import { PILOT_KEY, RUNS_KEY, type Pilot, type Runs } from './agentqueue'
+import { tools } from './issuetools'
 import type { Todo } from './model'
 import * as workerModule from './worker'
 
 let workers: TestWorker[] = []
 let root = ''
+/** What Orca's own command line was asked. */
+let ran: (readonly string[])[] = []
+tools.run = async (tool, args) => (tool === 'orca' && ran.push(args), { ok: true, missing: false, out: '', err: '' })
 afterEach(async () => {
   for (const w of workers) await w.deactivate()
   workers = []
+  ran = []
   if (root) await rm(root, { recursive: true, force: true })
   root = ''
 })
 
 type Made = { name: string; prompt: string; projectId: string }
 /** One computer with the Git project `web`; each workspace made there is listed from then on. */
-const computer = (options: { fail?: string; open?: boolean; unnamed?: boolean; storage?: Record<string, unknown> } = {}): MockHost => {
+const computer = (options: { fail?: string; open?: boolean; disk?: string; unnamed?: boolean; storage?: Record<string, unknown> } = {}): MockHost => {
   const rows: unknown[] = options.open ? [{ id: 'main', kind: 'worktree', name: 'main', project: 'web', projectId: 'p1', path: '/nowhere/web', branch: 'relaunch', hostId: null }] : []
   let n = 0
   return mockHost({
@@ -25,11 +30,12 @@ const computer = (options: { fail?: string; open?: boolean; unnamed?: boolean; s
       'workspace.list': () => ({ workspaces: rows, truncated: false }),
       'project.list': { projects: [{ id: 'p1', name: 'web', kind: 'git', hostId: null, path: '/nowhere/web' }], truncated: false },
       'agents.list': { agents: [], truncated: false },
+      'notifications.show': { delivered: true },
       'agent.launch': { terminalId: 'term_hand' },
       'workspace.create': (input: Made) => {
         if (options.fail) throw new Error(options.fail)
         n++
-        rows.push({ id: `w${n}`, kind: 'worktree', name: input.name, project: 'web', projectId: 'p1', path: `/nowhere/${n}`, branch: input.name, hostId: null })
+        rows.push({ id: `w${n}`, kind: 'worktree', name: input.name, project: 'web', projectId: 'p1', path: `${options.disk ?? '/nowhere'}/${n}`, branch: input.name, hostId: null })
         return { workspaceId: `w${n}`, ...(options.unnamed ? {} : { terminalId: `term_${n}` }) }
       }
     }
@@ -207,4 +213,56 @@ test('two computers: only the chosen one starts cards, and one asks the other to
     await quiet()
     assert.equal(made(w).length, 0)
   })
+})
+
+test('an agent that asks needs you, with its question on the to-do; its answer brings it back, and its report stays', async () => {
+  root = await mkdtemp(`${tmpdir()}/captain-report-`)
+  await mkdir(`${root}/1`, { recursive: true })
+  const w = await mount(computer({ disk: root }))
+  const id = await add(w, 'One +Web')
+  await w.request('agents.give', { id })
+  await until('it started', () => runsOf(w)[id]?.state === 'working')
+  await until('grouped', () => ran.length === 1)
+  assert.deepEqual(ran[0].slice(0, 2).concat(ran[0].slice(4)), ['worktree', 'set', '--worktree', `path:${root}/1`, '--parent-worktree', 'path:/nowhere/web', '--json'])
+  const event = (state: 'working' | 'done') => ({ ...ended(1), state, mainAgent: { state, stateStartedAt: 1, ...(state === 'done' ? { outcome: 'success' as const } : {}) } })
+
+  await writeFile(`${root}/1/.captain-report.md`, 'Status: question\nDraft them now?')
+  await w.emit('agent.status.changed', event('done'))
+  await until('it asks', () => runsOf(w)[id].state === 'waiting')
+  assert.deepEqual([runsOf(w)[id].report, runsOf(w)[id].asks], ['Draft them now?', true])
+  await until('back in progress', async () => (await statusOf(w, id)) === 'doing')
+  await until('told', () => w.host.callsOf('notifications.show').length === 1)
+  assert.match(JSON.stringify(w.host.callsOf('notifications.show')[0]), /Needs you: [^"]*One.*Draft them now/)
+  await until('the file is gone', async () => !(await readdir(`${root}/1`)).length)
+  await w.request('agents.set', { max: 2 })
+  await quiet()
+  assert.equal(runsOf(w)[id].state, 'waiting', 'looking again changes nothing')
+
+  await w.emit('agent.status.changed', event('working'))
+  await until('it goes on', () => runsOf(w)[id].state === 'working')
+  assert.equal(runsOf(w)[id].report, null)
+  await writeFile(`${root}/1/.captain-report.md`, 'Status: done\nTwo pages drafted.')
+  await w.request('agents.set', { notify: false })
+  await w.emit('agent.status.changed', event('done'))
+  await until('it is done', () => runsOf(w)[id].report === 'Two pages drafted.')
+  assert.deepEqual([runsOf(w)[id].state, await statusOf(w, id)], ['done', 'review'])
+  await w.request('todos.move', { id, status: 'done' })
+  await quiet()
+  assert.equal(runsOf(w)[id].report, 'Two pages drafted.')
+  assert.equal(w.host.callsOf('notifications.show').length, 1, 'turned off on this computer')
+  assert.deepEqual(w.refusals, [])
+})
+
+test('a report that is a link to another file is not read', async () => {
+  root = await mkdtemp(`${tmpdir()}/captain-link-`)
+  await mkdir(`${root}/1`, { recursive: true })
+  await writeFile(`${root}/secret`, 'Status: done\nsecret')
+  await symlink(`${root}/secret`, `${root}/1/.captain-report.md`)
+  const w = await mount(computer({ disk: root }))
+  const id = await add(w, 'One +Web')
+  await w.request('agents.give', { id })
+  await until('it started', () => runsOf(w)[id]?.state === 'working')
+  await w.emit('agent.status.changed', ended(1))
+  await until('it is done', () => runsOf(w)[id].state === 'done')
+  assert.equal(runsOf(w)[id].report, null)
 })

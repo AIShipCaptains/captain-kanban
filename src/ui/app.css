@@ -5904,3 +5904,278 @@ html[data-look='notes'] .row {
   margin-bottom: 4px;
   border-radius: 2px 2px 8px 2px;
 }
+
+/* Terminal: one green, one width of letter, no round corners. */
+html[data-look='terminal'],
+.look-sample[data-look='terminal'] {
+  --font: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --bg: #f1f5ee;
+  --hover: #e5ebe0;
+  --active: #d6dfd0;
+  --text: #10200f;
+  --text-2: #2d402b;
+  --text-3: #4a5c47;
+  --border: #cfd9c9;
+  --border-strong: #b3c2ac;
+  --box: #7b8c76;
+  --accent: #176023;
+  --on-accent: #ffffff;
+  --accent-text: #176023;
+  --ring: rgba(28, 107, 42, 0.4);
+  --danger: #a5281f;
+  --danger-soft: #f3dcd6;
+  --column: #e5ebe0;
+  --card: #fbfdf9;
+  --card-hover: #ffffff;
+  --notes-bg: #e5ebe0;
+  --notes-hover: #d6dfd0;
+  --notes-active: #c9d5c2;
+  --card-shadow: none;
+  --notes-edge: none;
+  --radius: 0px;
+}
+
+html.dark[data-look='terminal'][data-appearance='auto'],
+html.dark[data-appearance='auto'] .look-sample[data-look='terminal'] {
+  --bg: #050805;
+  --hover: #0c130c;
+  --active: #142014;
+  --text: #c8f5c4;
+  --text-2: #9fd39b;
+  --text-3: #7fae7c;
+  --border: #16241a;
+  --border-strong: #274029;
+  --box: #4d7a4f;
+  --accent: #5dff7a;
+  --on-accent: #041006;
+  --accent-text: #5dff7a;
+  --ring: rgba(93, 255, 122, 0.4);
+  --danger: #ff8a78;
+  --danger-soft: rgba(255, 138, 120, 0.14);
+  --column: #080d08;
+  --card: #0e160e;
+  --card-hover: #142014;
+  --notes-bg: #0c130c;
+  --notes-hover: #142014;
+  --notes-active: #1c2e1c;
+}
+
+/* Blueprint: thin white lines over squared blue paper. */
+html[data-look='blueprint'],
+.look-sample[data-look='blueprint'] {
+  --font: 'Archivo';
+  --bg: #eaf1fa;
+  --hover: #dce7f5;
+  --active: #cad9ee;
+  --text: #0f2c57;
+  --text-2: #2b4672;
+  --text-3: #3c5580;
+  --border: #c0d2ea;
+  --border-strong: #9db7da;
+  --box: #6f8cb5;
+  --accent: #1550a6;
+  --on-accent: #ffffff;
+  --accent-text: #1550a6;
+  --ring: rgba(21, 80, 166, 0.4);
+  --danger: #98231b;
+  --danger-soft: #f4ddd9;
+  --column: transparent;
+  --card: #f7fafe;
+  --card-hover: #ffffff;
+  --notes-bg: #dce7f5;
+  --notes-hover: #cad9ee;
+  --notes-active: #bbcee8;
+  --card-shadow: none;
+  --notes-edge: none;
+  --radius: 2px;
+}
+
+html.dark[data-look='blueprint'][data-appearance='auto'],
+html.dark[data-appearance='auto'] .look-sample[data-look='blueprint'] {
+  --bg: #0d2b57;
+  --hover: #143668;
+  --active: #1d437b;
+  --text: #f2f7ff;
+  --text-2: #cfdef5;
+  --text-3: #b6caea;
+  --border: #24497f;
+  --border-strong: #4d73ab;
+  --box: #7f9fcd;
+  --accent: #ffffff;
+  --on-accent: #0d2b57;
+  --accent-text: #ffffff;
+  --ring: rgba(255, 255, 255, 0.5);
+  --danger: #ffb9ae;
+  --danger-soft: rgba(255, 171, 158, 0.18);
+  --column: transparent;
+  --card: #113262;
+  --card-hover: #173c72;
+  --notes-bg: #143668;
+  --notes-hover: #1d437b;
+  --notes-active: #27508c;
+}
+
+/* Candy: soft pinks and very round corners. */
+html[data-look='candy'],
+.look-sample[data-look='candy'] {
+  --font: ui-rounded, 'SF Pro Rounded', 'Archivo';
+  --bg: #fff3f7;
+  --hover: #ffe6ee;
+  --active: #ffd6e3;
+  --text: #3d1a33;
+  --text-2: #64405a;
+  --text-3: #724c67;
+  --border: #ffd9e5;
+  --border-strong: #f3b8cc;
+  --box: #b98aa4;
+  --accent: #c2266e;
+  --on-accent: #ffffff;
+  --accent-text: #b01f62;
+  --ring: rgba(194, 38, 110, 0.35);
+  --danger: #a82018;
+  --danger-soft: #ffdcd6;
+  --column: #ffe6ee;
+  --card: #ffffff;
+  --card-hover: #fffafc;
+  --notes-bg: #ffe6ee;
+  --notes-hover: #ffd6e3;
+  --notes-active: #ffc8da;
+  --card-shadow: none;
+  --notes-edge: none;
+  --radius: 14px;
+}
+
+html.dark[data-look='candy'][data-appearance='auto'],
+html.dark[data-appearance='auto'] .look-sample[data-look='candy'] {
+  --bg: #241527;
+  --hover: #321f36;
+  --active: #412a46;
+  --text: #ffeaf4;
+  --text-2: #ecc9dc;
+  --text-3: #c9a3ba;
+  --border: #3d2742;
+  --border-strong: #5b3d61;
+  --box: #96718f;
+  --accent: #ff9cc7;
+  --on-accent: #331024;
+  --accent-text: #ff9cc7;
+  --ring: rgba(255, 156, 199, 0.45);
+  --danger: #ff9a8a;
+  --danger-soft: rgba(255, 154, 138, 0.16);
+  --column: #2e1c32;
+  --card: #3c2641;
+  --card-hover: #48304e;
+  --notes-bg: #321f36;
+  --notes-hover: #412a46;
+  --notes-active: #50355a;
+}
+
+html[data-look='terminal'] :is(.card, .column, .chip, .label, .who, .size, .person) {
+  border-radius: 0;
+}
+
+html[data-look='terminal'] .card {
+  border: 1px solid var(--border-strong);
+}
+
+html[data-look='terminal'] .card-title {
+  letter-spacing: -0.02em;
+}
+
+html[data-look='blueprint'] body {
+  background-image: linear-gradient(color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+html[data-look='blueprint'] .column {
+  border: 1px dashed var(--border-strong);
+  border-radius: 2px;
+}
+
+html[data-look='blueprint'] .card {
+  border: 1px solid var(--border-strong);
+}
+
+html[data-look='candy'] .card {
+  border-color: transparent;
+  box-shadow: 0 2px 0 var(--border-strong);
+}
+
+html[data-look='candy'] .column {
+  border-radius: 22px;
+}
+
+.look-sample[data-look='terminal'] i { border-radius: 0; }
+.look-sample[data-look='candy'] i { border-radius: 8px; }
+
+/* An agent that needs a person: the loudest thing on the board, in every look. */
+:root {
+  --needs: #b4500b;
+}
+
+html.dark[data-appearance='auto']:not([data-look='notes']) {
+  --needs: #ffab5e;
+}
+
+html[data-look] .card.needs-you {
+  border: 1px solid var(--needs);
+  background: color-mix(in srgb, #ffab5e 9%, var(--card));
+  box-shadow: 0 0 0 1px var(--needs);
+}
+
+.row.needs-you {
+  box-shadow: inset 3px 0 0 var(--needs);
+}
+
+.card-says {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-strong);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.card-says b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.needs-you :is(.card-says b, .run-chip) {
+  color: var(--needs);
+}
+
+.needs-btn {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 11px;
+  background: #ffab5e;
+  color: #2a1400;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.run-report {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.run-report.is-ask {
+  border-color: var(--needs);
+}
+
+.run-hint {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+}

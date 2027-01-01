@@ -1,10 +1,10 @@
 import { assert, test } from 'orca/testing'
-import { columnPrompt, nextUp, parsePilot, parseRuns, stateFrom, tidyRuns, workspaceName, type Run } from './agentqueue'
+import { columnPrompt, firstLine, nextUp, parsePilot, parseReport, parseRuns, stateFrom, tidyRuns, workspaceName, type Run } from './agentqueue'
 import { landing, parseColumns } from './columns'
 import { parseTodos, type Session, type Status, type Todo } from './model'
 
 const card = (id: string, status: Status = 'ready', order = 0): Todo => ({ id, ref: id.toUpperCase(), title: id, status, order, sessions: [], links: [], description: '', notes: '', tags: [], project: 'Web' }) as unknown as Todo
-const run = (state: Run['state'], more: Partial<Run> = {}): Run => ({ computer: 'studio', computerName: 'Studio', workspaceId: null, workspace: '', branch: null, agent: 'claude', state, note: null, at: 1, auto: true, ...more })
+const run = (state: Run['state'], more: Partial<Run> = {}): Run => ({ computer: 'studio', computerName: 'Studio', workspaceId: null, workspace: '', branch: null, agent: 'claude', state, note: null, at: 1, auto: true, report: null, asks: false, ...more })
 
 test('to-dos start in their order, only once asked, and never more than the limit', () => {
   const todos = [card('b', 'ready', 2), card('a', 'ready', 1), card('file', 'ready', 0), card('c', 'ready', 3), card('w', 'doing')]
@@ -52,4 +52,19 @@ test('a workspace is named by the address and title, and the rules come before t
 test('to-dos left in the For agents column of 0.10 go to Ready', () => {
   assert.equal(parseTodos([{ id: 'a', title: 'A', status: 'queued' }])[0].status, 'ready')
   assert.equal(landing(parseColumns({ agents: true, hidden: ['backlog', 'ready'] }), 'ready'), 'doing')
+})
+
+test('a report: its first line tells a question from finished work, and the card shows its first words', () => {
+  assert.deepEqual(parseReport('Status: question\n\nDraft them now?\n- a'), { report: 'Draft them now?\n- a', asks: true })
+  assert.deepEqual(parseReport('Status: done\r\nAdded two pages.'), { report: 'Added two pages.', asks: false })
+  assert.deepEqual(parseReport('Added two pages.'), { report: 'Added two pages.', asks: false })
+  assert.equal(parseReport('Status: done\n'), null)
+  assert.equal(firstLine('\n## **Draft** the `de` pages?\nmore'), 'Draft the de pages?')
+  assert.equal(firstLine('1. Keep some_file_name as it is'), 'Keep some_file_name as it is')
+})
+
+test('the report of a finished to-do is kept, and holds no place', () => {
+  const kept = tidyRuns({ a: run('waiting', { report: 'Which?', asks: true }), b: run('done') }, [card('a', 'done'), card('b', 'done')])
+  assert.deepEqual([Object.keys(kept), kept.a.state, kept.a.asks], [['a'], 'done', false])
+  assert.equal(tidyRuns(kept, [card('a', 'done')]), kept)
 })

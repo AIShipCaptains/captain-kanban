@@ -13,7 +13,7 @@ npx -y esbuild@0.25.10 "$art/demo/phone.ts" --bundle --platform=node --format=cj
 node "$work/phone.cjs" > "$work/phone.html"
 node "$art/demo/shoot.mjs" captures "$work/demo" "$shots" ck-board ck-hero ck-hero-give &
 node "$art/demo/shoot.mjs" captures "$work/demo" "$shots" ck-setup-issues ck-comments ck-new-issue ck-size &
-node "$art/demo/shoot.mjs" captures "$work/demo" "$shots" ck-board-orca ck-notes-wide ck-share-on ck-list ck-details ck-notes-open &
+node "$art/demo/shoot.mjs" captures "$work/demo" "$shots" ck-candy ck-blueprint ck-terminal ck-notes-wide ck-share-on ck-list ck-details ck-notes-open &
 node "$art/demo/shoot.mjs" render "$work/phone.html" 390 800 2 "$shots/phone.png" &
 for job in $(jobs -p); do wait "$job"; done
 

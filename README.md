@@ -32,7 +32,7 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 - **Give a to-do to an agent** like you give it to a person. It waits in Ready until an agent is free, moves to In progress when it starts, and to In review when it finishes.
 - **You decide how many** work at once, which agent, and on which computer. **Pause** is at the top of the board.
 - **Each agent has its own copy** of the project and its own branch, and is told not to push or merge.
-- **Needs you** marks an agent that waits for your answer.
+- **See what happened**: each to-do shows its agent's report. One that has a question stands out, and you get a notification.
 - **Or start one by hand**: pick the workspace, send a to-do to an agent that is already running or to its chat, or come back to a past session.
 
 [More about agents](docs/guide.md#giving-work-to-agents)
@@ -75,9 +75,9 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 
 ### Your look
 
-<p align="center"><img src="images/feature-looks.png" alt="The board as sticky notes and in an Orca theme" width="880" /></p>
+<p align="center"><img src="images/feature-looks.png" alt="The board in four of its six looks: Candy, Blueprint, Terminal and sticky notes" width="880" /></p>
 
-- **AI Ship Captains colours, your own Orca theme or sticky notes**, light or dark.
+- **Six looks**, light or dark: AI Ship Captains, your own Orca theme, sticky notes, Terminal, Blueprint and Candy.
 - **Outline, bold or filled icons.**
 
 The [guide](docs/guide.md) covers all of it.

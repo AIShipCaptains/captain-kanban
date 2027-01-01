@@ -761,7 +761,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
           const c = fieldsOf(v)
           return typeof c.id === 'string' && typeof c.name === 'string' ? [{ id: c.id, name: c.name }] : []
         }
-        computers = { me: one(r.me)[0] ?? null, list: (Array.isArray(r.computers) ? r.computers : []).flatMap(one) }
+        computers = { me: one(r.me)[0] ?? null, list: (Array.isArray(r.computers) ? r.computers : []).flatMap(one), notify: r.notify !== false }
         render()
       },
       () => undefined
@@ -2621,6 +2621,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         setAsking(null)
         render()
         run(request(target.dataset.action === 'agents-give' ? 'agents.give' : 'agents.take', { id: todo.id }).then(() => reloadAll()))
+        break
+      case 'agents-notify':
+        run(request('agents.set', { notify: value === 'on' }).then(() => loadComputers()))
         break
       case 'agents-pause':
         askAgents({ paused: value === 'on' })

@@ -90,7 +90,7 @@ const sources = [
 const item = (number: number, assignees: string[]) => ({ number, state: 'open', title: '', body: '', assignees })
 const people = { me: 'Sam Reed', logins: ['sam'], list: [{ login: 'ana', name: 'Ana Costa' }, { login: 'kofi', name: 'Kofi Boateng' }] }
 
-const ranOn = { computer: 'a', computerName: 'Mac Studio', workspaceId: 'w', workspace: '', branch: null, agent: 'claude', note: null, at: now - 4 * min, auto: true }
+const ranOn = { computer: 'a', computerName: 'Mac Studio', workspaceId: 'w', workspace: '', branch: null, agent: 'claude', note: null, at: now - 4 * min, auto: true, report: null, asks: false }
 if (seed.agents) for (const t of todos) t.status = ({ 'api-2': 'doing' } as Record<string, Todo['status']>)[t.id] ?? t.status
 
 if (seed.many) for (let i = 0; i < 27; i++) todos.push({ ...todos.find((t) => t.id === 'web-3')!, id: `many-${i}`, ref: `WEB-${40 + i}`, title: `Long column ${i + 1}`, order: 100 + i })
@@ -110,8 +110,8 @@ const storage: Record<string, unknown> = {
     ? {
         'web-3': { ...ranOn, state: 'asked' },
         'doc-1': { ...ranOn, state: 'failed', note: 'Docs is not a Git project in Orca here. Link its repository in Manage projects.' },
-        'api-2': { ...ranOn, state: 'waiting', workspace: 'api-2-pin-vitest', branch: 'api-2-pin-vitest' },
-        'api-1': { ...ranOn, state: 'done', workspace: 'api-1-rate-limit', branch: 'api-1-rate-limit' }
+        'api-2': { ...ranOn, state: 'waiting', asks: true, report: 'Should I pin Vitest to 3.2.4, or wait for 3.2.6?\n\n- **3.2.4** is the last version where the spy tests pass.\n- 3.2.6 is announced, with no date.', workspace: 'api-2-pin-vitest', branch: 'api-2-pin-vitest' },
+        'api-1': { ...ranOn, state: 'done', report: 'Public endpoints now allow 60 requests a minute for each visitor.\n\nThe checks pass. Left for you: choose the limit for signed-in users.', workspace: 'api-1-rate-limit', branch: 'api-1-rate-limit' }
       }
     : {},
   refs: { prefixes: { web: 'WEB', api: 'API', docs: 'DOC', mobile: 'MOB' }, next: { WEB: 8, API: 3, DOC: 2 } },

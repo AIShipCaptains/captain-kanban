@@ -1,13 +1,17 @@
 // To-dos given to agents, worker side: starts them on the computer chosen for it, and those another computer asks this one for.
+import { readdir, readFile, rm } from 'node:fs/promises'
 import type { HostResult } from 'orca/host'
 import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { ASK_MS, columnPrompt, isAgentId, isBusy, MAX_CHOICES, nextUp, parsePilot, parseRuns, PILOT_KEY, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type Pilot, type Run, type Runs } from './agentqueue'
+import { ASK_MS, columnPrompt, firstLine, isAgentId, isBusy, MAX_CHOICES, needsYou, nextUp, parsePilot, parseReport, parseRuns, PILOT_KEY, REPORT_FILE, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type Pilot, type Run, type Runs } from './agentqueue'
 import { COLUMNS_KEY, landing, type Columns } from './columns'
 import { agentPrompt, isDone, type AgentEvent, type Session, type Status, type Todo } from './model'
+import { tools } from './issuetools'
 import { findProject, type Project } from './projects'
 import type { SharedWorkspace } from './share'
 
+/** Whether this computer shows a notification; not shared. Only `false` turns it off. */
+const NOTIFY_KEY = 'agents.notify'
 const LOOK_MS = 5000
 const SOON_MS = 300
 /** How often agents are looked up by name; their state comes as events. */
@@ -63,25 +67,81 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     })
 
   /** Orca's project for the to-do's own: the repository it is linked to, else the one named like it. */
-  const projectFor = async (todo: Todo): Promise<{ id: string; hostId: string | null }> => {
+  const projectFor = async (todo: Todo): Promise<{ id: string; hostId: string | null; path: string }> => {
     if (!todo.project) throw new CardProblem('Give it a project first, so the agent knows where to work.')
     const name = (findProject(await loadProjects(), todo.project)?.repo ?? todo.project).toLowerCase()
     const { projects } = await orca.host.call('project.list')
     const named = projects.filter((p) => p.kind === 'git' && p.name.toLowerCase() === name)
     const found = named.find((p) => p.hostId === null || p.hostId === 'local') ?? named[0]
     if (!found) throw new CardProblem(`${todo.project} is not a Git project in Orca here. Link its repository in Manage projects.`)
-    return { id: found.id, hostId: found.hostId }
+    return { id: found.id, hostId: found.hostId, path: found.path }
   }
 
   type Row = HostResult<'workspace.list'>['workspaces'][number]
   const rowOf = async (id: string): Promise<Row | undefined> =>
     (await orca.host.call('workspace.list').catch(() => null))?.workspaces.find((w) => w.id === id)
 
+  const isHere = (hostId: string | null): boolean => hostId === null || hostId === 'local'
+
+  /** Puts a new workspace under the project's main one in Orca's sidebar. Plugins have no call for it, so Orca's own command line does it; without it the workspace stays where it is. */
+  const nest = async (path: string, under: string): Promise<void> => {
+    if (!path.startsWith('/') || !under.startsWith('/') || path === under) return
+    const ran = await tools.run('orca', ['worktree', 'set', '--environment', 'local', '--worktree', `path:${path}`, '--parent-worktree', `path:${under}`, '--json'])
+    if (!ran.ok) orca.log('Could not put the workspace under its project.')
+  }
+
+  /** What agents that stopped left on disk, by to-do. Each file is removed once it is on the board. */
+  const readReports = async (): Promise<Map<string, { report: string; asks: boolean; file: string }>> => {
+    const found = new Map<string, { report: string; asks: boolean; file: string }>()
+    const [todos, runs, self] = [await load(), await loadRuns(), await me()]
+    const over = Object.entries(runs).filter(([id, r]) => {
+      const state = todos.find((t) => t.id === id)?.sessions.find((s) => s.workspaceId === r.workspaceId)?.state
+      return r.auto && r.workspaceId && r.computer === (self?.id ?? '') && r.state !== 'asked' && r.state !== 'starting' && state && state !== 'working'
+    })
+    if (!over.length) return found
+    const rows = (await orca.host.call('workspace.list').catch(() => null))?.workspaces ?? []
+    for (const [id, r] of over) {
+      const row = rows.find((w) => w.id === r.workspaceId)
+      if (!row || !isHere(row.hostId)) continue
+      const file = `${row.path}/${REPORT_FILE}`
+      try {
+        // A link could point at any file on this computer, so only a real file is read.
+        if (!(await readdir(row.path, { withFileTypes: true })).some((e) => e.name === REPORT_FILE && e.isFile())) continue
+        const said = parseReport(await readFile(file, 'utf8'))
+        if (said) found.set(id, { ...said, file })
+      } catch {
+        // Gone or not readable: the run still says that it is over.
+      }
+    }
+    return found
+  }
+
+  /** The last state told of each run; null until the first look, which tells nothing. */
+  let told: Map<string, string> | null = null
+  /** A notification on every computer that shows the board, when an agent needs a person or is done. */
+  const tell = async (): Promise<void> => {
+    const [runs, todos] = [await loadRuns(), await load()]
+    const before = told
+    told = new Map(Object.entries(runs).map(([id, r]) => [id, r.state]))
+    if (!before || (await orca.storage.get(NOTIFY_KEY)) === false) return
+    for (const [id, run] of Object.entries(runs)) {
+      const todo = todos.find((t) => t.id === id)
+      if (!todo || isDone(todo) || before.get(id) === run.state || !(needsYou(run) || run.state === 'done')) continue
+      const name = [todo.ref, todo.title].filter(Boolean).join(' ').slice(0, 80)
+      const body = firstLine(run.report ?? run.note ?? '').slice(0, 200)
+      await orca.host.call('notifications.show', { title: `${run.state === 'done' ? 'Finished' : 'Needs you'}: ${name}`, ...(body ? { body } : {}) }).catch(() => undefined)
+    }
+  }
+  let telling: Promise<void> = Promise.resolve()
+  const tellSoon = (): void => void (telling = telling.then(tell).catch((error: unknown) => orca.log(why(error))))
+  tellSoon()
+
   /** Starts the agent of a run already stored as `starting`. */
   const launch = async (todo: Todo, run: Run): Promise<void> => {
     try {
       let workspaceId = run.workspaceId
       let terminalId: string | null = null
+      let under = ''
       if (run.auto) {
         const project = await projectFor(todo)
         const made = await orca.host.call('workspace.create', {
@@ -93,12 +153,14 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
         })
         workspaceId = made.workspaceId
         terminalId = made.terminalId ?? null
+        under = isHere(project.hostId) ? project.path : ''
       } else {
         if (!workspaceId || !(await rowOf(workspaceId))) throw new CardProblem(`${run.workspace || 'That workspace'} is not open on this computer any more.`)
         terminalId = (await orca.host.call('agent.launch', { workspaceId, agent: run.agent, prompt: agentPrompt(todo) })).terminalId
       }
       const row = await rowOf(workspaceId)
       const workspace = run.auto ? (row?.name ?? workspaceName(todo)) : (row?.project ?? row?.name ?? run.workspace)
+      if (under && row) void nest(row.path, under).catch(() => undefined)
       seen.set(todo.id, Date.now())
       await link(todo.id, { workspaceId, workspace, branch: row?.branch ?? null, agent: run.agent, terminalId, sessionId: null, state: 'working' })
       await setRun(todo.id, { state: 'working', workspaceId, workspace, branch: row?.branch ?? null, note: null })
@@ -133,6 +195,8 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
   const look = async (): Promise<boolean> => {
     const starts: { todo: Todo; run: Run }[] = []
     const now = Date.now()
+    const reports = await readReports()
+    const moved: { id: string; status: Status }[] = []
     const { runs, todos, mine, more } = await serial(async () => {
       const [todos, pilot, columns, before, self] = [await load(), await loadPilot(), await loadColumns(), await loadRuns(), await me()]
       const id = self?.id ?? ''
@@ -148,17 +212,27 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
       }
       for (const todo of todos) {
         const run = runs[todo.id]
-        if (!run || !mine(run)) continue
+        if (!run || !mine(run) || isDone(todo)) continue
         if (run.state === 'starting' && !launching.has(todo.id)) set(todo.id, { state: 'failed', note: 'Orca closed while it was starting. Look in Orca before you start it again.' })
         else if (run.state === 'asked' && !run.auto) {
           if (now - run.at > ASK_MS) set(todo.id, { state: 'failed', note: 'This computer was away for more than an hour, so it was not started.' })
           else begin(todo)
         } else if (run.state === 'working' || run.state === 'waiting' || run.state === 'done' || run.state === 'stopped') {
           const session = todo.sessions.find((s) => s.workspaceId === run.workspaceId)
+          const said = reports.get(todo.id)
+          if (said) {
+            set(todo.id, { state: said.asks ? 'waiting' : 'done', report: said.report, asks: said.asks, note: null })
+            // An agent that asks ends its turn, which looks finished to Orca.
+            const doing = landing(columns, 'doing')
+            if (said.asks && todo.status !== doing) moved.push({ id: todo.id, status: doing })
+            continue
+          }
+          // It asked and nobody answered yet.
+          if (run.asks && session && session.state !== 'working' && session.at <= run.at) continue
           const state = stateFrom(session)
           // A run that is over only comes back to life, and only on news from its agent.
           const over = run.state === 'done' || run.state === 'stopped'
-          if (session && state && state !== run.state && (!over || (session.at > run.at && (state === 'working' || state === 'waiting')))) set(todo.id, { state, note: state === 'stopped' ? 'It stopped before it finished.' : null })
+          if (session && state && state !== run.state && (!over || (session.at > run.at && (state === 'working' || state === 'waiting')))) set(todo.id, { state, asks: false, ...(run.asks ? { report: null } : {}), note: state === 'stopped' ? 'It stopped before it finished.' : null })
         }
       }
       // With the board on more than one computer only the chosen one starts them, so no card starts twice.
@@ -166,6 +240,8 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
       if (!same(runs, before)) await saveRuns(runs)
       return { runs, todos, mine, more: Object.values(runs).some((r) => (mine(r) && isBusy(r)) || (r.auto && r.state === 'asked' && pilot.runner === id)) }
     })
+    for (const { file } of reports.values()) await rm(file, { force: true }).catch(() => undefined)
+    for (const { id, status } of moved) await setStatus(id, status)
     for (const { todo, run } of starts) void launch(todo, run).catch((error: unknown) => orca.log(why(error))).finally(() => { launching.delete(todo.id); wake() })
     const unnamed = Object.entries(runs).some(([id, r]) => mine(r) && isBusy(r) && todos.some((t) => t.id === id && t.sessions.some((s) => s.workspaceId === r.workspaceId && !s.terminalId)))
     if (unnamed || now - lastAlive > ALIVE_MS) await alive(runs, todos, mine)
@@ -197,6 +273,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
   }
   const wake = (): void => plan(SOON_MS)
   orca.storage.onDidChange(({ key }) => {
+    if (key === RUNS_KEY) tellSoon()
     if (key === RUNS_KEY || key === PILOT_KEY || key === COLUMNS_KEY) wake()
   })
 
@@ -204,7 +281,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     serial(async () => {
       const runs = await loadRuns()
       if (runs[id] && (isBusy(runs[id]) || launching.has(id))) throw invalid('An agent is already on it.')
-      const next: Run = { ...run, state: 'asked', note: null, at: Date.now() }
+      const next: Run = { ...run, state: 'asked', note: null, at: Date.now(), report: null, asks: false }
       await saveRuns({ ...runs, [id]: next })
       wake()
       return next
@@ -256,13 +333,14 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
 
   handle('agents.status', async () => {
     const self = await me()
-    return { me: self, computers: others().map(({ id, name }) => ({ id, name })) }
+    return { me: self, computers: others().map(({ id, name }) => ({ id, name })), notify: (await orca.storage.get(NOTIFY_KEY)) !== false }
   })
 
   // `runner` is an id from agents.status.
   handle('agents.set', (input) =>
     serial(async () => {
-      const { paused, runner, agent, max } = fields(input)
+      const { paused, runner, agent, max, notify } = fields(input)
+      if (typeof notify === 'boolean') await orca.storage.set(NOTIFY_KEY, notify)
       const self = await me()
       const pilot = await loadPilot()
       const next = { ...pilot }

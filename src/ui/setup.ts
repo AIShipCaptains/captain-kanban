@@ -19,12 +19,15 @@ const COPY = icon('<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5"/><pat
 export const MARK =
   '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path fill-rule="evenodd" d="M14 0H50A14 14 0 0 1 64 14V50A14 14 0 0 1 50 64H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0ZM45.76 10.5V36.3H38.45L33.03 45.33H23.57L28.99 36.3H19.1ZM4.48 44.04L13.94 53.5H50.06L59.52 44.04Z"/></svg>'
 
-export type Look = 'captain' | 'orca' | 'notes'
+export type Look = 'captain' | 'orca' | 'notes' | 'terminal' | 'blueprint' | 'candy'
 export type Icons = 'outline' | 'bold' | 'filled'
 export const LOOKS: readonly { value: Look; label: string; hint: string }[] = [
   { value: 'captain', label: 'Captain', hint: 'AI Ship Captains colours' },
   { value: 'orca', label: 'Orca', hint: 'Your Orca theme' },
-  { value: 'notes', label: 'Sticky notes', hint: 'A colour per project' }
+  { value: 'notes', label: 'Sticky notes', hint: 'A colour per project' },
+  { value: 'terminal', label: 'Terminal', hint: 'Green screen, square corners' },
+  { value: 'blueprint', label: 'Blueprint', hint: 'White lines on blue' },
+  { value: 'candy', label: 'Candy', hint: 'Soft pinks, very round' }
 ]
 export const ICONS: readonly { value: Icons; label: string }[] = [
   { value: 'outline', label: 'Outline' },

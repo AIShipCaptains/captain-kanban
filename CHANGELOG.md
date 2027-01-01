@@ -4,6 +4,21 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.12.0] - 2027-01-01
+
+### Added
+
+- **Reports from agents**: when one stops, its to-do shows what it did, or its question, on every computer.
+- **Needs you** stands out: the card is outlined and shows the question, and a button at the top opens it.
+- **Notifications** when an agent needs you or finishes, on each computer that shows the board. This is a new permission, so Orca asks you to approve the update. Turn them off in Settings › Agents.
+- **Three looks**: Terminal, Blueprint and Candy.
+
+### Changed
+
+- An agent that stops to ask is marked **Needs you** and stays in In progress, not **Finished**.
+- A to-do whose turn has come says **Starting…**, not **In line**, while the other computer hears of it.
+- New workspaces sit under the project's main one in Orca's sidebar.
+
 ## [0.11.0] - 2027-01-01
 
 ### Changed

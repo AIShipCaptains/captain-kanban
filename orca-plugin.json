@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "captain-kanban",
   "name": "Captain Kanban",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "A to-do list and kanban board for Orca that brings in your GitHub and GitLab issues, and gives work to people or to coding agents. Made by AI Ship Captains, based on Todo Kanso.",
   "icon": "images/icon.png",
   "author": {
@@ -105,6 +105,9 @@
       "kind": "agent:launch"
     },
     {
+      "kind": "notifications:show"
+    },
+    {
       "kind": "history:read"
     },
     {
@@ -146,8 +149,8 @@
     },
     {
       "path": "images/feature-looks.png",
-      "alt": "The board as sticky notes and in an Orca theme",
-      "caption": "Three looks"
+      "alt": "The board in four of its six looks: Candy, Blueprint, Terminal and sticky notes",
+      "caption": "Six looks"
     }
   ]
 }

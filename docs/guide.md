@@ -65,10 +65,14 @@ Give a to-do to an agent the way you give it to a person.
 2. Give the to-do a project linked to a Git repository in Orca on that computer.
 3. Press the robot on its card, then **Give to Claude?**; or press **+ Claude** under **People** in its details. It waits in Ready, marked **In line**, in the order of the column.
 4. When an agent is free it starts in a new workspace with its own branch, and the to-do moves to In progress.
-5. When the agent finishes, the to-do moves to In review and the next one starts. With In review hidden it stays in In progress, marked **Finished**. Agents are told not to push or merge; you look at the branch and decide.
+5. When the agent finishes, the to-do moves to In review and the next one starts. With In review hidden it stays in In progress, marked **Finished**; Settings › Agents can show the column. Agents are told not to push or merge; you look at the branch and decide.
 
 - To take it back while it waits, press the robot again, or move it to In progress yourself. One at work is stopped in Orca.
-- **Needs you** marks an agent that waits for an answer. It keeps its place, so they never pile up. The status bar counts them.
+- **Needs you** marks an agent that waits for an answer: its card stands out and shows the question, and **needs you** at the top opens it. Answer in the agent's window. It keeps its place, so they never pile up. The status bar counts them too.
+- **What it did**: each time an agent stops it writes a short report, which shows on the to-do on every computer and stays when the to-do is done. It comes from `.captain-report.md` in the agent's copy, which Captain Kanban reads and removes.
+- **Notifications** tell you when an agent needs you or finishes. Turn them off for one computer in **Settings › Agents**.
+- The first time an agent runs on a computer it may ask to trust the folder or to accept a warning. Start it once there by hand and answer, and the next ones start without stopping. How much an agent may do on its own is set in Orca's settings, or the agent's own.
+- New workspaces sit under the project's main one in Orca's sidebar.
 - **Pause**, at the top of the board and the list, stops new agents; those at work carry on. It pauses itself when Orca cannot start one.
 - **Did not start** says why in the details, with **Try again**.
 - Only you can give a to-do to an agent: a file, an issue or the phone page cannot.

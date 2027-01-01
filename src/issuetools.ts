@@ -8,7 +8,7 @@ export type Ran = { ok: boolean; missing: boolean; out: string; err: string }
 export type Runner = (tool: string, args: readonly string[], input?: string) => Promise<Ran>
 
 /** An app opened from the Dock misses the folders a shell adds; these are where the tools usually are. */
-const FOLDERS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/home/linuxbrew/.linuxbrew/bin']
+const FOLDERS = ['/Applications/Orca.app/Contents/Resources/bin', '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/home/linuxbrew/.linuxbrew/bin']
 const TIMEOUT_MS = 30_000
 
 const runTool: Runner = (tool, args, input) =>
