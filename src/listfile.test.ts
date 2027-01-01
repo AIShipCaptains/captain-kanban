@@ -492,3 +492,21 @@ test('a list item path splits back into its file and key', () => {
   assert.deepEqual(splitListPath('/repo/a#b/todo-list.md#new-2'), { file: '/repo/a#b/todo-list.md', key: 'new-2' })
   assert.equal(splitListPath('/repo/agent/todos/GEN-4.md'), null)
 })
+
+test('sizes: read from a line, written as a field, unknown ones kept', () => {
+  const list = [...HEAD, '## Ready', '- [ ] GEN-1 One size:m', '- [ ] GEN-2 Two ~XL due:2026-12-20', '- [ ] GEN-3 Three size:big', ''].join('\n')
+  assert.equal(item(list, 'GEN-1').size, 'm')
+  assert.equal(item(list, 'GEN-2').size, 'xl')
+  assert.equal('size' in item(list, 'GEN-3'), false)
+  assert.equal(item(list, 'GEN-3').extra, 'size: big')
+  const file = parseTodoFile(listItemFile(item(list, 'GEN-2')))
+  assert.ok(typeof file !== 'string')
+  assert.equal(file.size, 'xl')
+  assert.equal(file.extra, 'due: 2026-12-20')
+})
+
+test('a size set on a list item is written on its line', () => {
+  const out = patchList(EXAMPLE, [{ kind: 'set', key: 'GEN-9', todo: { ...item(EXAMPLE, 'GEN-9'), size: 's' } }])
+  assert.ok(out.includes('- [ ] GEN-9 Rotate the deploy token !high size:S #security'), out)
+  assert.equal(item(out, 'GEN-9').size, 's')
+})

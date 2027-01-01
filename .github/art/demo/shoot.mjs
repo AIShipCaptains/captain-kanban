@@ -52,6 +52,8 @@ const SCENES = {
   'ck-info': { page: 'panel', notesUi: { collapsed: true }, size: [436, 1000], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
   'ck-info-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1050], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
   'ck-info-board': { page: 'board', size: [1280, 900], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
+  'ck-size': { page: 'panel', notesUi: { collapsed: true }, size: [420, 900], steps: (tab) => tab.click('[data-action="open"][data-id="web-3"]', '#d-size .chip') },
+  'ck-size-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 900], steps: (tab) => tab.click('[data-action="open"][data-id="web-3"]', '#d-size .chip') },
   'ck-busy': { page: 'panel', notesUi: { collapsed: true }, steps: busy },
   'ck-columns-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 1350], steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
   'ck-share-off': { page: 'panel', notesUi: { collapsed: true }, steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="share"]', '.repo-list')) },

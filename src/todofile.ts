@@ -1,5 +1,5 @@
 // File storage, pure side: one to-do as a markdown file in its project's connected folder, and what to write, read and delete.
-import { canonicalProject, edgeOrder, isStatus, normalizeLink, parentOf, parentProblem, parseTodos, REF_PATTERN, type Priority, type Status, type Todo } from './model'
+import { canonicalProject, edgeOrder, isStatus, normalizeLink, parentOf, parentProblem, parseTodos, readSize, REF_PATTERN, type Priority, type Status, type Todo } from './model'
 import { LIST_MARKER, listPath, splitListPath } from './listfile'
 import { isConnected, type Project } from './projects'
 
@@ -11,7 +11,7 @@ export const FILES_KEY = 'files'
 /** What a file holds; agent sessions, project and order stay in Orca. `parent` is the parent's address; `extra`: front-matter lines Kanso does not know, verbatim. */
 export type FileTodo = Pick<
   Todo,
-  'id' | 'ref' | 'title' | 'status' | 'priority' | 'tags' | 'links' | 'description' | 'notes' | 'createdAt' | 'updatedAt' | 'doneAt'
+  'id' | 'ref' | 'title' | 'status' | 'priority' | 'size' | 'tags' | 'links' | 'description' | 'notes' | 'createdAt' | 'updatedAt' | 'doneAt'
 > & { parent?: string | null; extra?: string }
 
 /** `todo` as its file holds it: with its parent's address. */
@@ -88,7 +88,7 @@ export function parseFolderStatuses(value: unknown): FolderStatuses {
 export const CONFLICTS_KEY = 'folders.conflicts'
 
 /** A file's fields, as `Conflict.fields` names them. */
-const FILE_FIELDS: readonly (keyof FileTodo)[] = ['id', 'ref', 'title', 'status', 'priority', 'tags', 'links', 'description', 'notes', 'createdAt', 'updatedAt', 'doneAt', 'parent', 'extra']
+const FILE_FIELDS: readonly (keyof FileTodo)[] = ['id', 'ref', 'title', 'status', 'priority', 'size', 'tags', 'links', 'description', 'notes', 'createdAt', 'updatedAt', 'doneAt', 'parent', 'extra']
 const isFileField = (v: unknown): v is keyof FileTodo => FILE_FIELDS.includes(v as keyof FileTodo)
 
 /**
@@ -124,17 +124,20 @@ export function parseConflicts(value: unknown): Record<string, Conflict> {
  */
 export function applyMine(todo: Todo, mine: FileTodo, now: number, fields?: readonly (keyof FileTodo)[]): Todo {
   const takes = (field: keyof FileTodo): boolean => !fields || fields.includes(field)
-  return {
+  const next: Todo = {
     ...todo,
     ...(takes('title') ? { title: mine.title } : {}),
     ...(takes('status') ? { status: mine.status, doneAt: mine.status === 'done' ? (mine.doneAt ?? todo.doneAt ?? now) : null } : {}),
     ...(takes('priority') ? { priority: mine.priority } : {}),
+    ...(takes('size') && mine.size ? { size: mine.size } : {}),
     ...(takes('tags') ? { tags: mine.tags } : {}),
     ...(takes('links') ? { links: mine.links } : {}),
     ...(takes('description') ? { description: mine.description } : {}),
     ...(takes('notes') ? { notes: mine.notes } : {}),
     updatedAt: now
   }
+  if (takes('size') && !mine.size) delete next.size
+  return next
 }
 
 const trimDir = (dir: string): string => dir.replace(/[\\/]+$/, '')
@@ -163,6 +166,10 @@ const iso = (ms: number | null): string => (ms === null ? '' : new Date(ms).toIS
 const trimBlock = (s: string): string => s.replace(/^(?:[ \t]*\n)+/, '').trimEnd()
 const line = (key: string, value: string): string => (value ? `${key}: ${value}` : `${key}:`)
 
+/** Unknown lines to write back; a `size:` line nobody could read goes once the to-do has a size. */
+export const extraOf = (todo: { extra?: string; size?: unknown }): string =>
+  todo.size ? (todo.extra ?? '').split('\n').filter((l) => !/^size\s*:/i.test(l)).join('\n') : (todo.extra ?? '')
+
 export function serializeTodo(todo: FileTodo): string {
   const front = [
     line('id', scalar(todo.id)),
@@ -171,13 +178,14 @@ export function serializeTodo(todo: FileTodo): string {
     line('title', scalar(todo.title)),
     line('status', todo.status),
     line('priority', todo.priority ?? ''),
+    ...(todo.size ? [line('size', todo.size.toUpperCase())] : []),
     line('labels', `[${todo.tags.map((t) => scalar(t, true)).join(', ')}]`),
     todo.links.length ? ['links:', ...todo.links.map((l) => `  - ${scalar(l)}`)].join('\n') : 'links: []',
     // No date at all reads back as none: never the epoch.
     line('created', todo.createdAt ? iso(todo.createdAt) : ''),
     line('updated', todo.updatedAt ? iso(todo.updatedAt) : ''),
     line('completed', todo.doneAt ? iso(todo.doneAt) : ''),
-    ...(todo.extra ? [todo.extra] : [])
+    ...(extraOf(todo) ? [extraOf(todo)] : [])
   ]
   const notes = trimBlock(todo.notes)
   const body = [trimBlock(todo.description), notes ? `## Notes\n\n${notes}` : ''].filter(Boolean).join('\n\n')
@@ -356,6 +364,9 @@ function readTodoFile(text: string, name?: string): FileTodo | string {
   const level = str('priority').toLowerCase()
   const priority: Priority | null = isNull(level) ? null : level === 'medium' ? 'med' : (level as Priority)
   if (priority !== null && !['high', 'med', 'low'].includes(priority)) return `priority must be high, med, low or empty, not ${level}`
+  // A size no one here knows (`size: 3 days`) is kept as written, like any other key.
+  const size = readSize(str('size'))
+  if (size || isNull(str('size'))) used.add('size')
   const createdKey = pick('created', 'created_at', 'date')
   const completedKey = pick('completed', 'closed_at', 'done_at')
   const created = readDate(createdKey && values[createdKey], createdKey ?? 'created')
@@ -378,6 +389,7 @@ function readTodoFile(text: string, name?: string): FileTodo | string {
     title,
     status,
     priority,
+    ...(size ? { size } : {}),
     tags: [...new Set(tags.filter(Boolean))],
     links: [...new Set(links.flatMap((l) => normalizeLink(l) ?? []))],
     description: trimBlock((split === -1 ? body : body.slice(0, split)).join('\n')),
@@ -719,6 +731,7 @@ export function mergeFiles(
       order: parsed.status === local.status ? local.order : edgeOrder(next, parsed.status, 'first', id),
       updatedAt: parsed.updatedAt > local.updatedAt ? parsed.updatedAt : now
     }
+    if (!parsed.size) delete todo.size
     next = next.map((t) => (t.id === id ? todo : t))
     summary.updated++
   }

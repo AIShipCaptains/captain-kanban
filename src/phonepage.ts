@@ -46,7 +46,7 @@ function draw(){
   const todos=inProject()
   $('columns').replaceChildren(...data.columns.map(c=>{const b=el('button','',c.name+'  '+todos.filter(t=>t.status===c.status).length);b.setAttribute('aria-pressed',String(c.status===column));b.onclick=()=>{column=c.status;keep('column',column);draw()};return b}))
   const shown=todos.filter(t=>t.status===column).sort((a,b)=>a.order-b.order)
-  $('list').replaceChildren(...shown.map(t=>{const b=el('button','card');b.append(el('b','',t.title));const m=el('div','meta');const bits=[t.ref,project?'':t.project,t.priority,...t.tags,...t.assignees].filter(Boolean);m.append(...bits.map(x=>el('span','',x)));b.append(m);b.onclick=()=>show(t.id);return b}))
+  $('list').replaceChildren(...shown.map(t=>{const b=el('button','card');b.append(el('b','',t.title));const m=el('div','meta');const bits=[t.ref,project?'':t.project,t.priority,t.size,...t.tags,...t.assignees].filter(Boolean);m.append(...bits.map(x=>el('span','',x)));b.append(m);b.onclick=()=>show(t.id);return b}))
   if(!shown.length)$('list').append(el('p','empty','Nothing here.'))
   if(open)show(open)
 }
@@ -57,7 +57,7 @@ function show(id){
   const link=t.links.find(h=>/^https?:\\/\\//.test(h)&&/\\/(issues|work_items)\\/\\d+/.test(h))
   const moves=el('div','moves')
   moves.append(...data.columns.filter(c=>!c.locked||c.status===t.status).map(c=>{const b=el('button','',c.name);b.setAttribute('aria-pressed',String(c.status===t.status));b.onclick=()=>{if(c.status!==t.status)send('move',{id,status:c.status})};return b}))
-  const parts=[el('h1','',t.title),el('div','meta',[t.ref,t.project,t.priority,...t.tags,...t.assignees].filter(Boolean).join(' · ')),el('h2','','Column'),moves]
+  const parts=[el('h1','',t.title),el('div','meta',[t.ref,t.project,t.priority,t.size,...t.tags,...t.assignees].filter(Boolean).join(' · ')),el('h2','','Column'),moves]
   if(link)parts.push(el('p','hint','This moves it on your board. The issue itself stays as it is.'))
   if(t.description.trim())parts.push(el('h2','','Description'),el('p','text',t.description))
   const row=el('div','row')

@@ -78,13 +78,14 @@ const { at: _at, ...unlinked } = session({})
 const ids = (list: readonly Todo[]): string[] => list.map((t) => t.id)
 
 test('quick add pulls tags, priority and links out of the title', () => {
-  const none = { links: [], project: null, parent: null }
+  const none = { size: null, links: [], project: null, parent: null }
   assert.deepEqual(parseQuickAdd('Fix login #Auth !high #auth'), { title: 'Fix login', priority: 'high', tags: ['auth'], ...none })
   assert.deepEqual(parseQuickAdd('Close #123 !m'), { title: 'Close #123', priority: 'med', tags: [], ...none })
   assert.deepEqual(parseQuickAdd('Mail !boss'), { title: 'Mail !boss', priority: null, tags: [], ...none })
   assert.deepEqual(parseQuickAdd('Review https://github.com/acme/web/pull/7, then acme/web#42 #review'), {
     title: 'Review then',
     priority: null,
+    size: null,
     tags: ['review'],
     links: ['https://github.com/acme/web/pull/7', 'https://github.com/acme/web/issues/42'],
     project: null,
@@ -556,4 +557,27 @@ test('removing a checklist item takes the right line and returns its text', () =
   assert.deepEqual(removeChecklistItem(md, 1), { markdown: 'Intro\n- [ ] one\n  * [ ] nested', text: 'two' })
   assert.deepEqual(removeChecklistItem(md, 2), { markdown: 'Intro\n- [ ] one\n- [x] two', text: 'nested' })
   assert.deepEqual(removeChecklistItem(md, 9), { markdown: md, text: '' })
+})
+
+test('sizes: read from quick add, patches, storage and search', () => {
+  const sizeOf = (text: string) => parseQuickAdd(text).size
+  assert.deepEqual(['a ~xs', 'a ~S', 'a size:M', 'a ~large', 'a size:extra-large', 'a ~x-small'].map(sizeOf), ['xs', 's', 'm', 'l', 'xl', 'xs'])
+  assert.deepEqual(['a ~5', 'a size:big', 'a ~', 'a S'].map(sizeOf), [null, null, null, null])
+  assert.equal(parseQuickAdd('Ship ~m it').title, 'Ship it')
+  const added = addTodo([], 'Ship it ~L', 1, 'a')!
+  assert.equal(added.size, 'l')
+  assert.equal('size' in addTodo([], 'Ship it', 1, 'a')!, false)
+
+  const patch = (size: unknown) => parsePatch({ size })
+  assert.deepEqual(patch('XL'), { size: 'xl' })
+  assert.deepEqual(patch(null), { size: null })
+  assert.match(String(patch('huge')), /^size must be/)
+  const bigger = updateTodo([added], 'a', { size: 'xl' }, 5)!.todo
+  assert.deepEqual([bigger.size, bigger.updatedAt], ['xl', 5])
+  assert.equal('size' in updateTodo([added], 'a', { size: null }, 5)!.todo, false)
+  assert.equal(updateTodo([added], 'a', { title: 'Ship' }, 5)!.todo.size, 'l', 'another change keeps it')
+
+  assert.equal(parseTodos([added])[0].size, 'l')
+  assert.equal('size' in parseTodos([{ ...added, size: 'huge' }])[0], false)
+  assert.deepEqual(ids(visibleTodos([added, { ...added, id: 'b', size: 's' }], 'all', '~l')), ['a'])
 })

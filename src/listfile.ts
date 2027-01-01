@@ -1,6 +1,6 @@
 // List files, pure side: many to-dos as one checklist file, read into items and patched line by line.
-import { LINKS_MAX, normalizeLink, parseQuickAdd, REF_PATTERN, STATUSES, type Priority, type Status } from './model'
-import { serializeTodo } from './todofile'
+import { LINKS_MAX, normalizeLink, parseQuickAdd, REF_PATTERN, STATUSES, type Priority, type Size, type Status } from './model'
+import { extraOf, serializeTodo } from './todofile'
 
 /** The front-matter line that makes a file a list. */
 export const LIST_MARKER = 'kanso: list'
@@ -26,6 +26,7 @@ export type ListTodo = {
   title: string
   status: Status
   priority: Priority | null
+  size?: Size
   tags: string[]
   links: string[]
   extra: string
@@ -160,6 +161,7 @@ function readWords(
   const extra: string[] = []
   const warnings: string[] = []
   let priority: Priority | null = null
+  let size: Size | null = null
   let parent: string | null = null
   let override: Status | null = null
   let done: string | null = null
@@ -172,7 +174,8 @@ function readWords(
     else if (field && field[1] === 'created' && DATE.test(field[2])) created = field[2]
     else if (quick.links.length) {
       if (!links.includes(quick.links[0]) && links.length < LINKS_MAX) links.push(quick.links[0])
-    } else if (field && isField(field[1], field[2])) extra.push(`${field[1]}: ${field[2]}`)
+    } else if (quick.size) size = quick.size
+    else if (field && isField(field[1], field[2])) extra.push(`${field[1]}: ${field[2]}`)
     else if (state) override = state.toLowerCase() as Status
     else if (quick.tags.length) {
       if (!tags.includes(quick.tags[0])) tags.push(quick.tags[0])
@@ -184,7 +187,7 @@ function readWords(
       title.push(word)
     }
   }
-  return { ref, title: title.join(' '), priority, tags, links, extra: extra.join('\n'), parent, done, created, override, warnings }
+  return { ref, title: title.join(' '), priority, ...(size ? { size } : {}), tags, links, extra: extra.join('\n'), parent, done, created, override, warnings }
 }
 
 /** An item and its raw lines; `implicit`: its status comes from its section (no `[x]`, no `@status`). */
@@ -323,6 +326,7 @@ export function listItemFile(item: ListTodo): string {
     title: item.title,
     status: item.status,
     priority: item.priority,
+    size: item.size,
     tags: item.tags,
     links: item.links,
     description: item.description,
@@ -371,11 +375,13 @@ function itemLines(todo: ListTodo, depth: 0 | 1, section: Status, cr: string): s
     todo.ref,
     todo.title,
     todo.priority ? `!${todo.priority}` : '',
+    // As a field, which versions before sizes keep as written.
+    todo.size ? `size:${todo.size.toUpperCase()}` : '',
     ...todo.tags.map((t) => `#${t}`),
     ...todo.links.map(shortLink),
     depth === 0 && todo.parent ? `^${todo.parent}` : '',
     !done && todo.status !== section ? `@${todo.status}` : '',
-    ...fieldWords(todo.extra),
+    ...fieldWords(extraOf(todo)),
     todo.created ? `created:${todo.created}` : '',
     done && todo.done ? `done:${todo.done}` : ''
   ].filter(Boolean)
@@ -394,6 +400,7 @@ const fields = (t: ListTodo): ListTodo => ({
   title: t.title,
   status: t.status,
   priority: t.priority,
+  size: t.size,
   tags: t.tags,
   links: t.links,
   extra: t.extra,

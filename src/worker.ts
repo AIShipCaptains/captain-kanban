@@ -189,7 +189,7 @@ const IDLE_POLL_MS = 5000
 const IDLE_MS = 60_000
 const STABLE_MS = 500
 /** The file fields a Kanso edit can change; status carries its completion date. */
-const EDIT_FIELDS = ['title', 'status', 'priority', 'tags', 'links', 'description', 'notes', 'parent'] as const satisfies readonly (keyof FileTodo)[]
+const EDIT_FIELDS = ['title', 'status', 'priority', 'size', 'tags', 'links', 'description', 'notes', 'parent'] as const satisfies readonly (keyof FileTodo)[]
 type EditField = (typeof EDIT_FIELDS)[number]
 /** A to-do as its file holds it: with the parent's address. */
 type FileTodoView = Todo & { parent: string | null }
@@ -737,7 +737,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       const key = (typeof parent === 'string' ? parent.trim() : null) ?? parseQuickAdd(text).parent
       const parentTodo = key ? parentFor(todos, id, key) : null
       const todo = addTodo(todos, text, Date.now(), id, typeof project === 'string' ? project.trim() || null : null, status, parentTodo)
-      if (!todo) throw invalid('text needs a title besides #tags, !priority, +project, ^parent and links')
+      if (!todo) throw invalid('text needs a title besides #tags, !priority, ~size, +project, ^parent and links')
       return { todos: [...todos, todo], result: todo }
     })
   }
@@ -1229,8 +1229,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   /** The edit a changed file kept from being written, as a file holds it, with the fields it changed; `prev`: the conflict already kept for it. */
   const conflictOf = (w: FileWrite, prev: Conflict | undefined): Conflict => {
-    const { id, ref, title, status, priority, tags, links, description, notes, createdAt, updatedAt, doneAt, parent } = w.todo
-    const mine: FileTodo = { id, ref, title, status, priority, tags, links, description, notes, createdAt, updatedAt, doneAt, parent, ...(w.record.extra ? { extra: w.record.extra } : {}) }
+    const { id, ref, title, status, priority, size, tags, links, description, notes, createdAt, updatedAt, doneAt, parent } = w.todo
+    const mine: FileTodo = { id, ref, title, status, priority, ...(size ? { size } : {}), tags, links, description, notes, createdAt, updatedAt, doneAt, parent, ...(w.record.extra ? { extra: w.record.extra } : {}) }
     // Not known (edited before a restart, or a conflict kept without them): every field.
     const mineFields = edited.get(id)
     const fields = !mineFields || (prev && !prev.fields) ? undefined : [...new Set([...(prev?.fields ?? []), ...mineFields.keys()])]
@@ -1243,6 +1243,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     title: todo.title,
     status: todo.status,
     priority: todo.priority,
+    size: todo.size,
     tags: todo.tags,
     links: todo.links,
     extra: extra ?? '',

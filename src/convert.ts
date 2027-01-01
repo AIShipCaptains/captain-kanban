@@ -67,6 +67,7 @@ Rules of the format that matter here:
 - Front matter between \`---\` lines at the very top; only \`title\` is required.
 - \`status\`: one of backlog, ready, doing, review, done. Default ready.
 - \`priority\`: high, med, low, or leave it out.
+- \`size\`: XS, S, M, L or XL, only when the source has one.
 - \`labels: [a, b]\`: lower-case kebab-case words, no spaces or punctuation besides \`-\`, no \`#\` (e.g. \`phase-1\`, \`search-rewrite\`).
 - \`links:\` URLs or \`owner/repo#123\`, one per \`  - \` line.
 - \`created\`, \`updated\`, \`completed\`: ISO dates, only when the source has them.

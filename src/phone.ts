@@ -72,7 +72,7 @@ export function phoneWork({ orca, handle, load, loadProjects, loadColumns, add, 
       columns: STATUSES.filter((s) => isShown(columns, s)).map((s) => ({ status: s, name: columns.names[s] ?? STATUS_NAME[s], ...(s === 'queued' ? { locked: true } : {}) })),
       projects: projects.map((p) => ({ name: p.name, color: p.color, logo: p.logo ?? null })),
       todos: todos.map((t) => ({
-        id: t.id, ref: t.ref, title: t.title, status: t.status, priority: t.priority, tags: t.tags, project: t.project,
+        id: t.id, ref: t.ref, title: t.title, status: t.status, priority: t.priority, size: t.size ? `Size ${t.size.toUpperCase()}` : null, tags: t.tags, project: t.project,
         description: t.description.slice(0, 20_000), links: t.links, assignees: t.assignees ?? [], order: t.order ?? 0
       }))
     } as JsonValue

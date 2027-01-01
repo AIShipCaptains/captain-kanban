@@ -3,6 +3,8 @@
 import { cleanPeople } from './people'
 
 export type Priority = 'high' | 'med' | 'low'
+/** How much work it is, as T-shirt sizes. */
+export type Size = 'xs' | 's' | 'm' | 'l' | 'xl'
 export type Status = 'backlog' | 'ready' | 'queued' | 'doing' | 'review' | 'done'
 
 export type Todo = {
@@ -12,6 +14,8 @@ export type Todo = {
   title: string
   status: Status
   priority: Priority | null
+  /** Absent when nobody has sized it. */
+  size?: Size
   tags: string[]
   /** Markdown; `- [ ]` lines are a checklist. */
   description: string
@@ -98,6 +102,24 @@ const PRIORITY_WORDS: Record<string, Priority> = {
   l: 'low'
 }
 
+/** Smallest first. */
+export const SIZES: readonly Size[] = ['xs', 's', 'm', 'l', 'xl']
+export const SIZE_NAME: Record<Size, string> = { xs: 'Extra small', s: 'Small', m: 'Medium', l: 'Large', xl: 'Extra large' }
+export const isSize = (v: unknown): v is Size => SIZES.some((s) => s === v)
+
+/** `M`, `medium`, `extra-small` or `x-large` as a size; null for anything else. */
+export function readSize(text: string): Size | null {
+  const word = text.trim().toLowerCase().replace(/[\s_-]+/g, '')
+  if (isSize(word)) return word
+  return SIZES.find((s) => word === SIZE_NAME[s].toLowerCase().replace(' ', '') || (s.length === 2 && word === `x${SIZE_NAME[s].slice(6)}`)) ?? null
+}
+
+/** A `~M` or `size:M` word as a size. */
+const sizeWord = (word: string): Size | null => {
+  const text = /^(?:~|size:)([a-z-]+)$/i.exec(word)?.[1]
+  return text ? readSize(text) : null
+}
+
 const isPriority = (v: unknown): v is Priority => v === 'high' || v === 'med' || v === 'low'
 export const isStatus = (v: unknown): v is Status => STATUSES.some((s) => s === v)
 export const isDone = (todo: Todo): boolean => todo.status === 'done'
@@ -120,10 +142,11 @@ export function normalizeLink(text: string): string | null {
 export const LINKS_MAX = 20
 const LINK_MAX_LENGTH = 2000
 
-/** Pulls `#tag`, `!priority`, `+project`, `^REF` (parent) and links out of quick-add text. */
+/** Pulls `#tag`, `!priority`, `~size`, `+project`, `^REF` (parent) and links out of quick-add text. */
 export function parseQuickAdd(text: string): {
   title: string
   priority: Priority | null
+  size: Size | null
   tags: string[]
   links: string[]
   project: string | null
@@ -133,6 +156,7 @@ export function parseQuickAdd(text: string): {
   const tags: string[] = []
   const links: string[] = []
   let priority: Priority | null = null
+  let size: Size | null = null
   let project: string | null = null
   let parent: string | null = null
   for (const word of text.trim().split(/\s+/)) {
@@ -162,9 +186,14 @@ export function parseQuickAdd(text: string): {
       priority = level
       continue
     }
+    const sized = sizeWord(word)
+    if (sized) {
+      size = sized
+      continue
+    }
     if (word) words.push(word)
   }
-  return { title: words.join(' '), priority, tags, links, project, parent }
+  return { title: words.join(' '), priority, size, tags, links, project, parent }
 }
 
 const byOrder = (a: Todo, b: Todo): number => a.order - b.order
@@ -194,6 +223,7 @@ export function addTodo(
     title: quick.title,
     status,
     priority: quick.priority,
+    ...(quick.size ? { size: quick.size } : {}),
     tags: parent ? [...new Set([...parent.tags, ...quick.tags])] : quick.tags,
     description: '',
     notes: '',
@@ -212,6 +242,8 @@ export type TodoPatch = {
   title?: string
   status?: Status
   priority?: Priority | null
+  /** Null takes the size away. */
+  size?: Size | null
   tags?: string[]
   description?: string
   notes?: string
@@ -237,6 +269,11 @@ export function parsePatch(input: unknown): TodoPatch | string {
     const priority = r.priority
     if (priority !== null && !isPriority(priority)) return 'priority must be "high", "med", "low" or null'
     patch.priority = priority
+  }
+  if ('size' in r) {
+    const size = typeof r.size === 'string' ? readSize(r.size) : null
+    if (r.size !== null && !size) return `size must be ${SIZES.map((s) => `"${s}"`).join(', ')} or null`
+    patch.size = size
   }
   if ('tags' in r) {
     const tags = r.tags
@@ -286,7 +323,10 @@ export function updateTodo(
 ): { todos: Todo[]; todo: Todo } | null {
   const old = todos.find((t) => t.id === id)
   if (!old) return null
-  const todo: Todo = { ...old, ...patch }
+  const { size, ...rest } = patch
+  const todo: Todo = { ...old, ...rest }
+  if (size) todo.size = size
+  else if (size === null) delete todo.size
   if (patch.project) todo.project = canonicalProject(todos.filter((t) => t.id !== id), patch.project)
   if (patch.status && patch.status !== old.status) {
     todo.order = edgeOrder(todos, patch.status, 'first', id)
@@ -476,10 +516,12 @@ export function visibleTodos(
   priority: PriorityFilter = 'any'
 ): Todo[] {
   const q = query.trim().toLowerCase().replace(/^#/, '')
+  const size = sizeWord(q)
   return todos
     .filter((t) => {
       if (!matchesStatus(t, filter) || !matchesPriority(t, priority)) return false
       if (!q) return true
+      if (size) return t.size === size
       return (
         t.title.toLowerCase().includes(q) ||
         t.tags.some((tag) => tag.includes(q)) ||
@@ -781,6 +823,7 @@ export function parseTodos(value: unknown): Todo[] {
         title: r.title,
         status,
         priority: isPriority(r.priority) ? r.priority : null,
+        ...(isSize(r.size) ? { size: r.size } : {}),
         tags: Array.isArray(r.tags) ? r.tags.filter((t): t is string => typeof t === 'string') : [],
         description: typeof r.description === 'string' ? r.description : '',
         notes: typeof r.notes === 'string' ? r.notes : '',

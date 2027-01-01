@@ -23,7 +23,10 @@ import {
   visibleTodos,
   type AgentState,
   type Filter,
+  SIZE_NAME,
+  SIZES,
   type Priority,
+  type Size,
   type PriorityFilter,
   type Session,
   type Status,
@@ -146,6 +149,10 @@ export const priorityChip = (priority: Priority | null): string =>
   priority
     ? `<span class="chip" data-color="${esc(PRIORITY_COLOR[priority])}">${esc(PRIORITY_NAME[priority])}</span>`
     : '<span class="chip-none">—</span>'
+
+/** Outlined, so it never reads as a priority. */
+export const sizeChip = (size: Size | undefined): string =>
+  size ? `<span class="size" title="Size: ${SIZE_NAME[size]}">${size.toUpperCase()}</span>` : ''
 
 export function progressHtml(todo: Todo): string {
   const { done, total } = todoChecklist(todo)
@@ -286,7 +293,7 @@ function rowHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: bool
   const kin = (child ? '' : parentLabelHtml(family.parent)) + subChipHtml(family.subs)
   return `<div class="row${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}${child ? ' is-child' : ''}" data-color="${esc(noteColor(todo, projectColors))}" draggable="true" data-drag-id="${id}">
   ${statusIcon(todo)}
-  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${refHtml(todo, 'row-ref')}
+  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${refHtml(todo, 'row-ref')}${sizeChip(todo.size)}
   <button class="prio" type="button" data-action="cycle" data-id="${id}" aria-label="Priority ${name}, change" title="Priority: ${name} (click to change)"${isDone(todo) ? ' disabled' : ''}>${priorityChip(todo.priority)}</button>
 </div>`
 }
@@ -495,13 +502,14 @@ function cardToolsHtml(todo: Todo): string {
 /** A note's colour on Sticky notes: its project's, else yellow. */
 const noteColor = (todo: Todo, colors: Colors): string => (todo.project ? tagColor(todo.project.toLowerCase(), colors) : 'yellow')
 
-/** Title; then parent, project, priority and labels; then a quiet line of progress, sub-issues, links and the agent session. */
+/** Title; then parent, project, priority, size and labels; then a quiet line of progress, sub-issues, links and the agent session. */
 function cardHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boolean, projectColors: Colors, family: Family): string {
   const id = esc(todo.id)
   const meta = [
     parentLabelHtml(family.parent),
     showProject && todo.project ? projectChip(todo.project, projectColors) : '',
     todo.priority ? priorityChip(todo.priority) : '',
+    sizeChip(todo.size),
     labelsHtml(todo, colors)
   ].join('')
   const foot = [progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button'), runChip(todo), whoHtml(todo, known)].join('')
@@ -726,6 +734,7 @@ export function detailsHtml(todo: Todo, mode: 'panel' | 'board'): string {
 <div class="props">
   <div class="prop"><span class="prop-name">Status</span><span class="prop-value chips" id="d-status" role="radiogroup" aria-label="Status"></span></div>
   <div class="prop"><span class="prop-name">Priority</span><span class="prop-value chips" id="d-priority" role="radiogroup" aria-label="Priority"></span></div>
+  <div class="prop"><span class="prop-name">Size</span><span class="prop-value chips" id="d-size" role="radiogroup" aria-label="Size"></span></div>
   <div class="prop"><span class="prop-name">Project</span><span class="prop-value project-edit"><span id="d-project-dot"></span><input id="d-project" class="tag-add project-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-label="Project" placeholder="Add to a project" maxlength="60" /><span id="d-project-menu" class="project-menu"></span></span></div>
   <div class="prop prop-top"><span class="prop-name">People</span><span class="prop-value people-edit"><span id="d-people" class="people"></span><input id="d-person-add" class="tag-add" aria-label="Give it to someone" placeholder="Add a name or login" maxlength="60" autocomplete="off" spellcheck="false" /></span></div>
   <div class="prop prop-top" id="d-issue-row" hidden><span class="prop-name">Issue</span><span class="prop-value issue-edit" id="d-issue"></span></div>
@@ -756,6 +765,16 @@ export function detailsPriorityHtml(todo: Todo): string {
       const on = (todo.priority ?? 'none') === p
       const color = p === 'none' ? 'gray' : PRIORITY_COLOR[p]
       return `<button class="chip${on ? '' : ' is-off'}" type="button" role="radio" aria-checked="${on}" data-color="${color}" data-action="set-priority" data-value="${p}">${p === 'none' ? 'None' : PRIORITY_NAME[p]}</button>`
+    })
+    .join('')
+}
+
+export function detailsSizeHtml(todo: Todo): string {
+  return [...SIZES, null]
+    .map((s) => {
+      const on = (todo.size ?? null) === s
+      const name = s ? SIZE_NAME[s] : 'No size'
+      return `<button class="chip${on ? '' : ' is-off'}" type="button" role="radio" aria-checked="${on}" aria-label="${name}" title="${name}" data-color="${s ? 'teal' : 'gray'}" data-action="set-size" data-value="${s ?? ''}">${s ? s.toUpperCase() : 'None'}</button>`
     })
     .join('')
 }
@@ -1163,6 +1182,7 @@ const EDIT_PART: Partial<Record<keyof FileTodo, (m: FileTodo) => string>> = {
   title: (m) => `title “${m.title}”`,
   status: (m) => `status ${STATUS_NAME[m.status]}`,
   priority: (m) => `priority ${PRIORITY_NAME[m.priority ?? 'none']}`,
+  size: (m) => (m.size ? `size ${m.size.toUpperCase()}` : 'no size'),
   tags: (m) => (m.tags.length ? `labels ${m.tags.join(', ')}` : 'no labels'),
   links: () => 'links changed',
   parent: (m) => (m.parent ? `parent ${m.parent}` : 'no parent'),

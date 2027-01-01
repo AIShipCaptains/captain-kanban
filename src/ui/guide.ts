@@ -32,7 +32,7 @@ The user keeps to-dos in Captain Kanban, a to-do list in Orca.
 In a project connected to a folder, each to-do is also a \`.md\` file in that folder of its repo; the hand-off names it on a \`File:\` line.
 
 - Files keep their names; to-dos created in Captain Kanban are named \`<ADDRESS>.md\`. \`README\`, \`INDEX\`, \`CHANGELOG\`, \`AGENTS\` and \`CLAUDE\` files, and names starting with \`_\` or \`.\`, are not to-dos.
-- Front matter: \`id\`, \`ref\`, \`parent\`, \`title\`, \`status\`, \`priority\`, \`labels\`, \`links\`, \`created\`, \`updated\`, \`completed\`. Other keys are kept. The description follows; notes go under \`## Notes\`.
+- Front matter: \`id\`, \`ref\`, \`parent\`, \`title\`, \`status\`, \`priority\`, \`size\` (XS, S, M, L or XL), \`labels\`, \`links\`, \`created\`, \`updated\`, \`completed\`. Other keys are kept. The description follows; notes go under \`## Notes\`.
 - You may change \`status\` (backlog, ready, doing, review, done) and the notes; then set \`updated\` to the current UTC time. Never change \`id\` or \`ref\`.
 - An address a file already has is kept as written; Captain Kanban adds one only when it is missing.
 - When you finish, set \`status: review\`.
@@ -52,7 +52,7 @@ ${LIST_EXAMPLE.join('\n')}
 \`\`\`
 
 - The \`## Backlog\`, \`## Ready\`, \`## Doing\`, \`## Review\` or \`## Done\` section above a line is its status; \`[x]\` is done.
-- A line is \`- [ ] <ADDRESS> <title>\`, then any of \`!high\` \`!med\` \`!low\`, \`#label\`, links and \`key:value\` fields.
+- A line is \`- [ ] <ADDRESS> <title>\`, then any of \`!high\` \`!med\` \`!low\`, \`size:M\`, \`#label\`, links and \`key:value\` fields.
 - Lines indented two spaces under it are its description; an indented checkbox is a sub-issue.
 - A line \`Notes:\` under the description starts its notes: the lines after it, indented the same.
 - A done line carries \`done:YYYY-MM-DD\`, the day it was done; keep a \`created:\` date as written.
@@ -105,6 +105,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     items: [
       '`#label` adds a label.',
       '`!high` `!med` `!low` set the priority.',
+      '`~XS` `~S` `~M` `~L` `~XL` set the size: how much work it is. Search for `~M` to see only those.',
       '`+project` files it under a project, new or not.',
       '`^WEB-12` makes it a sub-issue of WEB-12, with its project and labels.',
       'Links and `owner/repo#123` become link chips.'
@@ -183,7 +184,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     code: LIST_EXAMPLE,
     items: [
       'Sections set the status: `## Backlog`, `## Ready`, `## Doing`, `## Review`, `## Done`. `[x]` is done; other headings and text stay as they are.',
-      'On a line, after the address and title: `!high` `!med` `!low` priority · `#label` · links · `@review` status · `key:value` kept as written.',
+      'On a line, after the address and title: `!high` `!med` `!low` priority · `size:M` · `#label` · links · `@review` status · `key:value` kept as written.',
       'Indented lines are the description; an indented checkbox is a sub-issue. A `Notes:` line under the description starts the notes, indented the same.',
       '`done:2026-12-06` is written when a to-do is done; `created:` is kept when a line has it.',
       'Editing a to-do rewrites only its lines; a new one goes to the end of its section. Agents and other dates stay in Captain Kanban.',

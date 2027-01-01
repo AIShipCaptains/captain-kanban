@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [0.8.0] - 2027-01-01
+
+Update every computer that shares a board together: 0.7.1 does not know sizes, and a to-do changed there loses its size.
+
+### Added
+
+- **Sizes**: give a to-do XS, S, M, L or XL under **Size** in its details. The size shows on its row, its card and the phone page.
+- Type `~M` in quick add to set a size, or in the search box to see only that size.
+- Sizes are kept in files (`size: M`) and list files (`size:M`), and an issue label such as `size: M` or `size/M` sets one.
+
 ## [0.7.1] - 2027-01-01
 
 ### Fixed

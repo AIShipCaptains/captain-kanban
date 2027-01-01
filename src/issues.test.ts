@@ -124,3 +124,8 @@ test('comments read alike from both, without GitLab’s own notes', () => {
   assert.deepEqual(gh, [{ id: 2, author: 'ana', at: Date.parse(at), body: 'Hi' }])
   assert.deepEqual(parseComments('github', { message: 'no' }), [])
 })
+
+test('a size label sets the size; one that is no size stays a label', () => {
+  for (const label of ['size: M', 'size/M', 'size-m', 'Size Medium', 'T-shirt size: M']) assert.deepEqual(readLabels([label]), { priority: null, size: 'm', status: 'ready', tags: [] }, label)
+  assert.deepEqual(readLabels(['size/XXL', 'size']).tags, ['size-xxl', 'size'])
+})

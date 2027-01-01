@@ -44,7 +44,7 @@ Nothing changes on GitHub or GitLab unless you press a button that says so, and 
 
 ## What it keeps
 
-List or board, projects, labels, priorities, sub-issues, checklists, notes, addresses such as `WEB-12`, agents that start from a to-do and move it as they work, and to-dos kept as `.md` files in your repository. The [guide](docs/guide.md) covers all of it.
+List or board, projects, labels, priorities, sizes from XS to XL, sub-issues, checklists, notes, addresses such as `WEB-12`, agents that start from a to-do and move it as they work, and to-dos kept as `.md` files in your repository. The [guide](docs/guide.md) covers all of it.
 
 ## Updating
 

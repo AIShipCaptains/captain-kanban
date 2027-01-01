@@ -714,3 +714,29 @@ test('writeRefusal tells a changed or gone file from one that does not parse or 
   assert.equal(writeRefusal('---\ntitle: half\nstatus: soon\n---\n', a, rec), 'unparseable')
   assert.equal(writeRefusal(serializeTodo(todo({ id: 'other' })), a, rec), 'other')
 })
+
+test('sizes in files: written, read, taken away with their line, and unknown ones kept', () => {
+  const local = todo({ id: 'a1', ref: 'WEB-1', title: 'Fix login', size: 'm', updatedAt: T0 })
+  const text = serializeTodo(fileFields(local))
+  assert.match(text, /\nsize: M\n/)
+  assert.equal(serializeTodo(fileFields(todo({}))).includes('size'), false)
+  const read = parseTodoFile(text.replace('size: M', 'size: extra large'))
+  assert.ok(typeof read !== 'string')
+  assert.equal(read.size, 'xl')
+  const odd = parseTodoFile(text.replace('size: M', 'size: 3 days'))
+  assert.ok(typeof odd !== 'string')
+  assert.deepEqual([odd.size, odd.extra], [undefined, 'size: 3 days'])
+  assert.equal(serializeTodo({ ...odd, size: 's' }).match(/^size:.*$/gm)?.join(), 'size: S', 'one size line once it has a size')
+
+  const at = { path: '/r/todos/WEB-1.md', project: 'web' }
+  const dir = '/r/todos'
+  const synced = { [at.path]: { id: 'a1', hash: fileHash(fileFields(local)), project: 'web' } }
+  const gone = mergeFiles([local], [{ ...at, text: text.replace('size: M\n', '') }], [dir], synced, T0 + 10, () => 'new')
+  assert.equal('size' in gone.todos[0], false)
+  assert.equal(mergeFiles([local], [{ ...at, text: text.replace('size: M', 'size: L') }], [dir], synced, T0 + 10, () => 'new').todos[0].size, 'l')
+
+  const mine = fileFields(todo({ size: 's' }))
+  assert.equal(applyMine(local, mine, T0, ['size']).size, 's')
+  assert.equal(applyMine(local, mine, T0, ['title']).size, 'm')
+  assert.equal('size' in applyMine(local, fileFields(todo({})), T0, ['size']), false)
+})

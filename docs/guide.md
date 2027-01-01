@@ -7,7 +7,7 @@ The same in short, with instructions for your agent: the **?** in the panel's he
 Click the issues button in the header, or **Settings › Issues**. Each repository open in Orca that has a GitHub or GitLab address is listed; **Connect** reads its open issues into the project linked to that repository, or a new one. A repository that is not open in Orca can be added by its address.
 
 - One read takes the newest 500 entries. Pull requests are left out.
-- Labels become labels. A label such as `priority: high` sets the priority, and one such as `in progress`, `review` or `backlog` sets the column. When labels change on the issue, these follow.
+- Labels become labels. A label such as `priority: high` sets the priority, `size: M` or `size/M` the size, and one such as `in progress`, `review` or `backlog` sets the column. When labels change on the issue, these follow.
 - A title, description or person changed on the issue follows, unless you changed that same field here: then yours stays.
 - Changes show here within about half a minute, and at once when you come back to the board.
 - The issue's comments show in the to-do's details, with a field to write one. They are never stored.
@@ -78,7 +78,11 @@ To start one agent by hand, open a to-do and choose a workspace under **Agent**.
 Fix login #auth !high +web acme/web#42
 ```
 
-`#label` · `!high` `!med` `!low` · `+project` · `^WEB-12` (a sub-issue of WEB-12; it starts with its project and labels) · links (URLs or `owner/repo#123`)
+`#label` · `!high` `!med` `!low` · `~XS` `~S` `~M` `~L` `~XL` (size) · `+project` · `^WEB-12` (a sub-issue of WEB-12; it starts with its project and labels) · links (URLs or `owner/repo#123`)
+
+## Sizes
+
+A size says how much work a to-do is: XS, S, M, L or XL, or none. Choose it under **Size** in the details; it shows on the row and the card. Type `~M` in the search box to see only that size.
 
 ## CLI
 
@@ -102,7 +106,7 @@ orca plugin dev request $K todos.claim --data "{\"id\":\"<id>\",\"workspace\":\"
 
 | Area | Requests |
 | --- | --- |
-| To-dos | `todos.list` (`filter?`, `priority?`, `query?`, `project?`, `repo?`), `todos.get` (`ref` or `id`), `todos.add` (`text`, `project?`, `status?`, `parent?`), `todos.update` (`id` plus any of `title`, `status`, `priority`, `tags`, `description`, `notes`, `project`, `links`, `parent`), `todos.move` (`id`, `status?`, `beforeId?`), `todos.remove` (`id`), `todos.clearDone` (`ids?`), `todos.projects`, `todos.refresh` (`project?`), `todos.moveToFile` (`id`), `todos.resolveConflict` (`id`, `use`: `mine` or `file`) |
+| To-dos | `todos.list` (`filter?`, `priority?`, `query?`, `project?`, `repo?`), `todos.get` (`ref` or `id`), `todos.add` (`text`, `project?`, `status?`, `parent?`), `todos.update` (`id` plus any of `title`, `status`, `priority`, `size`, `tags`, `description`, `notes`, `project`, `links`, `parent`), `todos.move` (`id`, `status?`, `beforeId?`), `todos.remove` (`id`), `todos.clearDone` (`ids?`), `todos.projects`, `todos.refresh` (`project?`), `todos.moveToFile` (`id`), `todos.resolveConflict` (`id`, `use`: `mine` or `file`) |
 | Agents | `todos.start` (`id`, `workspaceId`, `agent`, `computer?`), `agents.status`, `agents.set` (any of `on`, `paused`, `runner`, `agent`, `max`), `agents.retry` (`id`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
 | Notes | `notes.list`, `notes.add` (`body`, `title?`, `source?`), `notes.update` (`id`, `title?`, `body?`), `notes.remove` (`id`) |
 | Labels | `tags.colors`, `tags.setColor` (`tag`, `color`) |
@@ -162,6 +166,7 @@ parent: WEB-3
 title: "Fix: the login bug"
 status: doing
 priority: high
+size: M
 labels: [auth]
 links:
   - https://github.com/acme/web/issues/7
@@ -208,6 +213,7 @@ kanso: list
 | Token | Means |
 | --- | --- |
 | `!high` `!med` `!low` | priority |
+| `size:M` | size: XS, S, M, L or XL (`~M` is read too) |
 | `#tag` | label |
 | `^GEN-2` | parent |
 | URLs, `owner/repo#123` | links |

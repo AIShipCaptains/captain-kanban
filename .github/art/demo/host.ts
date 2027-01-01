@@ -43,20 +43,20 @@ function todo(ref: string, title: string, status: Todo['status'], fields: Partia
 }
 
 const todos: Todo[] = [
-  todo('WEB-1', 'Work around router.push after Back', 'backlog', { priority: 'high', tags: ['bug'], links: ['https://github.com/acme/web/issues/41'], assignees: ['sam'] }),
-  todo('WEB-2', 'Ship dark mode', 'doing', {
+  todo('WEB-1', 'Work around router.push after Back', 'backlog', { size: 's', priority: 'high', tags: ['bug'], links: ['https://github.com/acme/web/issues/41'], assignees: ['sam'] }),
+  todo('WEB-2', 'Ship dark mode', 'doing', { size: 'l',
     priority: 'high',
     tags: ['ui'],
     description: 'Follow the Orca theme in every view.\n\n- [x] Check contrast in light mode\n- [ ] Screenshot both themes',
     sessions: [{ workspaceId: 'ws-web', workspace: 'web', branch: 'feat/login', agent: 'claude', terminalId: 'term-claude', sessionId: 'session-claude', state: 'working', at: now - 4 * min }]
   }),
-  todo('WEB-3', 'Fix flaky integration tests', 'ready', { priority: 'med', tags: ['ci'], links: ['https://github.com/acme/web/issues/38'], assignees: ['ana', 'sam'] }),
+  todo('WEB-3', 'Fix flaky integration tests', 'ready', { size: 'm', priority: 'med', tags: ['ci'], links: ['https://github.com/acme/web/issues/38'], assignees: ['ana', 'sam'] }),
   todo('WEB-4', 'Set up preview deploys', 'done', { tags: ['ci'], links: ['https://github.com/acme/web/issues/30'], assignees: ['sam'] }),
-  todo('API-1', 'Rate-limit public endpoints', 'review', { priority: 'med', tags: ['security'], assignees: ['ana'] }),
-  todo('API-2', 'Pin Vitest until the spy fix lands', 'ready', { priority: 'low', tags: ['ci'], links: ['https://gitlab.com/acme/api/-/issues/7'], assignees: ['ana'] }),
-  todo('API-3', 'Retry webhooks with backoff', 'backlog', { priority: 'med', tags: ['backend'] }),
+  todo('API-1', 'Rate-limit public endpoints', 'review', { size: 'm', priority: 'med', tags: ['security'], assignees: ['ana'] }),
+  todo('API-2', 'Pin Vitest until the spy fix lands', 'ready', { size: 'xs', priority: 'low', tags: ['ci'], links: ['https://gitlab.com/acme/api/-/issues/7'], assignees: ['ana'] }),
+  todo('API-3', 'Retry webhooks with backoff', 'backlog', { size: 'xl', priority: 'med', tags: ['backend'] }),
   todo('API-4', 'Migrate to Postgres 17', 'done', { tags: ['backend'] }),
-  todo('DOC-1', 'Write the getting-started guide', 'ready', { priority: 'med', tags: ['docs'] }),
+  todo('DOC-1', 'Write the getting-started guide', 'ready', { size: 's', priority: 'med', tags: ['docs'] }),
   todo('DOC-2', 'Add search to the docs', 'backlog', { tags: ['docs'] }),
   todo('WEB-5', 'Theme tokens', 'done', { tags: ['ui'], parentId: 'web-2', createdAt: now - 6 * day, doneAt: now - 5 * day }),
   todo('WEB-6', 'Board and cards', 'done', { tags: ['ui'], parentId: 'web-2', createdAt: now - 5 * day, doneAt: now - 3 * day }),

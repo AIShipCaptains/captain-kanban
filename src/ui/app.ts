@@ -83,6 +83,7 @@ import {
   detailsLabelsHtml,
   detailsLinksHtml,
   detailsPriorityHtml,
+  detailsSizeHtml,
   detailsStatusHtml,
   footHtml,
   headerHtml,
@@ -1009,6 +1010,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     autosize(title)
     paint(element('#d-status', detailsView), detailsStatusHtml(todo))
     paint(element('#d-priority', detailsView), detailsPriorityHtml(todo))
+    paint(element('#d-size', detailsView), detailsSizeHtml(todo))
     paint(element('#d-people', detailsView), detailsPeopleHtml(todo, people, todos))
     const view = issueOf(todo)
     const asked = issueAsk?.id === todo.id && issueAsk.what === 'create' ? issueAsk : null
@@ -2315,6 +2317,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         break
       case 'set-priority':
         if (current) update(current.id, { priority: value === 'high' || value === 'med' || value === 'low' ? value : null })
+        break
+      case 'set-size':
+        if (current) update(current.id, { size: value || null })
         break
       case 'edit-field': {
         const field = target.dataset.field

@@ -1,5 +1,5 @@
 // GitHub and GitLab issues as to-dos, pure side: what a remote names, what an answer means and what it changes.
-import { edgeOrder, TEXT_MAX, type Priority, type Status, type Todo } from './model'
+import { edgeOrder, readSize, TEXT_MAX, type Priority, type Size, type Status, type Todo } from './model'
 
 /** Storage key of the connected repositories (`IssueSource[]`). */
 export const SOURCES_KEY = 'issues.sources'
@@ -124,17 +124,24 @@ export const issueHomes = (todo: Pick<Todo, 'project' | 'links' | 'status'>, sou
     : sources.filter((s) => s.project.toLowerCase() === todo.project!.toLowerCase() && !todo.links.some((l) => l.toLowerCase().startsWith(`${issuesUrl(s)}/`.toLowerCase())))
 
 const PRIORITY_LABEL = /^(?:priority|prio|p)?[\s:/_-]*(critical|urgent|highest|high|medium|med|low|lowest)(?:[\s:/_-]*(?:priority|prio))?$/i
+const SIZE_LABEL = /^(?:t-?shirt[\s_-]*)?size[\s:/_-]+(.+)$/i
 const STATUS_LABEL = /^(?:status|state|workflow)?[\s:/_-]*(backlog|to[\s_-]?do|ready|doing|in[\s_-]?progress|wip|(?:in[\s_-]?)?review)$/i
 
-/** What an issue's labels mean here: a priority, a column, and the rest as labels. */
-export function readLabels(labels: readonly string[]): { priority: Priority | null; status: Status; tags: string[] } {
+/** What an issue's labels mean here: a priority, a size, a column, and the rest as labels. */
+export function readLabels(labels: readonly string[]): { priority: Priority | null; size?: Size; status: Status; tags: string[] } {
   let priority: Priority | null = null
+  let size: Size | null = null
   let status: Status = 'ready'
   const tags: string[] = []
   for (const label of labels) {
     const level = PRIORITY_LABEL.exec(label.trim())?.[1].toLowerCase()
     if (level) {
       priority = level.startsWith('low') ? 'low' : level.startsWith('med') ? 'med' : 'high'
+      continue
+    }
+    const sized = readSize(SIZE_LABEL.exec(label.trim())?.[1] ?? '')
+    if (sized) {
+      size = sized
       continue
     }
     const column = STATUS_LABEL.exec(label.trim())?.[1].toLowerCase()
@@ -145,7 +152,7 @@ export function readLabels(labels: readonly string[]): { priority: Priority | nu
     const tag = label.toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40)
     if (tag && !tags.includes(tag)) tags.push(tag)
   }
-  return { priority, status, tags }
+  return { priority, ...(size ? { size } : {}), status, tags }
 }
 
 const hash = (value: string): string => {
@@ -164,12 +171,13 @@ export const itemOf = (issue: Issue): IssueItem => ({
   labels: issue.labels
 })
 
-/** What changed labels bring: a priority or a label still as the issue left it follows; a new column always does, as closing does. */
+/** What changed labels bring: a priority, a size or a label still as the issue left it follows; a new column always does, as closing does. */
 function labelPatch(todo: Todo, before: readonly string[], now: readonly string[]): Partial<Todo> {
   if (same(before, now)) return {}
   const [was, is] = [readLabels(before), readLabels(now)]
   const patch: Partial<Todo> = {}
   if (is.priority !== was.priority && todo.priority === was.priority) patch.priority = is.priority
+  if (is.size !== was.size && todo.size === was.size) patch.size = is.size
   const tags = [...todo.tags.filter((t) => !was.tags.includes(t) || is.tags.includes(t)), ...is.tags.filter((t) => !was.tags.includes(t) && !todo.tags.includes(t))]
   if (!same(tags, todo.tags)) patch.tags = tags
   if (is.status !== was.status && todo.status !== 'done' && todo.status !== is.status) patch.status = is.status
@@ -214,7 +222,7 @@ export function applyIssues(todos: readonly Todo[], project: string, known: Issu
     }
     if (!id) {
       if (issue.state === 'closed' || ignored.has(issue.number)) continue
-      const { priority, status, tags } = readLabels(issue.labels)
+      const { priority, size, status, tags } = readLabels(issue.labels)
       const wanted = newId(issue)
       let fresh = wanted
       for (let i = 2; next.some((t) => t.id === fresh); i++) fresh = `${wanted}-${i}`
@@ -224,6 +232,7 @@ export function applyIssues(todos: readonly Todo[], project: string, known: Issu
         title: issue.title,
         status,
         priority,
+        ...(size ? { size } : {}),
         tags,
         description: issue.body,
         notes: '',
