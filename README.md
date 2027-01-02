@@ -27,7 +27,7 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 
 ### Give work to agents
 
-<p align="center"><img src="images/feature-agents.png" alt="The board with to-dos in line, at work and finished by agents, and a card asking: Give to Claude?" width="880" /></p>
+<p align="center"><img src="images/feature-agents.png" alt="The board with to-dos in line, at work and finished by agents, and a card's menu to give it to an agent or a bot" width="880" /></p>
 
 - **Give a to-do to an agent** like you give it to a person. It waits in Ready until an agent is free, moves to In progress when it starts, and to In review when it finishes.
 - **You decide how many** work at once, which agent, and on which computer. **Pause** is at the top of the board.

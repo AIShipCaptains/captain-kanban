@@ -136,6 +136,9 @@ export function noteFollowed(runs: Runs, todos: readonly Todo[]): Runs {
   return next
 }
 
+/** Given to one of Orca's bots. An older version on another computer drops which one; `agent` still tells. */
+export const isBotRun = (run: Pick<Run, 'agent'>): boolean => run.agent === 'bot'
+
 /** An agent id as Orca names them. */
 export const isAgentId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(v)
 

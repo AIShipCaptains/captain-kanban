@@ -56,7 +56,7 @@ const SCENES = {
   'ck-settings-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 760], steps: (tab) => tab.click('[data-action="settings"]', '.settings') },
   'ck-look': { page: 'panel', notesUi: { collapsed: true }, size: [420, 760], steps: (tab) => openSettings(tab, 'look', '#s-theme') },
   'ck-hero': { page: 'board', size: [1480, 980], scale: 2, agents: 'on', ready: '.run-chip' },
-  'ck-hero-give': { page: 'board', size: [1480, 560], scale: 2, ready: '.card', steps: async (tab) => (await tab.hover('.card[data-drag-id="web-1"]'), tab.click('.card[data-drag-id="web-1"] [data-action="agents-ask"]', '.give-ask')) },
+  'ck-hero-give': { page: 'board', size: [1480, 560], scale: 2, ready: '.card', steps: async (tab) => (await tab.hover('.card[data-drag-id="web-1"]'), tab.click('.card[data-drag-id="web-1"] [data-value="give:web-1"]', '.card-give .menu-list')) },
   'ck-notes-wide': { page: 'board', size: [1480, 800], scale: 2, ui: { look: 'notes' }, ready: '.who' },
   'ck-notes-open': { page: 'panel', notesUi: { selected: 'release', split: 0.62 } },
   'ck-terminal': { page: 'board', size: [1480, 800], scale: 2, agents: 'on', ui: { look: 'terminal' }, ready: '.run-chip' },
@@ -73,7 +73,11 @@ const SCENES = {
   'ck-links-notes': { page: 'board', size: [1480, 900], scale: 1, ui: { look: 'notes', scope: 'project:Web' }, ready: '.link-row' },
   'ck-tools': { page: 'board', size: [1480, 800], scale: 1, agents: 'on', ready: '.run-chip', steps: (tab) => tab.hover('.card[data-drag-id="web-1"]') },
   'ck-drag': { page: 'board', size: [1480, 900], scale: 1, ready: '.card', steps: (tab) => drags(tab) },
-  'ck-give': { page: 'board', size: [1480, 800], scale: 1, ready: '.card', steps: async (tab) => (await tab.hover('.card[data-drag-id="web-1"]'), tab.click('.card[data-drag-id="web-1"] [data-action="agents-ask"]', '.give-ask')) },
+  'ck-give': { page: 'board', size: [1480, 800], scale: 1, ready: '.card', steps: async (tab) => (await tab.hover('.card[data-drag-id="web-1"]'), tab.click('.card[data-drag-id="web-1"] [data-value="give:web-1"]', '.card-give .menu-list')) },
+  'ck-crew': { page: 'board', size: [1480, 800], scale: 1, agents: 'on', bots: true, ready: '.run-chip', steps: (tab) => tab.click('.crew-menu .menu-button', '.crew-menu .menu-list') },
+  'ck-crew-900': { page: 'board', size: [900, 800], scale: 1, agents: 'on', bots: true, ready: '.run-chip' },
+  'ck-bot': { page: 'board', size: [1480, 1000], scale: 1, agents: 'on', bots: true, ready: '.run-chip', steps: async (tab) => (await tab.click('.card[data-drag-id="web-1"] .card-title', '[data-action="take-ask"]'), tab.click('[data-action="take-ask"]', '.take-ask')) },
+  'ck-info-bots': { page: 'panel', notesUi: { collapsed: true }, bots: true, size: [436, 1250], steps: async (tab) => (await tab.click('[data-action="settings"]', '.settings'), tab.click('[data-action="info"]', '.info')) },
   'ck-agents-list-300': { page: 'panel', notesUi: { collapsed: true }, size: [300, 800], agents: 'on', ready: '.agents-bar' },
   'ck-more': { page: 'board', size: [1480, 2700], scale: 1, many: true, ready: '.load-more', steps: still },
   'ck-more-notes': { page: 'board', ui: { look: 'notes' }, size: [1480, 2700], scale: 1, many: true, ready: '.load-more', steps: still },
@@ -655,7 +659,7 @@ async function captures(bundles, out, only = []) {
     for (const [name, scene] of Object.entries(SCENES)) {
       if (only.length && !only.includes(name)) continue
       for (const theme of THEMES) {
-        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, phone: scene.phone, columns: scene.columns, agents: scene.agents, many: scene.many, links: name.startsWith('ck-links') }))
+        const seed = encodeURIComponent(JSON.stringify({ theme, ui: scene.ui, notesUi: scene.notesUi, offers: scene.offers, live: scene.live, update: scene.update, fresh: scene.fresh, access: scene.access, share: scene.share, phone: scene.phone, columns: scene.columns, agents: scene.agents, many: scene.many, bots: scene.bots, links: name.startsWith('ck-links') }))
         await tab.open(`${pages[scene.page]}#${seed}`, scene.size ?? PANEL, scene.scale)
         if (!scene.ready) await tab.waitFor(() => document.querySelector('[data-action="open"]'))
         else await tab.waitFor((s) => document.querySelector(s), scene.ready)

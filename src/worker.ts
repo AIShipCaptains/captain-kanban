@@ -992,9 +992,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   // Focuses the session's terminal, else resumes it by session id, else shows its workspace.
-  handle('sessions.open', async (input) => {
-    const id = idOf(input)
-    const key = textOf(input, 'key', 'a session key from the to-do’s sessions')
+  const openSession = async (id: string, key: string): Promise<{ how: string }> => {
     const session = (await todoOf(id)).sessions.find((s) => sessionKey(s) === key)
     if (!session) throw invalid(`to-do ${id} has no session ${key}`)
     if (session.terminalId) {
@@ -1019,7 +1017,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     await host(`open ${session.workspace}`, orca.host.call('workspace.open', { workspaceId: session.workspaceId }))
     return { how: 'workspace' }
-  })
+  }
+  handle('sessions.open', async (input) => openSession(idOf(input), textOf(input, 'key', 'a session key from the to-do’s sessions')))
 
   /** Puts what an agent does on the to-do it is linked to, and moves it along. */
   const record = (event: AgentEvent): Promise<void> =>
@@ -1172,7 +1171,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       })
     )
 
-  const agents = agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus: (id, status) => move({ id, status }), addAfter, link, record, me: share.me, others: share.others })
+  const agents = agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus: (id, status) => move({ id, status }), addAfter, link, record, openSession, me: share.me, others: share.others })
   stopAgents = agents.stop
 
   stopPhone = phoneWork({ orca, handle, load, loadProjects, loadColumns, add, move }).stop

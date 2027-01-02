@@ -72,6 +72,11 @@ import {
   setAgents,
   setAsking,
   agentPersonHtml,
+  captainBotsHtml,
+  crewItems,
+  matchesCrew,
+  setCaptainBots,
+  setGiving,
   setBots,
   agentsBarHtml,
   runHtml,
@@ -641,7 +646,7 @@ test('settings: one row each with a hint and its control; a page goes back to th
   assert.deepEqual(actions(html), ['close', ...tabs, 'issues', 'open-projects', 'share', 'phone', 'setup'])
   assert.deepEqual(actions(on('look')), [...tabs, ...LOOKS.map(() => 'set-look'), 'set-icons', 'set-icons', 'set-icons', 'set-theme', 'set-theme'])
   assert.deepEqual(actions(on('board')), [...tabs, 'set-column', 'set-column', 'set-column', 'set-column', 'set-column', 'set-subs', 'set-subs', 'set-notes'])
-  assert.deepEqual(actions(on('agents')).filter((a) => a !== 'menu'), [...tabs, 'agents-pause', 'agents-notify', 'agents-follow'])
+  assert.deepEqual(actions(on('agents')).filter((a) => a !== 'menu'), [...tabs, 'agents-pause', 'agents-notify', 'agents-follow', 'link'])
   assert.match(on('agents'), /<h1 class="page-title page-tab is-on">Agents<\/h1>/)
   assert.match(on('look'), /id="s-theme">Theme<\/span><span class="setting-hint">Light or dark for this panel\.<\/span>/)
   assert.match(on('look'), /aria-checked="true" data-action="set-theme" data-value="auto">Match Orca<.*aria-checked="false" data-action="set-theme" data-value="light">Light</s)
@@ -1304,7 +1309,7 @@ test('info: the version, help and AI Ship Captains, every link to a fixed https 
   assert.match(html, /data-action="settings-tab" data-value="general">General</)
   const hrefs = [...html.matchAll(/data-href="([^"]*)"/g)].map((m) => m[1])
   assert.ok(hrefs.length >= 7)
-  for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/AIShipCaptains\/captain-kanban|orca\.dev\/plugins\/aishipcaptains\/captain-kanban$)[^?]*$/)
+  for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/AIShipCaptains\/captain-kanban|orca\.dev\/plugins\/aishipcaptains\/captain-kanban$|github\.com\/AIShipCaptains\/captain-bots$)[^?]*$/)
 })
 
 test('the size menu counts each size in the tab, and the note names both filters', () => {
@@ -1347,7 +1352,7 @@ test('bots: offered beside the agent in the details, and named on what they were
     assert.match(agentPersonHtml(todo({ id: 'a' })).chip, /Ada &lt;b&gt;/)
     assert.equal(agentPersonHtml(todo({ id: 'a' })).give, '', 'one at a time')
     setAgents(pilot, given('waiting', { asks: true, report: 'Which one?' }))
-    assert.match(runHtml(todo({ id: 'a' })), /Which one\?[^]*Answer in Orca, under Bots, in Needs you/)
+    assert.match(runHtml(todo({ id: 'a' })), /Which one\?[^]*data-action="run-open" data-id="a"[^>]*>Answer Ada &lt;b&gt;</)
     setAgents(pilot, given('done', { report: 'Done.' }))
     assert.match(agentPersonHtml(todo({ id: 'a' })).give, /data-action="bots-give" data-value="b1" data-id="a"[^>]*>\+ Ada &lt;b&gt; again<[^]*\+ Mo</)
   } finally {
@@ -1356,29 +1361,76 @@ test('bots: offered beside the agent in the details, and named on what they were
   }
 })
 
-test('agents: given from a card with a second click, shown among the people, taken back while it waits', () => {
+test('bots: one at work can be taken back after a question, also when its name was lost', () => {
+  const at = (more = {}) => parseRuns({ a: { state: 'working', agent: 'bot', auto: false, chat: 'c1', bot: { id: 'b1', name: 'Ada' }, ...more } })
+  try {
+    setAgents(parsePilot(null), at())
+    assert.match(agentPersonHtml(todo({ id: 'a' })).chip, /data-action="take-ask"/)
+    assert.equal(agentPersonHtml(todo({ id: 'a' })).give, '')
+    setAsking('a')
+    assert.match(agentPersonHtml(todo({ id: 'a' })).give, /may carry on in its chat[^]*data-action="agents-take"[^]*data-action="run-open"/)
+    setAgents(parsePilot(null), at({ bot: null, chat: null }))
+    assert.match(agentPersonHtml(todo({ id: 'a' })).chip, /Your bot[^]*data-action="take-ask"/)
+  } finally {
+    setAsking(null)
+    setAgents(parsePilot(null), {})
+  }
+})
+
+test('the agent filter: by agent, by bot, by who needs you, each with its count', () => {
+  const list = ['a', 'b', 'c', 'd'].map((id) => todo({ id }))
+  const ids = (crew: string): string => list.filter((t) => matchesCrew(t, crew)).map((t) => t.id).join('')
+  try {
+    setAgents(parsePilot(null), {})
+    assert.deepEqual(crewItems(list, 'any').map((i) => i.value), ['any'])
+    setAgents(parsePilot(null), parseRuns({ a: { state: 'working', agent: 'claude', auto: true }, b: { state: 'waiting', agent: 'bot', bot: { id: 'b1', name: 'Ada' } }, c: { state: 'done', agent: 'bot', bot: { id: 'b2', name: 'Mo' } } }))
+    assert.deepEqual(['any', 'all', 'needs', 'bots', 'bot:b2', 'agent:claude'].map(ids), ['abcd', 'abc', 'b', 'bc', 'c', 'a'])
+    assert.deepEqual(crewItems(list, 'any').map((i) => [i.label, i.hint]), [['All to-dos', undefined], ['Any agent or bot', '3'], ['Needs you', '1'], ['Any bot', '2'], ['Ada', '1'], ['Mo', '1'], ['Claude', '1']])
+  } finally {
+    setAgents(parsePilot(null), {})
+  }
+})
+
+test('Captain Bots: offered when it is missing, opened when it is here', () => {
+  try {
+    setCaptainBots(null)
+    assert.match(captainBotsHtml(), /data-href="https:\/\/github\.com\/AIShipCaptains\/captain-bots"[^]*Get it/)
+    setCaptainBots({ there: true, on: true })
+    assert.match(captainBotsHtml(), /data-action="captain-bots"[^]*Installed/)
+    setCaptainBots({ there: true, on: false })
+    assert.ok(!/data-action/.test(captainBotsHtml()) && captainBotsHtml().includes('Turn it on'))
+  } finally {
+    setCaptainBots(null)
+  }
+})
+
+test('agents: given from a menu on the card, shown among the people, taken back while it waits', () => {
   const pilot = parsePilot({ agent: 'claude', runnerName: 'Studio' })
   const run = (state: string) => parseRuns({ a: { state, agent: 'codex', computerName: 'Studio', auto: true } })
   const card = (): string => boardHtml([todo({ id: 'a' })], '', 'any', {})
   try {
     setAgents(pilot, {})
-    assert.match(card(), /data-action="agents-ask" data-id="a" aria-label="Give it to Claude"/)
-    assert.ok(!card().includes('data-action="agents-give"'), 'one click never starts an agent')
+    assert.match(card(), /data-action="menu" data-value="give:a"/)
+    assert.ok(!card().includes('data-action="agents-give"') && !card().includes('menu-pick'), 'one click never starts an agent')
     assert.equal(agentsBarHtml(), '')
-    setAsking('a')
-    assert.match(card(), /data-action="agents-give" data-id="a">Give to Claude\?</)
-    setAsking(null)
+    setBots([{ id: 'b1', name: 'Ada <b>' }])
+    setCaptainBots({ there: false, on: false })
+    setGiving({ id: 'a', active: 0 })
+    assert.match(card(), /Agents<\/div><button[^>]*data-value="agent:claude"[^]*Your bots<\/div><button[^>]*data-value="bot:b1"[^]*Ada &lt;b&gt;[^]*data-value="get-bots"/)
+    setCaptainBots({ there: true, on: true })
+    assert.ok(!card().includes('get-bots'), 'not offered once it is here')
+    setGiving(null)
     setAgents(pilot, run('asked'))
     assert.match(card(), /data-action="agents-take"[^]*Given to Codex on Studio: Starting…/)
     assert.match(agentPersonHtml(todo({ id: 'a' })).chip, /Codex<\/span><button class="label-x"/)
-    assert.match(agentsBarHtml(), /1 in line<\/span><button[^>]*data-value="on">Pause</)
+    assert.match(agentsBarHtml(), /1 in line<\/span><button[^>]*data-value="on" aria-label="Pause/)
     setAgents(pilot, run('working'))
-    assert.ok(!card().includes('agents-take') && !card().includes('agents-ask'), 'one at work is stopped in Orca')
+    assert.ok(!card().includes('agents-take') && !card().includes('give:a'), 'one at work is stopped in Orca')
     assert.deepEqual(agentPersonHtml(todo({ id: 'a', status: 'done' })), { chip: '', give: '' })
     setAgents({ ...pilot, max: 1 }, { ...run('asked'), b: { ...run('working').a } })
     assert.match(card(), /Codex on Studio: In line/)
     setAgents(pilot, parseRuns({ a: { state: 'waiting', agent: 'codex', computerName: 'Studio', auto: true, asks: true, report: '**Draft** <img src=x> now?' } }))
-    assert.match(card(), /class="card needs-you"[^]*<p class="card-says"><b>Needs you<\/b> Draft &lt;img src=x&gt; now\?/)
+    assert.match(card(), /class="card needs-you"[^]*<p class="card-says"><b>Needs you<\/b> Draft &lt;img src=x&gt; now\?<\/p><button class="answer-btn"[^>]*data-action="run-open" data-id="a"/)
     assert.match(agentsBarHtml(), /data-action="open" data-id="a">1 needs you</)
     assert.ok(runHtml(todo({ id: 'a' })).includes('Its question') && !runHtml(todo({ id: 'a' })).includes('<img'))
     setAgents(pilot, parseRuns({ a: { state: 'done', agent: 'claude', auto: true, report: 'Drafted.\n\n## Follow-ups\n- Read <b>it</b>\n- Ship it' } }))
@@ -1391,7 +1443,7 @@ test('agents: given from a card with a second click, shown among the people, tak
     assert.match(runHtml(todo({ id: 'a' }), { site: 'GitLab', posted: true }), /Posted on GitLab\./)
     assert.ok(!runHtml(todo({ id: 'a' })).includes('report-post'))
     setAgents({ ...pilot, paused: true }, {})
-    assert.match(agentsBarHtml(), /Paused<\/span>.*Resume/)
+    assert.match(agentsBarHtml(), /Paused<\/span><button[^>]*data-value="off" aria-label="Resume/)
   } finally {
     setAgents(parsePilot(null), {})
     setBoard([])

@@ -2261,16 +2261,139 @@ p.run-line {
   white-space: nowrap;
 }
 
-.agents-bar .link-btn {
-  margin-left: 4px;
+/* One pill, at the left of the filters, which stay at the right. */
+.agents-bar {
+  width: fit-content;
+  height: 28px;
+  padding: 0 3px 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+}
+
+.agents-bar.is-paused {
+  border-style: dashed;
+}
+
+.pause-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--text-2);
+}
+
+.pause-btn:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+.priority-menu:has(> .agents-bar) {
+  flex: 1 1 460px;
+  flex-wrap: wrap;
+}
+
+.priority-menu > .agents-bar {
+  margin-right: auto;
 }
 
 #list .agents-bar {
-  padding: 4px 8px;
+  margin: 4px 0 8px 8px;
 }
 
-#list .agents-bar .link-btn {
-  margin-left: auto;
+.crew-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.crew-on svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+/* On a card, over the tools: as wide as they are, its list over the cards below. */
+.card-give .menu-button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 19px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--text-3);
+}
+
+.card-give .menu-button svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.card-give .menu-chevron {
+  display: none !important;
+}
+
+.card-give .menu-list {
+  right: 0;
+  left: auto;
+  min-width: 210px;
+  max-height: 340px;
+  transform-origin: top right;
+}
+
+.card:has(.card-give [aria-expanded='true']) {
+  z-index: 15;
+}
+
+.card:has(.card-give [aria-expanded='true']) .card-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Room for the list under the last card. */
+.board:has(.card-give [aria-expanded='true']) {
+  min-height: 560px;
+}
+
+.answer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  margin-top: 8px;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: #ffab5e;
+  color: #2a1400;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.answer-btn:hover {
+  background: #ffbd80;
+}
+
+.answer-btn svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.take-ask {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.take-ask > span {
+  flex-basis: 100%;
 }
 
 :is(.agents-bar, .who.is-agent, .info-text) svg {
@@ -2307,19 +2430,6 @@ svg.brand-mark path {
 
 .card-tool.is-given {
   color: var(--accent);
-}
-
-.card-tools .give-ask,
-.card-tools .give-ask:hover {
-  justify-self: end;
-  align-self: flex-end;
-  width: auto;
-  padding: 0 8px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 .setting .pilot-pick {

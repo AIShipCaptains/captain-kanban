@@ -3,10 +3,10 @@ import { readdir, readFile, rm } from 'node:fs/promises'
 import type { HostResult } from 'orca/host'
 import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { ASK_MS, columnPrompt, firstLine, followUps, isAgentId, isBusy, isFollowed, MAX_CHOICES, needsYou, nextUp, noteFollowed, parsePilot, parseReport, parseRuns, PILOT_KEY, REPORT_FILE, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type FollowUp, type Pilot, type Run, type Runs } from './agentqueue'
-import { judgeBot, listBots, readBot, startBot, type BotRef } from './bots'
+import { ASK_MS, columnPrompt, firstLine, followUps, isAgentId, isBotRun, isBusy, isFollowed, MAX_CHOICES, needsYou, nextUp, noteFollowed, parsePilot, parseReport, parseRuns, PILOT_KEY, REPORT_FILE, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type FollowUp, type Pilot, type Run, type Runs } from './agentqueue'
+import { chatFor, dropStart, findCaptainBots, judgeBot, listBots, openChat, openPlugin, readBot, startBot, type BotRef } from './bots'
 import { COLUMNS_KEY, landing, type Columns } from './columns'
-import { agentPrompt, isDone, type AgentEvent, type Session, type Status, type Todo } from './model'
+import { agentPrompt, isDone, sessionKey, type AgentEvent, type Session, type Status, type Todo } from './model'
 import { tools } from './issuetools'
 import { findProject, type Project } from './projects'
 import type { SharedWorkspace } from './share'
@@ -33,6 +33,7 @@ type Context = {
   loadProjects: () => Promise<Project[]>
   loadColumns: () => Promise<Columns>
   setStatus: (id: string, status: Status) => Promise<unknown>
+  openSession: (id: string, key: string) => Promise<unknown>
   /** Adds to-dos to the backlog, each in the project of `from`. */
   addAfter: (from: Todo, items: (todos: readonly Todo[]) => FollowUp[]) => Promise<number>
   link: (id: string, session: Omit<Session, 'at'>) => Promise<Todo>
@@ -50,7 +51,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /** The card itself cannot be started; the others can. */
 class CardProblem extends Error {}
 
-export function agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus, addAfter, link, record, me, others }: Context) {
+export function agentWork({ orca, handle, serial, load, loadProjects, loadColumns, setStatus, addAfter, link, record, me, others, openSession }: Context) {
   const loadPilot = async (): Promise<Pilot> => parsePilot(await orca.storage.get(PILOT_KEY))
   const loadRuns = async (): Promise<Runs> => parseRuns(await orca.storage.get(RUNS_KEY))
   const saveRuns = (runs: Runs): Promise<void> => orca.storage.set(RUNS_KEY, runs as unknown as JsonValue)
@@ -147,6 +148,8 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     if (run.bot) {
       try {
         const task = await startBot(run.bot, todo)
+        // Taken back while Orca was making it.
+        if ((await loadRuns())[todo.id]?.bot?.id !== run.bot.id) return void (await dropStart(task))
         await setRun(todo.id, { task, note: null })
       } catch (error) {
         orca.log(`Could not give a to-do to a bot: ${why(error)}`)
@@ -228,10 +231,36 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     return made
   }
 
+  const LOST_MS = 60_000
+  let lastLost = -LOST_MS
+  /** A computer with an older version passes runs on without their bot and chat: found again by the chat's name. */
+  const findLostBots = async (runs: Runs, todos: readonly Todo[], self: string): Promise<Runs> => {
+    const lost = Object.entries(runs).flatMap(([id, run]) => {
+      const todo = todos.find((t) => t.id === id)
+      return isBotRun(run) && !run.bot && run.computer === self && todo && !isDone(todo) ? [{ id, run, todo }] : []
+    })
+    if (!lost.length || Date.now() - lastLost < LOST_MS) return runs
+    lastLost = Date.now()
+    try {
+      for (const bot of await listBots()) {
+        const work = await readBot(bot.id)
+        for (const { id, todo } of lost) {
+          const chat = chatFor(todo, work, 0)
+          // Without the automation's id a to-do is followed by its chat alone.
+          if (chat) await setRun(id, { bot, chat, task: chat })
+        }
+      }
+    } catch (error) {
+      orca.log(`Could not look for a bot's chat: ${why(error)}`)
+    }
+    return loadRuns()
+  }
+
   let lastBots = 0
   /** The to-dos bots of this computer have, from Orca's own account of each; a to-do follows its bot to the matching column. */
   const lookAtBots = async (): Promise<void> => {
-    const [runs, todos, self] = [await loadRuns(), await load(), await me()]
+    const [todos, self] = [await load(), await me()]
+    const runs = await findLostBots(await loadRuns(), todos, self?.id ?? '')
     const live = Object.entries(runs).flatMap(([id, run]) => {
       const todo = todos.find((t) => t.id === id)
       return run.bot && run.task && run.computer === (self?.id ?? '') && isBusy(run) && todo && !isDone(todo) ? [{ id, run, bot: run.bot, todo }] : []
@@ -249,7 +278,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
         if (patch.state === run.state) continue
         const columns = await loadColumns()
         const to = patch.state === 'working' || patch.state === 'waiting' ? landing(columns, 'doing') : patch.state === 'done' ? landing(columns, 'review') : null
-        if (to && todo.status !== to) await setStatus(id, to)
+        if (to && todo.status !== to && (await loadRuns())[id]) await setStatus(id, to)
       }
     }
   }
@@ -417,15 +446,58 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     return { ok: true }
   })
 
-  // Takes a to-do back from its agent; one at work is stopped in Orca, not here.
-  handle('agents.take', (input) => {
+  // Takes a to-do back. An agent at work is stopped in Orca, not here; a bot's card is let go, and its start is undone while Orca has not made it.
+  handle('agents.take', async (input) => {
     const id = idIn(input)
+    const given = (await loadRuns())[id]
+    if (given && isBotRun(given)) {
+      const todo = (await load()).find((t) => t.id === id)
+      await serial(async () => {
+        const { [id]: _, ...rest } = await loadRuns()
+        await saveRuns(rest)
+      })
+      if (todo && given.bot && given.task && !given.chat && given.computer === ((await me())?.id ?? '')) {
+        const begun = await readBot(given.bot.id).then((work) => judgeBot(given, todo, work, given.at).chat, () => given.task)
+        if (!begun) await dropStart(given.task).catch((error: unknown) => orca.log(`Could not undo a bot's start: ${why(error)}`))
+      }
+      return { ok: true }
+    }
     return serial(async () => {
       const { [id]: run, ...rest } = await loadRuns()
       if (run && (isBusy(run) || launching.has(id))) throw invalid('Its agent has started. Stop it in Orca.')
       if (run) await saveRuns(rest)
       return { ok: true }
     })
+  })
+
+  // Shows where its agent or bot works, to answer it or to stop it.
+  handle('agents.open', async (input) => {
+    const id = idIn(input)
+    const run = (await loadRuns())[id]
+    const todo = (await load()).find((t) => t.id === id)
+    if (!run || !todo) throw invalid('id must be a to-do that was given to an agent or a bot')
+    if (run.computer !== ((await me())?.id ?? '')) throw invalid(`It works on ${run.computerName || 'another computer'}. Open Orca there to answer it.`)
+    if (isBotRun(run)) {
+      if (!run.bot || !run.chat) throw invalid('Its chat is not there yet. Try again in a minute.')
+      await openChat(run.bot.id, run.chat)
+      return { ok: true }
+    }
+    const session = todo.sessions.find((s) => s.workspaceId === run.workspaceId)
+    if (!session) throw invalid('Its window is not linked to this to-do any more. Look in Orca’s sidebar.')
+    await openSession(id, sessionKey(session))
+    return { ok: true }
+  })
+
+  // Whether Captain Bots is in this Orca; the names of other plugins stay here.
+  handle('captainBots.status', async () => {
+    const found = await findCaptainBots().catch(() => null)
+    return { there: found !== null, on: found?.on === true }
+  })
+  handle('captainBots.open', async () => {
+    const found = await findCaptainBots()
+    if (!found) throw invalid('Captain Bots is not in this Orca.')
+    await openPlugin(found.key)
+    return { ok: true }
   })
 
   handle('agents.status', async () => {

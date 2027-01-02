@@ -1,5 +1,5 @@
 // Pure HTML builders for the panel and the board; app.ts wires the events.
-import { firstLine, followUps, isBusy, isFollowed, MAX_CHOICES, needsYou, parsePilot, reportBody, type Pilot, type Run, type Runs } from '../agentqueue'
+import { firstLine, followUps, isBotRun, isBusy, isFollowed, MAX_CHOICES, needsYou, parsePilot, reportBody, type Pilot, type Run, type Runs } from '../agentqueue'
 import { COLUMN_NAME_MAX, isShown, landing, parseColumns, type Columns } from '../columns'
 import {
   COLUMN_DEFAULT,
@@ -275,7 +275,7 @@ export function runText(run: Run): string {
   if (run.state === 'failed') return 'Did not start'
   return run.state === 'done' ? 'Finished' : 'Working'
 }
-const runName = (run: Run): string => run.bot?.name ?? agentName(run.agent)
+const runName = (run: Run): string => run.bot?.name ?? (isBotRun(run) ? 'Your bot' : agentName(run.agent))
 const runWhere = (run: Run): string => [runName(run), run.computerName].filter(Boolean).join(' on ')
 
 /** The agent's state from the computer it runs on. A session linked here says the same itself, unless the agent never got going or stopped. */
@@ -286,13 +286,17 @@ export function runChip(todo: Todo): string {
   return `<span class="run-chip" title="${esc([runWhere(run), run.note].filter(Boolean).join(': '))}"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span>${esc(runText(run))}</span>`
 }
 
+/** Opens the chat or window its agent waits in. */
+const answerButton = (todo: Todo, run: Run): string =>
+  `<button class="answer-btn" type="button" data-action="run-open" data-id="${esc(todo.id)}" title="Open ${isBotRun(run) ? 'the chat with' : 'the window of'} ${esc(runWhere(run))}">Answer ${esc(runName(run))}${OPEN_ICON}</button>`
+
 /** On a card: what the agent asks, why it stopped, or what it did. */
 function runSays(todo: Todo): string {
   const run = runs[todo.id]
   if (!run || isDone(todo) || !(needsYou(run) || (run.state === 'done' && run.report))) return ''
   const words = firstLine(run.report ?? run.note ?? '') || (run.state === 'waiting' ? `Waiting for an answer in its window${run.computerName ? ` on ${run.computerName}` : ''}` : '')
   const left = leftBy(todo).filter((f) => !f.on).length
-  return words ? `<p class="card-says"><b>${esc(runText(run))}${left ? ` · ${left} left to do` : ''}</b> ${esc(words.slice(0, 240))}</p>` : ''
+  return words ? `<p class="card-says"><b>${esc(runText(run))}${left ? ` · ${left} left to do` : ''}</b> ${esc(words.slice(0, 240))}</p>${run.state === 'waiting' ? answerButton(todo, run) : ''}` : ''
 }
 const needsClass = (todo: Todo): string => (!isDone(todo) && runs[todo.id] && needsYou(runs[todo.id]) ? ' needs-you' : '')
 
@@ -317,7 +321,7 @@ export function runHtml(todo: Todo, to: ReportTo = null): string {
   const button = (text: string): string => `<button class="link-btn" type="button" data-action="agents-retry" data-id="${esc(todo.id)}">${text}</button>`
   if (!run) return ''
   const place = [run.workspace, run.branch].filter(Boolean).join(' · ')
-  return `<div class="run-line"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span><span><b>${esc(runText(run))}</b> · ${esc(runWhere(run))}${place ? `<br>${esc(place)}` : ''}${run.note ? `<br>${esc(run.note)}` : ''}${run.state === 'waiting' && !run.asks && !run.bot ? `<br>It waits for an answer in its window${run.computerName ? ` on ${esc(run.computerName)}` : ''}. Open it there in Orca.` : ''}${run.state === 'failed' ? `<br>${button('Try again')}` : ''}</span></div>${run.report ? `<div class="run-report${run.asks ? ' is-ask' : ''}"><b>${run.asks ? 'Its question' : 'What it did'}</b><div class="md">${renderMarkdown(run.asks ? run.report : reportBody(run.report), 'comment')}</div>${run.asks ? `<p class="run-hint">${run.bot ? 'Answer in Orca, under Bots, in Needs you' : 'Answer in its window'}${run.computerName ? ` on ${esc(run.computerName)}` : ''}; it carries on from there.</p>` : postHtml(todo, to)}${leftHtml(todo)}</div>` : ''}`
+  return `<div class="run-line"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span><span><b>${esc(runText(run))}</b> · ${esc(runWhere(run))}${place ? `<br>${esc(place)}` : ''}${run.note ? `<br>${esc(run.note)}` : ''}${run.state === 'waiting' && !run.asks ? `<br>It waits for an answer${run.computerName ? ` on ${esc(run.computerName)}` : ''}.<br>${answerButton(todo, run)}` : ''}${isBotRun(run) && run.chat && run.state !== 'waiting' ? `<br><button class="link-btn" type="button" data-action="run-open" data-id="${esc(todo.id)}">Open its chat</button>` : ''}${run.state === 'failed' ? `<br>${button('Try again')}` : ''}</span></div>${run.report ? `<div class="run-report${run.asks ? ' is-ask' : ''}"><b>${run.asks ? 'Its question' : 'What it did'}</b><div class="md">${renderMarkdown(run.asks ? run.report : reportBody(run.report), 'comment')}</div>${run.asks ? `${answerButton(todo, run)}<p class="run-hint">Opens its ${isBotRun(run) ? 'chat' : 'window'}${run.computerName ? ` on ${esc(run.computerName)}` : ''}; it carries on from there.</p>` : postHtml(todo, to)}${leftHtml(todo)}</div>` : ''}`
 }
 
 const BOT_ICON = icon16('<rect x="2.5" y="5.5" width="11" height="8" rx="2.2"/><path d="M8 5.5V3M6 9v1M10 9v1"/><circle cx="8" cy="2.4" r=".7"/>')
@@ -329,7 +333,7 @@ const AGENT_MARK: Partial<Record<string, string>> = {
 const agentIcon = (agent: string): string => (Object.hasOwn(AGENT_MARK, agent) ? `<svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="${AGENT_MARK[agent]}"/></svg>` : BOT_ICON)
 const agentFace = (agent: string, title = ''): string => `<span class="who is-agent" data-agent="${esc(agent)}"${title ? ` title="${esc(title)}"` : ''}>${agentIcon(agent)}</span>`
 /** The agent a to-do was given to, when its turn came or is still to come. */
-const givenTo = (todo: Todo): Run | null => (!isDone(todo) && (runs[todo.id]?.auto || runs[todo.id]?.bot) ? runs[todo.id] : null)
+const givenTo = (todo: Todo): Run | null => (!isDone(todo) && (runs[todo.id]?.auto || (runs[todo.id] && isBotRun(runs[todo.id]))) ? runs[todo.id] : null)
 
 /** The agent among the people on a card or row. */
 function agentMark(todo: Todo): string {
@@ -343,38 +347,109 @@ export function agentPersonHtml(todo: Todo): { chip: string; give: string } {
   const run = givenTo(todo)
   const name = esc(run ? runName(run) : agentName(pilot.agent))
   const again = run?.state === 'done' || run?.state === 'stopped'
-  const take = run && !isBusy(run) ? `<button class="label-x" type="button" data-action="agents-take" data-id="${esc(todo.id)}" aria-label="Take it back from ${name}">${X_ICON}</button>` : ''
+  const busy = run !== null && isBusy(run)
+  // A bot may be at work, so letting go asks first; an agent's start is undone in Orca.
+  const take = run && (!busy || isBotRun(run)) ? `<button class="label-x" type="button" data-action="${busy ? 'take-ask' : 'agents-take'}" data-id="${esc(todo.id)}" aria-label="Take it back from ${name}" title="Take it back from ${name}">${X_ICON}</button>` : ''
+  const sure = run && busy && asking === todo.id ? `<span class="take-ask"><span>Take it back from ${name}? ${run.state === 'asked' || run.state === 'starting' ? 'It may not have started yet.' : 'It may carry on in its chat: open it to stop it there.'}</span><button class="text-btn danger" type="button" data-action="agents-take" data-id="${esc(todo.id)}">Take it back</button>${run.chat ? `<button class="text-btn" type="button" data-action="run-open" data-id="${esc(todo.id)}">Open its chat</button>` : ''}<button class="text-btn" type="button" data-action="take-keep">Keep</button></span>` : ''
   const chip = run ? `<span class="person">${agentFace(run.agent)}<span title="${esc(runWhere(run))}">${name}</span>${take}</span>` : ''
   const give = !run || again ? `<button class="person-add" type="button" ${run?.bot ? `data-action="bots-give" data-value="${esc(run.bot.id)}"` : 'data-action="agents-give"'} data-id="${esc(todo.id)}" title="${run?.bot ? 'It starts on it again, in a new chat' : 'An agent starts on it when one is free, in its own copy of the project'}">+ ${name}${again ? ' again' : ''}</button>` : ''
   const toBots = !run || again ? bots.filter((b) => b.id !== run?.bot?.id).map((b) => `<button class="person-add" type="button" data-action="bots-give" data-id="${esc(todo.id)}" data-value="${esc(b.id)}" title="Your bot ${esc(b.name)} starts on it within about a minute">+ ${esc(b.name)}</button>`).join('') : ''
-  return { chip, give: give + toBots }
+  return { chip, give: give + toBots + sure }
 }
 
-/** On a card: gives it to the agent, after a second click, or takes it back while it waits. */
+/** The menu on a card that gives it to an agent or a bot: its name carries the to-do. */
+export const giveMenu = (id: string): string => `give:${id}`
+/** What the menu offers: the agent set for the board first, then the others, then the bots of this computer. */
+export function giveItems(): MenuItem[] {
+  const agents = agentItems().sort((a, b) => Number(b.value === pilot.agent) - Number(a.value === pilot.agent))
+  return [
+    ...agents.map((a) => ({ value: `agent:${a.value}`, label: a.label, group: 'Agents', mark: agentIcon(a.value), title: 'Starts when an agent is free, in its own copy of the project' })),
+    ...bots.map((b) => ({ value: `bot:${b.id}`, label: b.name, group: 'Your bots', mark: BOT_ICON, title: 'Starts within about a minute, in a new chat' })),
+    ...(captainBots?.there === false ? [{ value: 'get-bots', label: 'Make a bot with Captain Bots', group: bots.length ? 'Your bots' : 'Bots', mark: OPEN_ICON }] : [])
+  ]
+}
+/** On a card: the menu that gives it to someone, or a button that takes it back while it waits. */
 function giveButton(todo: Todo): string {
   const run = givenTo(todo)
   if (isDone(todo) || (run && isBusy(run))) return ''
-  const name = esc(agentName(run && !run.bot ? run.agent : pilot.agent))
   const id = esc(todo.id)
-  if (run?.state === 'asked') return `<button class="card-tool is-given" type="button" data-action="agents-take" data-id="${id}" aria-label="Take it back from ${name}" title="Take it back from ${name}">${agentIcon(run.agent)}</button>`
-  if (asking === todo.id) return `<button class="card-tool give-ask" type="button" data-action="agents-give" data-id="${id}">Give to ${name}?</button>`
-  return `<button class="card-tool" type="button" data-action="agents-ask" data-id="${id}" aria-label="Give it to ${name}" title="Give it to ${name}">${agentIcon(run?.agent ?? pilot.agent)}</button>`
+  if (run?.state === 'asked') return `<button class="card-tool is-given" type="button" data-action="agents-take" data-id="${id}" aria-label="Take it back from ${esc(runName(run))}" title="Take it back from ${esc(runName(run))}">${agentIcon(run.agent)}</button>`
+  const open = giving?.id === todo.id
+  return menuHtml(giveMenu(todo.id), BOT_ICON, open ? giveItems() : [], '', open, open && giving ? giving.active : -1, 'card-give', 'Give it to an agent or a bot', '', 'Give it to an agent or a bot')
 }
-/** The card whose Give button was clicked once. */
+/** The card whose give menu is open. */
+let giving: { id: string; active: number } | null = null
+export const setGiving = (next: typeof giving): void => void (giving = next)
+/** The to-do whose bot was asked to let go once. */
 let asking: string | null = null
 export const setAsking = (id: string | null): void => void (asking = id)
+/** Whether our other plugin is in this Orca; null until looked up. */
+export type CaptainBots = { there: boolean; on: boolean } | null
+let captainBots: CaptainBots = null
+export const setCaptainBots = (next: CaptainBots): void => void (captainBots = next)
 
-/** How many agents work and wait, with Pause or Resume; nothing while none was given anything. */
+export const CAPTAIN_BOTS_URL = 'https://github.com/AIShipCaptains/captain-bots'
+/** Our other plugin, as a row of Settings: open it when it is here, else get it. */
+export function captainBotsHtml(): string {
+  const here = captainBots?.there === true
+  const hint = !here ? 'Our free plugin that gives Orca’s bots a job, a voice and limits. Then give them to-dos here.' : captainBots?.on ? 'Installed. Its bots take to-dos from this board.' : 'Installed, but off. Turn it on in Orca, under Settings › Plugins.'
+  const inside = `<span class="setting-text"><span class="setting-name">Captain Bots</span><span class="setting-hint">${hint}</span></span>`
+  if (here && !captainBots?.on) return `<div class="setting">${inside}</div>`
+  return here
+    ? `<button class="setting setting-link" type="button" data-action="captain-bots">${inside}<span class="setting-value">Open${NEXT_ICON}</span></button>`
+    : `<a class="setting setting-link" href="${CAPTAIN_BOTS_URL}" data-action="link" data-href="${CAPTAIN_BOTS_URL}" title="${CAPTAIN_BOTS_URL}">${inside}<span class="setting-value">Get it${OPEN_ICON}</span></a>`
+}
+
+const PAUSE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4v8M10 4v8"/></svg>'
+const RESUME_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.8v8.4l6.5-4.2z"/></svg>'
+/** How many agents and bots work and wait, as one pill with a pause button; nothing while none was given anything. */
 export function agentsBarHtml(): string {
-  const auto = Object.values(runs).filter((r) => r.auto)
-  const n = auto.filter((r) => isBusy(r) && r.state !== 'waiting').length
+  const given = Object.entries(runs).filter(([, r]) => r.auto || isBotRun(r))
+  const n = given.filter(([, r]) => (isBusy(r) || (isBotRun(r) && r.state === 'asked')) && r.state !== 'waiting').length
   const needs = Object.entries(runs).filter(([, r]) => needsYou(r))
-  const waiting = auto.filter((r) => r.state === 'asked').length
+  const waiting = given.filter(([, r]) => r.auto && r.state === 'asked').length
   if (!n && !waiting && !needs.length && !pilot.paused) return ''
-  const text = pilot.paused ? ['Paused', waiting ? `${waiting} in line` : ''] : [n ? `${n} at work` : '', waiting ? `${waiting} in line` : '']
+  const text = [pilot.paused ? 'Paused' : '', n ? `${n} at work` : '', waiting ? `${waiting} in line` : '']
   const title = pilot.paused ? (pilot.why ?? 'No new agents start') : `Up to ${pilot.max} at a time${pilot.runnerName ? ` on ${pilot.runnerName}` : ''}`
   const call = needs.length ? `<button class="needs-btn" type="button" data-action="open" data-id="${esc(needs[0][0])}">${needs.length === 1 ? '1 needs you' : `${needs.length} need you`}</button>` : ''
-  return `<div class="agents-bar" title="${esc(title)}">${BOT_ICON}${call}<span>${text.filter(Boolean).join(' · ')}</span><button class="link-btn" type="button" data-action="agents-pause" data-value="${pilot.paused ? 'off' : 'on'}">${pilot.paused ? 'Resume' : 'Pause'}</button></div>`
+  const said = text.filter(Boolean).join(' · ')
+  const label = pilot.paused ? 'Resume: agents start again' : 'Pause: no new agents start; those at work and your bots carry on'
+  return `<div class="agents-bar${pilot.paused ? ' is-paused' : ''}" title="${esc(title)}">${BOT_ICON}${call}${said ? `<span>${said}</span>` : ''}<button class="pause-btn" type="button" data-action="agents-pause" data-value="${pilot.paused ? 'off' : 'on'}" aria-label="${label}" title="${label}">${pilot.paused ? RESUME_ICON : PAUSE_ICON}</button></div>`
+}
+
+/** Whose to-dos show: `any`, `all` given to an agent or bot, `bots`, `needs`, `agent:<id>` or `bot:<id>`. */
+export type CrewFilter = string
+export function matchesCrew(todo: Todo, crew: CrewFilter): boolean {
+  if (crew === 'any') return true
+  const run = runs[todo.id]
+  const by = run && (run.auto || isBotRun(run)) ? run : null
+  if (crew === 'needs') return Boolean(run && !isDone(todo) && needsYou(run))
+  if (crew === 'all') return Boolean(run) || todo.sessions.length > 0
+  if (crew === 'bots') return Boolean(by && isBotRun(by))
+  if (crew.startsWith('bot:')) return by?.bot?.id === crew.slice(4)
+  const agent = crew.slice('agent:'.length)
+  return (run && !isBotRun(run) && run.agent === agent) || todo.sessions.some((s) => s.agent === agent)
+}
+/** `todos`: what shows without this filter. */
+export function crewItems(todos: readonly Todo[], current: CrewFilter): MenuItem[] {
+  const count = (crew: CrewFilter): number => todos.filter((t) => matchesCrew(t, crew)).length
+  const agents = [...new Set(todos.flatMap((t) => [...(runs[t.id] && !isBotRun(runs[t.id]) ? [runs[t.id].agent] : []), ...t.sessions.flatMap((s) => s.agent ?? [])]))].sort()
+  const named = new Map([...bots.map((b) => [b.id, b.name] as const), ...Object.values(runs).flatMap((r) => (r.bot ? [[r.bot.id, r.bot.name] as const] : []))])
+  const rows: MenuItem[] = [
+    { value: 'all', label: 'Any agent or bot' },
+    { value: 'needs', label: 'Needs you' },
+    { value: 'bots', label: 'Any bot', group: 'Bots', mark: BOT_ICON },
+    ...[...named].map(([id, name]) => ({ value: `bot:${id}`, label: name, group: 'Bots', mark: BOT_ICON })),
+    ...agents.map((a) => ({ value: `agent:${a}`, label: agentName(a), group: 'Agents', mark: agentIcon(a) }))
+  ]
+  return [{ value: 'any', label: 'All to-dos' }, ...rows.map((r) => ({ ...r, hint: String(count(r.value)) })).filter((r) => r.hint !== '0' || r.value === current)]
+}
+/** Hidden until something was given to an agent or a bot. */
+export function crewMenuHtml(todos: readonly Todo[], crew: CrewFilter, open: boolean, active: number): string {
+  const items = crewItems(todos, crew)
+  if (items.length === 1 && crew === 'any') return ''
+  const on = items.find((i) => i.value === crew)
+  return menuHtml('crew', crew === 'any' ? 'Agents' : `<span class="crew-on">${on?.mark ?? BOT_ICON}${esc(on?.label ?? 'Agents')}</span>`, items, crew, open, active, `priority crew-menu${crew === 'any' ? '' : ' is-on'}`, 'Agent and bot filter')
 }
 
 /** `leaving`: ticked done a moment ago, still shown where it was; `child`: indented under its parent, which the indent names, so no parent label. The parent label and sub-issue chip sit outside the title, so they stay while its chips wrap away. */
@@ -1088,7 +1163,7 @@ export function agentSettingsHtml(c: Computers, menu: { name: string; active: nu
     menuHtml(name, esc(items.find((i) => i.value === current)?.label ?? label), items, current, menu?.name === name, menu?.name === name ? menu.active : -1, 'pilot-pick', label)
   const row = (name: string, hint: string, control: string): string =>
     `<div class="setting"><span class="setting-text"><span class="setting-name">${name}</span><span class="setting-hint">${hint}</span></span>${control}</div>`
-  return `<p class="info-text">Give a to-do to an agent with ${agentIcon(pilot.agent)} on its card, or under People in its details. It waits in Ready until an agent is free, then the agent works in its own copy of the project. It is told not to merge or publish.</p>
+  return `<p class="info-text">Give a to-do to an agent or a bot with ${BOT_ICON} on its card, or under People in its details. For an agent it waits in Ready until one is free, then the agent works in its own copy of the project. It is told not to merge or publish. A bot starts within about a minute, in a chat of its own.</p>
   <div class="setting"><span class="setting-text"><span class="setting-name" id="s-agents">Start agents</span><span class="setting-hint">${esc(pilot.paused ? (pilot.why ?? 'Paused. To-dos wait in line.') : 'Off pauses the line; those at work carry on.')}</span></span><button class="switch" type="button" role="switch" aria-checked="${!pilot.paused}" aria-labelledby="s-agents" data-action="agents-pause" data-value="${pilot.paused ? 'off' : 'on'}"><span class="switch-knob"></span></button></div>
   ${row('Start on', 'It has to be awake, with Orca open.', pick('pilot-runner', 'Choose a computer', runnerItems(c), pilot.runner))}
   ${row('Agent', 'The one each to-do gets.', pick('pilot-agent', agentName(pilot.agent), agentItems(), pilot.agent))}
@@ -1096,7 +1171,8 @@ export function agentSettingsHtml(c: Computers, menu: { name: string; active: nu
   <div class="setting"><span class="setting-text"><span class="setting-name" id="s-notify">Notify me</span><span class="setting-hint">On this computer, when an agent needs you or finishes.</span></span><button class="switch" type="button" role="switch" aria-checked="${c.notify !== false}" aria-labelledby="s-notify" data-action="agents-notify" data-value="${c.notify !== false ? 'off' : 'on'}"><span class="switch-knob"></span></button></div>
   <div class="setting"><span class="setting-text"><span class="setting-name" id="s-follow">Add what is left to the board</span><span class="setting-hint">When an agent finishes, its follow-ups become to-dos in ${esc(STATUS_NAME[landing(columns, 'backlog')])} by themselves. Off, you add them from its report.</span></span><button class="switch" type="button" role="switch" aria-checked="${pilot.follow}" aria-labelledby="s-follow" data-action="agents-follow" data-value="${pilot.follow ? 'off' : 'on'}"><span class="switch-knob"></span></button></div>
   ${isShown(columns, 'review') ? '' : row(`${esc(STATUS_NAME.review)} is hidden`, `Finished work stays in ${esc(STATUS_NAME.doing)}, among what is still going on.`, '<button class="text-btn" type="button" data-action="set-column" data-value="review">Show it</button>')}
-  <p class="info-text">First time on a computer? Start ${esc(agentName(pilot.agent))} once there by hand and answer what it asks, such as its warning about working without asking. It remembers, and the next ones start without stopping. How much it may do on its own is set in Orca’s settings there, or in the agent’s own.</p>`
+  <p class="info-text">First time on a computer? Start ${esc(agentName(pilot.agent))} once there by hand and answer what it asks, such as its warning about working without asking. It remembers, and the next ones start without stopping. How much it may do on its own is set in Orca’s settings there, or in the agent’s own.</p>
+  ${captainBotsHtml()}`
 }
 
 /** The tabs at the top of Settings; Info is a page of its own. */

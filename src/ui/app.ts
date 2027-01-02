@@ -160,6 +160,14 @@ import {
   settingsHtml,
   type SettingsTab,
   agentPersonHtml,
+  CAPTAIN_BOTS_URL,
+  type CrewFilter,
+  crewItems,
+  crewMenuHtml,
+  giveItems,
+  matchesCrew,
+  setCaptainBots,
+  setGiving,
   setBots,
   agentsBarHtml,
   setAsking,
@@ -358,8 +366,8 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   let size: SizeFilter = 'any'
   /** Columns opened with Load more; resets on a new focus. */
   let more: More = {}
-  /** Ends the question on a card's Give button. */
-  let askTimer: ReturnType<typeof setTimeout> | undefined
+  /** Whose work shows; resets on a new focus. */
+  let crew: CrewFilter = 'any'
   let settingsTab: SettingsTab = 'general'
   /** The open menu and its keyboard-highlighted item. */
   let menu: { name: string; active: number } | null = null
@@ -502,9 +510,9 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
 
   /** The scope in effect: the one the open workspace gives while following, else the one picked. */
   const scopeNow = (): Scope => (ui.follow ? followScope(followed?.row, projects, todos) : ui.scope)
-  const scoped = (scope = scopeNow()): Todo[] => {
+  const scoped = (scope = scopeNow(), by = crew): Todo[] => {
     const repoOf = projectRepos(projects)
-    return todos.filter((t) => matchesScope(t, scope, repoOf) && (!mine || isMine(people, t)))
+    return todos.filter((t) => matchesScope(t, scope, repoOf) && (!mine || isMine(people, t)) && matchesCrew(t, by))
   }
   /** The project whose links show: null for no project, undefined for all of them. */
   const linksOf = (scope: Scope): string | null | undefined => {
@@ -529,6 +537,8 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     }
     if (name === 'send-session') return { items: runningItems(running ?? []), current: '' }
     if (name === 'pilot-runner') return { items: runnerItems(computers), current: pilot.runner }
+    if (name.startsWith('give:')) return { items: giveItems(), current: '' }
+    if (name === 'crew') return { items: crewItems(scoped(scopeNow(), 'any'), crew), current: crew }
     if (name === 'pilot-max') return { items: maxItems(), current: String(pilot.max) }
     if (name === 'parent') {
       const todo = selected()
@@ -563,6 +573,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     setPeople(people)
     setLogos(projects)
     setBoard(todos)
+    setGiving(menu?.name.startsWith('give:') ? { id: menu.name.slice('give:'.length), active: menu.active } : null)
     // Deleted to-dos leave the history; an open one goes back to the view before it.
     const live = prune(history, (id) => Boolean(findTodo(id)))
     if (live !== history) return navigate(live)
@@ -591,7 +602,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     const marks = projectColors(projects)
     const filter = listFilter()
     const priorityActive = menu?.name === 'priority' ? menu.active : null
-    paint(priorityMenu, (asBoard ? agentsBarHtml() : '') + mineHtml(mine, mine ? inScope : todos.filter((t) => matchesScope(t, scope, projectRepos(projects))), people) + sizeMenuHtml(inScope, filter, size, menu?.name === 'size', menu?.name === 'size' ? menu.active : -1) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
+    paint(priorityMenu, (asBoard ? agentsBarHtml() : '') + crewMenuHtml(scoped(scope, 'any'), crew, menu?.name === 'crew', menu?.name === 'crew' ? menu.active : -1) + mineHtml(mine, mine ? inScope : todos.filter((t) => matchesScope(t, scope, projectRepos(projects))), people) + sizeMenuHtml(inScope, filter, size, menu?.name === 'size', menu?.name === 'size' ? menu.active : -1) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
     const note = filterNoteHtml(
       visibleTodos(inScope, filter, query, priority, size).length,
       visibleTodos(inScope, filter, query, 'any').length,
@@ -657,6 +668,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
                 ? setupHtml({ step: setupStep, people, repos: repoView, look: ui.look, icons: ui.icons, agent: ui.agent, agents: agentItems(), connected: sources.length }, agoNow)
                 : settingsHtml({ tab: settingsTab, look: ui.look, icons: ui.icons, me: people.me, issues: sources.length, notes: notesEnabled, projects: projects.length, subs: ui.subs, appearance: ui.appearance, folder: defaultFolder, columns, share: shareView.share != null, phone: phoneView.on === true, computer: shareView.name, computers, menu }, nav)
       if (fresh) {
+        if (kind === 'info' || kind === 'settings') loadCaptainBots()
         detailsView.innerHTML = html
         // A long page starts at its top, wherever the view before was scrolled.
         if ((kind === 'guide' && !guideSection) || kind === 'setup' || kind === 'issues' || kind === 'share' || kind === 'phone' || kind === 'info') for (const el of mode === 'board' ? [detailsView] : [document.scrollingElement, document.getElementById('top')]) el?.scrollTo(0, 0)
@@ -772,6 +784,21 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       (answer) => {
         const list = fieldsOf(answer).bots
         setBots((Array.isArray(list) ? list : []).flatMap((v) => { const b = fieldsOf(v); return typeof b.id === 'string' && typeof b.name === 'string' ? [{ id: b.id, name: b.name }] : [] }))
+        render()
+      },
+      () => undefined
+    )
+  }
+
+  /** Whether Captain Bots is in this Orca, looked up when something shows it. */
+  let friendAt = 0
+  function loadCaptainBots(): void {
+    if (Date.now() - friendAt < 15_000) return
+    friendAt = Date.now()
+    request('captainBots.status').then(
+      (answer) => {
+        const r = fieldsOf(answer)
+        setCaptainBots({ there: r.there === true, on: r.on === true })
         render()
       },
       () => undefined
@@ -1063,7 +1090,10 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     paint(element('#d-status', detailsView), detailsStatusHtml(todo))
     paint(element('#d-priority', detailsView), detailsPriorityHtml(todo))
     paint(element('#d-size', detailsView), detailsSizeHtml(todo))
-    if (fresh) loadBots()
+    if (fresh) {
+      setAsking(null)
+      loadBots()
+    }
     const agent = agentPersonHtml(todo)
     paint(element('#d-people', detailsView), agent.chip + detailsPeopleHtml(todo, people, todos) + agent.give)
     const view = issueOf(todo)
@@ -2219,6 +2249,10 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       const { items, current } = menuOf(name)
       menu = { name, active: items.findIndex((i) => i.value === current) }
       if (name === 'link-session') loadRecent()
+      if (name.startsWith('give:')) {
+        loadBots()
+        loadCaptainBots()
+      }
       if (name === 'send-session' || name === CONVERT_MENU || name === CONNECT_AGENT) loadRunning()
     }
     render()
@@ -2231,6 +2265,13 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     if (name === CONVERT_MENU) return sendConvert(value)
     if (name === CONNECT_PROJECT || name === CONNECT_REPO || name === CONNECT_FOLDER || name === CONNECT_AGENT) return pickConnect(name, value)
     if (name === 'scope' && value === MANAGE_PROJECTS) return openPage('projects')
+    if (name.startsWith('give:')) {
+      const id = name.slice('give:'.length)
+      if (value === 'get-bots') void orca.shell?.openExternal(CAPTAIN_BOTS_URL)
+      else if (value.startsWith('bot:')) run(request('bots.give', { id, bot: value.slice('bot:'.length) }).then(() => reloadAll()))
+      else run(request('agents.give', { id, agent: value.slice('agent:'.length) }).then(() => reloadAll()))
+      return render()
+    }
     if (name === 'parent') {
       const field = detailsView.querySelector<HTMLInputElement>('#d-parent-find')
       if (field) {
@@ -2254,12 +2295,15 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       // A new focus starts unfiltered.
       priority = 'any'
       size = 'any'
+      crew = 'any'
       more = {}
       saveUi(pickScope(value))
       loadFollow()
       loadOffers()
     } else if (name === 'size') {
       size = value === 'none' || isSize(value) ? value : 'any'
+    } else if (name === 'crew') {
+      crew = value
     } else if (name === 'priority') {
       priority = parsePriority(value)
     } else if (name === 'pilot-runner') {
@@ -2610,18 +2654,20 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       case 'share-now':
         askShare('share.now')
         break
-      case 'agents-ask':
-        // The second click is the one that starts an agent; the question goes away by itself.
-        if (!todo) break
-        clearTimeout(askTimer)
-        setAsking(todo.id)
-        askTimer = setTimeout(() => (setAsking(null), render()), 4000)
+      case 'take-ask':
+      case 'take-keep':
+        setAsking(target.dataset.action === 'take-ask' && todo ? todo.id : null)
         render()
+        break
+      case 'run-open':
+        if (todo) run(request('agents.open', { id: todo.id }))
+        break
+      case 'captain-bots':
+        run(request('captainBots.open'))
         break
       case 'agents-give':
       case 'agents-take':
         if (!todo) break
-        clearTimeout(askTimer)
         setAsking(null)
         render()
         run(request(target.dataset.action === 'agents-give' ? 'agents.give' : 'agents.take', { id: todo.id }).then(() => reloadAll()))

@@ -2,7 +2,7 @@
 import { ISSUES_PAGE, RELEASES_URL, SOURCE_URL, STORE_URL } from '../version'
 import { esc } from './html'
 import { MARK } from './setup'
-import { NEXT_ICON, settingsTabs, versionHtml, type VersionView } from './view'
+import { captainBotsHtml, NEXT_ICON, settingsTabs, versionHtml, type VersionView } from './view'
 
 const SITE = 'https://shipcaptains.ai'
 
@@ -37,6 +37,8 @@ ${settingsTabs('info')}
   ${versionHtml(version)}
   <button class="setting setting-link" type="button" data-action="guide"><span class="setting-text"><span class="setting-name">Guide</span><span class="setting-hint">How it works, and instructions for your agent.</span></span><span class="setting-value">${NEXT_ICON}</span></button>
   ${rows(HELP)}
+  <h2 class="info-h">Goes with it</h2>
+  ${captainBotsHtml()}
   <h2 class="info-h">Made by AI Ship Captains</h2>
   <p class="info-text">Build together. Ship for real. We help people who built an app with AI tools run it with real customers.</p>
   ${rows(MORE)}

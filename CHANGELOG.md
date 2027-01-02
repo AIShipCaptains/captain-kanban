@@ -6,6 +6,25 @@ Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Ka
 
 ## [Unreleased]
 
+## [0.16.0] - 2027-01-02
+
+### Added
+
+- **Take it back** from a bot at any time, with the × beside its name. One that has not started yet does not start; one at work can be stopped in its chat, which opens from there.
+- **Answer**, on a card that needs you: opens the bot's chat or the agent's window.
+- **Agents**, a filter: to-dos of one agent, one bot, any bot, or only those that need you.
+- **Captain Bots** in Settings › Info and Settings › Agents: open it when you have it, or get it.
+
+### Changed
+
+- The robot on a card opens a menu: choose an agent or one of your bots.
+- The agents at the top of the board are one small pill, at the left, with a pause button. It counts bots too.
+
+### Fixed
+
+- A to-do given to a bot kept its question for good when another computer ran an older version. The bot and its chat are found again.
+- A bot whose helper is still at work is not shown as finished.
+
 ## [0.15.0] - 2027-01-02
 
 ### Added

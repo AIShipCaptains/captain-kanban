@@ -4,7 +4,7 @@ import type { Note, NotesUi } from '../../../src/notes'
 import type { Project } from '../../../src/projects'
 import type { Todo } from '../../../src/model'
 
-type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string; fresh?: boolean; access?: 'missing' | 'signed-out'; share?: boolean; phone?: boolean; columns?: unknown; agents?: 'on' | 'paused' }
+type Seed = { theme?: 'light' | 'dark'; ui?: Record<string, unknown>; notesUi?: Partial<NotesUi>; offers?: boolean; live?: boolean; update?: string; fresh?: boolean; access?: 'missing' | 'signed-out'; share?: boolean; phone?: boolean; columns?: unknown; links?: boolean; bots?: boolean; agents?: 'on' | 'paused' }
 const seed: Seed = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {}
 document.documentElement.classList.add(seed.theme === 'dark' ? 'dark' : 'light')
 
@@ -121,6 +121,7 @@ const storage: Record<string, unknown> = {
     ? {
         'web-3': { ...ranOn, state: 'asked' },
         'doc-1': { ...ranOn, state: 'failed', note: 'Docs is not a Git project in Orca here. Link its repository in Manage projects.' },
+        ...(seed.bots ? { 'web-1': { ...ranOn, auto: false, agent: 'bot', bot: { id: 'ada', name: 'Ada' }, task: 't1', chat: 'c1', state: 'waiting', asks: true, report: 'Keep the scroll position after Back, or start at the top?' } } : {}),
         'api-2': { ...ranOn, state: 'waiting', asks: true, report: 'Should I pin Vitest to 3.2.4, or wait for 3.2.6?\n\n- **3.2.4** is the last version where the spy tests pass.\n- 3.2.6 is announced, with no date.', workspace: 'api-2-pin-vitest', branch: 'api-2-pin-vitest' },
         'api-1': { ...ranOn, state: 'done', report: 'Public endpoints now allow 60 requests a minute for each visitor.\n\nThe checks pass.\n\n## Follow-ups\n- Choose the limit for signed-in users\n- Add search to the docs\n- Show the limit in the API reference. People ask for it each week.', workspace: 'api-1-rate-limit', branch: 'api-1-rate-limit' }
       }
@@ -257,6 +258,7 @@ const replies: Record<string, (input: Record<string, unknown>) => unknown> = {
     without: ['scratch']
   }),
   'phone.status': () => ({ on: seed.phone === true, url: seed.phone ? 'http://100.64.0.7:8747/00112233445566778899aabbccddeeff/' : null, error: null }),
+  'captainBots.status': () => ({ there: seed.bots === true, on: true }),
   'bots.list': () => ({ bots: [{ id: 'ada', name: 'Ada' }] }),
   'agents.status': () => ({ me: { id: 'b', name: 'MacBook Pro' }, computers: [{ id: 'a', name: 'Mac Studio' }] }),
   'share.status': () => ({
