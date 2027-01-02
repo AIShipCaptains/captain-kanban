@@ -49,6 +49,17 @@ export const isMe = (people: People, who: string): boolean =>
 
 export const isMine = (people: People, todo: Todo): boolean => (todo.assignees ?? []).some((a) => isMe(people, a))
 
+/** Whose to-dos show: `any`, `me`, `others` (not given to you), `nobody` or `person:<login>`. */
+export type GivenFilter = string
+export function matchesGiven(people: People, todo: Todo, given: GivenFilter): boolean {
+  const names = todo.assignees ?? []
+  if (given === 'any') return true
+  if (given === 'me') return isMine(people, todo)
+  if (given === 'others') return !isMine(people, todo)
+  if (given === 'nobody') return names.length === 0
+  return names.some((a) => lower(a) === lower(given.slice('person:'.length)))
+}
+
 /** How a person reads: your own name for you, else the name known for the login. */
 export const personName = (people: People, who: string): string =>
   isMe(people, who) ? people.me || who : (people.list.find((p) => lower(p.login) === lower(who))?.name ?? who)

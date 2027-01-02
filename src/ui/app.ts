@@ -67,10 +67,10 @@ import { CATALOG_URL, parseUpdateCheck, RELEASES_URL, type UpdateCheck } from '.
 import { COLUMNS_KEY, isShown, landing, landTodos, parseColumns, type Columns } from '../columns'
 import { parseShareState, SHARE_STATE_KEY } from '../share'
 import { issueHomes, itemsKey, parseIssueRepos, parseItems, parseSources, PROVIDER_NAME, SOURCES_KEY, type IssueComment, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
-import { atKey, atWord, cleanPeople, everyone, isMe, isMine, parsePeople, PEOPLE_KEY, personAt, pullNames, typingAt, type People } from '../people'
+import { atKey, atWord, cleanPeople, everyone, isMe, matchesGiven, parsePeople, PEOPLE_KEY, personAt, pullNames, typingAt, type GivenFilter, type People } from '../people'
 import { copyText } from './clipboard'
 import { cardText } from './links'
-import { commentsHtml, type CommentsView, detailsIssueHtml, detailsPeopleHtml, type IssueAction, newIssueHtml, replyActionsHtml, ICONS, issuesPageHtml, mineHtml, phonePageHtml, type PhoneView, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
+import { commentsHtml, type CommentsView, detailsIssueHtml, detailsPeopleHtml, type IssueAction, newIssueHtml, replyActionsHtml, ICONS, issuesPageHtml, phonePageHtml, type PhoneView, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
 import { AGENT_BRIEF, guideHtml } from './guide'
 import { infoHtml } from './info'
 import { continueList, lineEndOffset, renderMarkdown } from './markdown'
@@ -165,6 +165,8 @@ import {
   crewItems,
   crewMenuHtml,
   giveItems,
+  givenItems,
+  givenMenuHtml,
   whoItems,
   matchesCrew,
   setCaptainBots,
@@ -375,8 +377,8 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   let settingsTab: SettingsTab = 'general'
   /** The open menu and its keyboard-highlighted item. */
   let menu: { name: string; active: number } | null = null
-  /** Only what is given to me; not persisted. */
-  let mine = false
+  /** Whose to-dos show; not persisted. */
+  let given: GivenFilter = 'any'
   let people: People = parsePeople(null)
   /** The connected repositories and what each one's to-dos stand for. */
   let sources: IssueSource[] = []
@@ -514,9 +516,9 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
 
   /** The scope in effect: the one the open workspace gives while following, else the one picked. */
   const scopeNow = (): Scope => (ui.follow ? followScope(followed?.row, projects, todos) : ui.scope)
-  const scoped = (scope = scopeNow(), by = crew): Todo[] => {
+  const scoped = (scope = scopeNow(), by = crew, to = given): Todo[] => {
     const repoOf = projectRepos(projects)
-    return todos.filter((t) => matchesScope(t, scope, repoOf) && (!mine || isMine(people, t)) && matchesCrew(t, by))
+    return todos.filter((t) => matchesScope(t, scope, repoOf) && matchesGiven(people, t, to) && matchesCrew(t, by))
   }
   /** The project whose links show: null for no project, undefined for all of them. */
   const linksOf = (scope: Scope): string | null | undefined => {
@@ -543,6 +545,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     if (name === 'pilot-runner') return { items: runnerItems(computers), current: pilot.runner }
     if (name.startsWith('give:')) return { items: giveItems(), current: '' }
     if (name === 'who') return { items: whoItems(typingWho()?.typed ?? '', people, todos), current: '' }
+    if (name === 'given') return { items: givenItems(scoped(scopeNow(), crew, 'any'), people, given), current: given }
     if (name === 'crew') return { items: crewItems(scoped(scopeNow(), 'any'), crew), current: crew }
     if (name === 'pilot-max') return { items: maxItems(), current: String(pilot.max) }
     if (name === 'parent') {
@@ -610,7 +613,8 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     const whoList = menu?.name === 'who' ? menuOf('who').items : []
     paint(addMenu, whoList.length ? menuListHtml('who', whoList, '', menu?.active ?? -1) : '')
     addInput.setAttribute('aria-expanded', String(whoList.length > 0))
-    paint(priorityMenu, (asBoard ? agentsBarHtml() : '') + crewMenuHtml(scoped(scope, 'any'), crew, menu?.name === 'crew', menu?.name === 'crew' ? menu.active : -1) + mineHtml(mine, mine ? inScope : todos.filter((t) => matchesScope(t, scope, projectRepos(projects))), people) + sizeMenuHtml(inScope, filter, size, menu?.name === 'size', menu?.name === 'size' ? menu.active : -1) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
+    const bar = agentsBarHtml(scoped(scope, 'any', 'any'))
+    paint(priorityMenu, (asBoard ? bar : '') + crewMenuHtml(scoped(scope, 'any'), crew, menu?.name === 'crew', menu?.name === 'crew' ? menu.active : -1) + givenMenuHtml(scoped(scope, crew, 'any'), people, given, menu?.name === 'given', menu?.name === 'given' ? menu.active : -1) + sizeMenuHtml(inScope, filter, size, menu?.name === 'size', menu?.name === 'size' ? menu.active : -1) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
     const note = filterNoteHtml(
       visibleTodos(inScope, filter, query, priority, size).length,
       visibleTodos(inScope, filter, query, 'any').length,
@@ -631,7 +635,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       // A focused project not yet connected offers a folder when it has no to-dos.
       const focused = scope.startsWith('project:') ? projects.find((p) => `project:${p.name}`.toLowerCase() === scope.toLowerCase()) : undefined
       const offer = focused && !isConnected(focused) ? focused.name : null
-      paint(list, hereHtml(here, projects, scope, linking) + agentsBarHtml() + offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer, size, more))
+      paint(list, hereHtml(here, projects, scope, linking) + bar + offersBarHtml(offers, offersBusy) + problemsBarHtml(scopedProblems(scope), problemsShown) + listHtml(inScope, ui.filter, query, priority, colors, showProject, leaving, marks, ui.subs === 'parent', todos, offer, size, more))
       const footer = asBoard ? '' : footHtml({ done: inScope.filter((t) => t.status === 'done').length, clearing: confirmingClear, none: scope === 'none' ? inScope.length : 0, confirmingNone: confirmingDeleteAll })
       paint(foot, footer)
       foot.hidden = footer === ''
@@ -2335,6 +2339,14 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       loadOffers()
     } else if (name === 'size') {
       size = value === 'none' || isSize(value) ? value : 'any'
+    } else if (name === 'given') {
+      // Nobody is you until you have a name.
+      if ((value === 'me' || value === 'others') && !people.me && people.logins.length === 0) {
+        openPage('settings')
+        detailsView.querySelector<HTMLInputElement>('#i-me')?.focus()
+        return
+      }
+      given = value
     } else if (name === 'crew') {
       crew = value
     } else if (name === 'priority') {
@@ -2767,15 +2779,6 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
             render()
           })
         }
-        break
-      case 'mine':
-        if (!people.me && people.logins.length === 0) {
-          openPage('settings')
-          detailsView.querySelector<HTMLInputElement>('#i-me')?.focus()
-          break
-        }
-        mine = !mine
-        render()
         break
       case 'person-add':
         if (current && value) givePeople(current, [...(current.assignees ?? []), value])

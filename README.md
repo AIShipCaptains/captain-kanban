@@ -53,7 +53,7 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 
 <p align="center"><img src="images/feature-people.png" alt="The board with people, priorities and T-shirt sizes on its cards, and the same choices in the details" width="880" /></p>
 
-- **People**: give a to-do to yourself or a teammate. **Mine** shows what is yours.
+- **People**: give a to-do to yourself or a teammate. The **People** filter shows yours, everyone else's, or one person's.
 - **Sizes** from XS to XL, as T-shirts, and **priorities**, each in its own colour. Show only one size or sort by priority.
 - **Columns**: hide the ones you don't use, or rename them. Long ones show ten cards, then **Load more**.
 

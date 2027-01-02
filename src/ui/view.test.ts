@@ -5,6 +5,7 @@ import { infoHtml } from './info'
 import { TAG_COLORS, tagColor, type Session, type Status, type Todo } from '../model'
 import type { FileTodo } from '../todofile'
 import { linkIcon } from './links'
+import { matchesGiven } from '../people'
 import {
   ago,
   boardHtml,
@@ -79,6 +80,9 @@ import {
   setGiving,
   setBots,
   agentsBarHtml,
+  givenItems,
+  givenMenuHtml,
+  peek,
   runHtml,
   setBoard,
   tabsHtml,
@@ -1412,7 +1416,7 @@ test('agents: given from a menu on the card, shown among the people, taken back 
     setAgents(pilot, {})
     assert.match(card(), /data-action="menu" data-value="give:a"/)
     assert.ok(!card().includes('data-action="agents-give"') && !card().includes('menu-pick'), 'one click never starts an agent')
-    assert.equal(agentsBarHtml(), '')
+    assert.equal(agentsBarHtml([todo({ id: 'a' })]), '')
     setBots([{ id: 'b1', name: 'Ada <b>' }])
     setCaptainBots({ there: false, on: false })
     setGiving({ id: 'a', active: 0 })
@@ -1423,7 +1427,7 @@ test('agents: given from a menu on the card, shown among the people, taken back 
     setAgents(pilot, run('asked'))
     assert.match(card(), /data-action="agents-take"[^]*Given to Codex on Studio: Starting…/)
     assert.match(agentPersonHtml(todo({ id: 'a' })).chip, /Codex<\/span><button class="label-x"/)
-    assert.match(agentsBarHtml(), /1 in line<\/span><button[^>]*data-value="on" aria-label="Pause/)
+    assert.match(agentsBarHtml([todo({ id: 'a' })]), /1 in line<\/span><button[^>]*data-value="on" aria-label="Pause/)
     setAgents(pilot, run('working'))
     assert.ok(!card().includes('agents-take') && !card().includes('give:a'), 'one at work is stopped in Orca')
     assert.deepEqual(agentPersonHtml(todo({ id: 'a', status: 'done' })), { chip: '', give: '' })
@@ -1431,7 +1435,9 @@ test('agents: given from a menu on the card, shown among the people, taken back 
     assert.match(card(), /Codex on Studio: In line/)
     setAgents(pilot, parseRuns({ a: { state: 'waiting', agent: 'codex', computerName: 'Studio', auto: true, asks: true, report: '**Draft** <img src=x> now?' } }))
     assert.match(card(), /class="card needs-you"[^]*<p class="card-says"><b>Needs you<\/b> Draft &lt;img src=x&gt; now\?<\/p><button class="answer-btn"[^>]*data-action="run-open" data-id="a"/)
-    assert.match(agentsBarHtml(), /data-action="open" data-id="a">1 needs you</)
+    assert.match(agentsBarHtml([todo({ id: 'a' })]), /data-action="open" data-id="a">1 needs you</)
+    assert.equal(agentsBarHtml([todo({ id: 'b' })]), '', 'another project’s is not counted')
+    assert.equal(agentsBarHtml([todo({ id: 'a', status: 'done' })]), '')
     assert.ok(runHtml(todo({ id: 'a' })).includes('Its question') && !runHtml(todo({ id: 'a' })).includes('<img'))
     setAgents(pilot, parseRuns({ a: { state: 'done', agent: 'claude', auto: true, report: 'Drafted.\n\n## Follow-ups\n- Read <b>it</b>\n- Ship it' } }))
     setBoard([todo({ id: 'z', title: 'Ship it' })])
@@ -1443,9 +1449,26 @@ test('agents: given from a menu on the card, shown among the people, taken back 
     assert.match(runHtml(todo({ id: 'a' }), { site: 'GitLab', posted: true }), /Posted on GitLab\./)
     assert.ok(!runHtml(todo({ id: 'a' })).includes('report-post'))
     setAgents({ ...pilot, paused: true }, {})
-    assert.match(agentsBarHtml(), /Paused<\/span><button[^>]*data-value="off" aria-label="Resume/)
+    assert.match(agentsBarHtml([todo({ id: 'a' })]), /Paused<\/span><button[^>]*data-value="off" aria-label="Resume/)
   } finally {
     setAgents(parsePilot(null), {})
     setBoard([])
   }
+})
+
+test('people filter: mine, not mine, nobody and each person with something, counting open to-dos', () => {
+  const people = { me: 'Ana Silva', logins: ['ana'], list: [{ login: 'bea', name: 'Bea <b>' }, { login: 'cy', name: 'Cy' }] }
+  const todos = [todo({ id: 'a', assignees: ['ana'] }), todo({ id: 'b', assignees: ['Bea'] }), todo({ id: 'c' }), todo({ id: 'd', status: 'done' })]
+  const rows = givenItems(todos, people, 'any').map((i) => [i.value, i.hint])
+  assert.deepEqual(rows, [['any', undefined], ['me', '1'], ['others', '2'], ['nobody', '1'], ['person:bea', '1']])
+  assert.deepEqual(todos.filter((t) => matchesGiven(people, t, 'others')).map((t) => t.id), ['b', 'c', 'd'])
+  assert.deepEqual(todos.filter((t) => matchesGiven(people, t, 'person:bea')).map((t) => t.id), ['b'])
+  assert.match(givenMenuHtml(todos, people, 'person:bea', false, -1), /given-menu is-on[^]*Bea &lt;b&gt;/)
+})
+
+test('peek: the title and the start of the description without its markdown', () => {
+  assert.equal(peek(todo({ title: 'Ship' })), 'Ship')
+  assert.equal(peek(todo({ title: 'Ship', description: '<!-- hi -->## Why\n\n**It** is [slow](https://a.b)\n- [ ] one\n- [x] two\n- `three`' })), 'Ship\n\nWhy\nIt is slow\n☐ one\n☑ two\n• three')
+  assert.ok([...peek(todo({ title: 'Ship', description: 'word '.repeat(100) }))].length < 260)
+  assert.match(boardHtml([todo({ title: 'Ship', description: '"><img src=x>' })], '', 'any', {}), /title="Ship\n\n&quot;&gt;&lt;img src=x&gt;"/)
 })

@@ -268,9 +268,16 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     if (!live.length || Date.now() - lastBots < pace.bots) return
     lastBots = Date.now()
     for (const botId of new Set(live.map((l) => l.bot.id))) {
-      const work = await readBot(botId).catch((error: unknown) => orca.log(`Could not read a bot's work: ${why(error)}`))
+      let gone = false
+      const work = await readBot(botId).catch((error: unknown) => {
+        gone = /^No bot named /.test(why(error))
+        orca.log(`Could not read a bot's work: ${why(error)}`)
+      })
+      const its = live.filter((l) => l.bot.id === botId)
+      // Deleted in Orca: said once on the card, and not asked about again.
+      if (gone) for (const { id, bot } of its) await setRun(id, { state: 'stopped', asks: false, note: `${bot.name} is no longer in Orca.` })
       if (!work) continue
-      for (const { id, run, todo } of live.filter((l) => l.bot.id === botId)) {
+      for (const { id, run, todo } of its) {
         const patch = judgeBot(run, todo, work, Date.now())
         if (Object.entries(patch).every(([key, value]) => same(run[key as keyof Run], value))) continue
         // `at` stays the start, which a slow start is counted from, until the bot is under way.

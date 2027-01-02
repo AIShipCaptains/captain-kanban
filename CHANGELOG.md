@@ -9,6 +9,13 @@ Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Ka
 ### Added
 
 - **`@` in Add a to-do** gives it to someone as you write it: a person, an agent or one of your bots, from a list that narrows as you type. Agents and bots start on it once it is added. In sub-issues, on the phone page and from `todos.add`, `@name` works for people you already have.
+- **A People filter** in place of Mine: mine, not mine, nobody yet, or one person, each with its count.
+- **Point at a card or row** to read its full title and the start of its description.
+
+### Fixed
+
+- **“1 needs you”**, and the counts beside it, are about the project on show, not every project.
+- A card given to a bot that was since deleted in Orca says so and can be taken back, instead of staying at work.
 
 ## [0.17.0] - 2027-01-02
 

@@ -75,6 +75,26 @@ test('a to-do given to a bot follows it: in progress, its question, its answer',
   await until('the card is in review', async () => (await statusOf(w, id)) === 'review')
 })
 
+test('a bot deleted in Orca: its card says so once, and is not asked about again', async () => {
+  const w = await start()
+  const { id } = (await w.request('todos.add', { text: 'Write the notes' })) as Todo
+  await w.request('bots.give', { id, bot: 'b1' })
+  await until('the automation was made', () => runOf(w, id)?.task === 'auto-1')
+  const run = tools.run
+  tools.run = async (tool, args, ...rest) => (tool === 'orca' && args.join(' ') !== 'bot list' && !args.includes('create') ? (asked.push([...args]), { ok: false, missing: false, out: JSON.stringify({ ok: false, error: { message: 'No bot named b1' } }), err: '' }) : run(tool, args, ...rest))
+  try {
+    await until('it stopped', () => runOf(w, id)?.state === 'stopped')
+    assert.equal(runOf(w, id)?.note, 'Ada is no longer in Orca.')
+    const before = asked.length
+    await new Promise((r) => setTimeout(r, 1500))
+    assert.equal(asked.length, before)
+    await w.request('agents.take', { id })
+    assert.equal(runOf(w, id), undefined)
+  } finally {
+    tools.run = run
+  }
+})
+
 test('a bot that cannot be started says why, and can be tried again', async () => {
   const w = await start()
   const { id } = (await w.request('todos.add', { text: 'Write the notes' })) as Todo

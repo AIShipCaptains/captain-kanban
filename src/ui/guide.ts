@@ -120,7 +120,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
       'The issues button in the header connects a GitHub or GitLab repository. Its open issues become to-dos, and changes there show here within about half a minute.',
       'What you change here stays; what you leave alone follows the issue. An issue closed there is ticked here. Its comments show in the details.',
       'Nothing changes on GitHub or GitLab until you click in the details and confirm: close or reopen the issue, send its people, post a comment, or make a to-do an issue.',
-      'Under **People** in the details, give a to-do to yourself or anyone else. **Mine** beside Priority shows only yours.'
+      'Under **People** in the details, give a to-do to yourself or anyone else. The **People** filter shows yours, everyone else’s, what nobody has yet, or one person’s.'
     ]
   },
   {

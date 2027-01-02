@@ -24,7 +24,7 @@ A to-do that has no issue yet can become one: in a project with a connected repo
 
 ## People
 
-In a to-do's details, **People** takes a name or a login, and offers the people who can be given that repository's issues. **+ Me** gives it to you. Rows and cards show round marks with initials; yours are filled in. **Mine**, beside **Priority**, shows only what is given to you, by name or by the login you are signed in with.
+In a to-do's details, **People** takes a name or a login, and offers the people who can be given that repository's issues. **+ Me** gives it to you. Rows and cards show round marks with initials; yours are filled in. The **People** filter, beside **Priority**, shows what is yours (by name or by the login you are signed in with), what is not yours, what nobody has yet, or one person's.
 
 ## Your computers
 

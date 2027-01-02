@@ -1,7 +1,7 @@
 // HTML for the first-run setup, the Issues page, people and the look settings; app.ts wires the events.
 import { issuesUrl, PROVIDER_NAME, signInCommand, type IssueComment, type IssueItem, type IssueRepo, type IssueSource } from '../issues'
 import type { Todo } from '../model'
-import { initials, isMe, isMine, peopleToAdd, personName, type People } from '../people'
+import { initials, isMe, peopleToAdd, personName, type People } from '../people'
 import type { ShareState } from '../share'
 import { siteIcon } from './links'
 import { esc } from './markdown'
@@ -9,7 +9,7 @@ import { qrSvg } from './qr'
 
 const icon = (inner: string, cls = ''): string => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`
 export const ISSUES_ICON = icon('<circle class="can-fill" cx="8" cy="8" r="5.75"/><circle class="dot-fill" cx="8" cy="8" r="1.4"/>')
-const PERSON_ICON = icon('<circle class="can-fill" cx="8" cy="5.4" r="2.6"/><path class="can-fill" d="M2.9 13.4c.5-2.7 2.5-4.1 5.1-4.1s4.6 1.4 5.1 4.1z"/>')
+export const PERSON_ICON = icon('<circle class="can-fill" cx="8" cy="5.4" r="2.6"/><path class="can-fill" d="M2.9 13.4c.5-2.7 2.5-4.1 5.1-4.1s4.6 1.4 5.1 4.1z"/>')
 const TICK = icon('<path d="M3.5 8.5 6.5 11.5 12.5 5"/>')
 const X = icon('<path d="m5 5 6 6M11 5l-6 6"/>')
 const REPO = icon('<path class="can-fill" d="M4.5 2.5h8v11h-8a1.5 1.5 0 0 1-1.5-1.5V4a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M3 11.8A1.5 1.5 0 0 1 4.5 10.5h8"/>')
@@ -247,12 +247,6 @@ export function detailsPeopleHtml(todo: Todo, people: People, todos: readonly To
     })
     .join('')
   return `${given}${add}`
-}
-
-/** "Mine" beside the priority filter; without a name it asks for one. */
-export const mineHtml = (on: boolean, todos: readonly Todo[], people: People): string => {
-  const n = todos.filter((t) => t.status !== 'done' && isMine(people, t)).length
-  return `<button class="mine-btn${on ? ' is-on' : ''}" type="button" aria-pressed="${on}" data-action="mine" title="${on ? 'Show everyone’s' : 'Only what is given to me'}">${PERSON_ICON}Mine${n ? `<span class="n">${n}</span>` : ''}</button>`
 }
 
 // ── A to-do's issue ──

@@ -41,9 +41,9 @@ import { CONFIG_FILE } from '../offers'
 import { folderOwner, isConnected, projectColors, type Project, type ProjectInfo } from '../projects'
 import { TODO_DIR, type FileTodo, type FolderStatus, type RefreshSummary } from '../todofile'
 import type { CheckFailure, UpdateCheck } from '../version'
-import { atKey, everyone, initials, isMe, type People } from '../people'
+import { atKey, everyone, initials, isMe, matchesGiven, type GivenFilter, type People } from '../people'
 import { cardText, describeLink, issueLink, linkIcon, linkChip } from './links'
-import { ICONS, iconChoicesHtml, ISSUES_ICON, lookChoicesHtml, LOOKS, whoHtml, type Icons, type Look } from './setup'
+import { ICONS, iconChoicesHtml, ISSUES_ICON, lookChoicesHtml, LOOKS, PERSON_ICON, whoHtml, type Icons, type Look } from './setup'
 import { esc, renderMarkdown } from './markdown'
 
 export { esc }
@@ -420,11 +420,12 @@ export function captainBotsHtml(): string {
 
 const PAUSE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4v8M10 4v8"/></svg>'
 const RESUME_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.8v8.4l6.5-4.2z"/></svg>'
-/** How many agents and bots work and wait, as one pill with a pause button; nothing while none was given anything. */
-export function agentsBarHtml(): string {
-  const given = Object.entries(runs).filter(([, r]) => r.auto || isBotRun(r))
+/** How many agents and bots work and wait on `todos`, as one pill with a pause button; nothing while none of them was given to one. */
+export function agentsBarHtml(todos: readonly Todo[]): string {
+  const here = todos.flatMap((t) => (runs[t.id] && !isDone(t) ? [[t.id, runs[t.id]] as const] : []))
+  const given = here.filter(([, r]) => r.auto || isBotRun(r))
   const n = given.filter(([, r]) => (isBusy(r) || (isBotRun(r) && r.state === 'asked')) && r.state !== 'waiting').length
-  const needs = Object.entries(runs).filter(([, r]) => needsYou(r))
+  const needs = here.filter(([, r]) => needsYou(r))
   const waiting = given.filter(([, r]) => r.auto && r.state === 'asked').length
   if (!n && !waiting && !needs.length && !pilot.paused) return ''
   const text = [pilot.paused ? 'Paused' : '', n ? `${n} at work` : '', waiting ? `${waiting} in line` : '']
@@ -470,6 +471,42 @@ export function crewMenuHtml(todos: readonly Todo[], crew: CrewFilter, open: boo
   return menuHtml('crew', crew === 'any' ? 'Agents' : `<span class="crew-on">${on?.mark ?? BOT_ICON}${esc(on?.label ?? 'Agents')}</span>`, items, crew, open, active, `priority crew-menu${crew === 'any' ? '' : ' is-on'}`, 'Agent and bot filter')
 }
 
+/** The People filter's rows, with how many open to-dos each has; `todos`: what shows without it. */
+export function givenItems(todos: readonly Todo[], people: People, current: GivenFilter): MenuItem[] {
+  const open = todos.filter((t) => !isDone(t))
+  const rows: MenuItem[] = [
+    { value: 'me', label: 'Mine' },
+    { value: 'others', label: 'Not mine' },
+    { value: 'nobody', label: 'Nobody yet' },
+    ...everyone(people, todos)
+      .filter((p) => !isMe(people, p.login))
+      .map((p) => ({ value: `person:${p.login}`, label: p.name, group: 'People' }))
+  ]
+  const counted = rows.map((r) => ({ ...r, hint: String(open.filter((t) => matchesGiven(people, t, r.value)).length) }))
+  return [{ value: 'any', label: 'Everyone' }, ...counted.filter((r) => !r.group || r.hint !== '0' || r.value === current)]
+}
+export function givenMenuHtml(todos: readonly Todo[], people: People, given: GivenFilter, open: boolean, active: number): string {
+  const items = givenItems(todos, people, given)
+  const label = given === 'any' ? 'People' : (items.find((i) => i.value === given)?.label ?? 'People')
+  return menuHtml('given', `<span class="crew-on">${PERSON_ICON}<span class="given-name">${esc(label)}</span></span>`, items, given, open, active, `priority given-menu${given === 'any' ? '' : ' is-on'}`, 'People filter')
+}
+
+const PEEK_MAX = 240
+/** What pointing at a to-do shows: its title and the start of its description, as plain text. */
+export function peek(todo: Todo): string {
+  const text = todo.description
+    .replace(/<!--[^]*?-->/g, '')
+    .replace(/^\s*(?:```.*|#{1,6}\s+|>\s?)/gm, '')
+    .replace(/^(\s*)[-*+]\s+(?:\[([ xX])\]\s+)?/gm, (_, pad: string, tick?: string) => `${pad}${tick === undefined ? '•' : tick === ' ' ? '☐' : '☑'} `)
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\n\s*\n+/g, '\n')
+    .trim()
+  const chars = [...text]
+  const short = chars.length > PEEK_MAX ? `${chars.slice(0, PEEK_MAX).join('').replace(/\s+\S*$/, '')}…` : text
+  return short ? `${todo.title}\n\n${short}` : todo.title
+}
+
 /** `leaving`: ticked done a moment ago, still shown where it was; `child`: indented under its parent, which the indent names, so no parent label. The parent label and sub-issue chip sit outside the title, so they stay while its chips wrap away. */
 function rowHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boolean, projectColors: Colors, family: Family, child = false): string {
   const id = esc(todo.id)
@@ -478,7 +515,7 @@ function rowHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: bool
   const kin = (child ? '' : parentLabelHtml(family.parent)) + subChipHtml(family.subs)
   return `<div class="row${needsClass(todo)}${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}${child ? ' is-child' : ''}" data-color="${esc(noteColor(todo, projectColors))}" draggable="true" data-drag-id="${id}">
   ${statusIcon(todo)}
-  <button class="title" type="button" data-action="open" data-id="${id}" title="Open details"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${agentMark(todo)}${refHtml(todo, 'row-ref')}${sizeChip(todo.size)}
+  <button class="title" type="button" data-action="open" data-id="${id}" title="${esc(peek(todo))}"><span class="title-text">${esc(todo.title)}</span>${sessionChip(todo, 'span')}${runChip(todo)}${project}${labelsHtml(todo, colors)}${progressHtml(todo)}</button>${kin ? `<span class="row-kin" data-action="open" data-id="${id}">${kin}</span>` : ''}${linksHtml(todo, 1)}${whoHtml(todo, known)}${agentMark(todo)}${refHtml(todo, 'row-ref')}${sizeChip(todo.size)}
   <button class="prio" type="button" data-action="cycle" data-id="${id}" aria-label="Priority ${name}, change" title="Priority: ${name} (click to change)"${isDone(todo) ? ' disabled' : ''}>${priorityChip(todo.priority)}</button>
 </div>`
 }
@@ -727,7 +764,7 @@ function cardHtml(todo: Todo, colors: Colors, showProject: boolean, leaving: boo
   const end = whoHtml(todo, known) + agentMark(todo) + (todo.priority ? priorityChip(todo.priority) : '') + sizeChip(todo.size)
   const says = runSays(todo)
   const foot = [end ? `<span class="card-end">${end}</span>` : '', progressHtml(todo), subChipHtml(family.subs), linksHtml(todo, 2), sessionChip(todo, 'button'), says ? '' : runChip(todo)].join('')
-  return `<article class="card${needsClass(todo)}${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}" draggable="true" data-drag-id="${id}" data-action="open" data-id="${id}" tabindex="0" data-color="${esc(noteColor(todo, projectColors))}">
+  return `<article class="card${needsClass(todo)}${isDone(todo) ? ' is-done' : ''}${leaving ? ' is-leaving' : ''}" draggable="true" data-drag-id="${id}" data-action="open" data-id="${id}" tabindex="0" title="${esc(peek(todo))}" data-color="${esc(noteColor(todo, projectColors))}">
   <div class="card-head">${statusIcon(todo)}<p class="card-title"><span>${esc(todo.title)}</span></p>${refHtml(todo, 'card-ref')}${cardToolsHtml(todo)}</div>${meta ? `<div class="card-meta">${meta}</div>` : ''}${foot ? `<div class="card-foot">${foot}</div>` : ''}${says}
 </article>`
 }
@@ -1226,7 +1263,7 @@ export function settingsHtml(s: SettingsView, nav: string): string {
   const tab = s.tab ?? 'general'
   const rows: Record<SettingsTab, () => string> = {
     general: () => `<div class="setting">
-    <span class="setting-text"><span class="setting-name" id="s-me-name">Your name</span><span class="setting-hint">To-dos given to you show under Mine.</span></span>
+    <span class="setting-text"><span class="setting-name" id="s-me-name">Your name</span><span class="setting-hint">To-dos given to you show under People › Mine.</span></span>
     <input id="i-me" class="setting-input" value="${esc(s.me ?? '')}" placeholder="Your name" maxlength="60" autocomplete="off" spellcheck="false" aria-labelledby="s-me-name" />
   </div>
   <button class="setting setting-link" type="button" data-action="issues">
