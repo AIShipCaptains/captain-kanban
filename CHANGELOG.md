@@ -6,6 +6,8 @@ Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Ka
 
 ## [Unreleased]
 
+## [0.19.0] - 2027-01-02
+
 ### Added
 
 - **Answer a bot on its card's details**: pick one of its choices or write your own, and it goes on in its chat. It works for a bot on another computer too, and for one that has finished, to ask for more.
