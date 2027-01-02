@@ -531,9 +531,8 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     if (!run || !todo) throw invalid('id must be a to-do that was given to an agent or a bot')
     if (isBotRun(run)) {
       const { bot, chat } = await chatOf(run)
-      await openChat(bot, chat)
-      // Orca opens it on the bot's own computer, and shows the same tab wherever its bot is opened.
-      return { ok: true, note: bot.server ? `The chat is ready in Orca. Click ${bot.name} in the sidebar to see it here.` : null }
+      const shown = await openChat(bot, chat)
+      return { ok: true, note: !shown ? `The chat is ready in Orca. Click ${bot.name} in the sidebar to see it here.` : null }
     }
     if (run.computer !== ((await me())?.id ?? '')) throw invalid(`It works on ${run.computerName || 'another computer'}. Open Orca there to answer it.`)
     const session = todo.sessions.find((s) => s.workspaceId === run.workspaceId)

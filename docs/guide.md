@@ -89,7 +89,7 @@ If you have bots in Orca, they are in **Give to a bot or agent**, under **Bots**
 
 - It starts within about a minute, in a new chat of that bot. It does not wait in line, and it does not count towards how many agents work at the same time.
 - The card follows the bot: In progress while it works, **Needs you** with its question, then In review with its answer. **Answer** opens the to-do: pick one of the bot's choices or write your own, press **Send**, and it goes on in its chat. Once it has finished you can ask for more the same way.
-- **Open the chat**, or the state on its card, shows the chat in Orca. For a bot on another computer, click the bot in Orca's sidebar after it: Orca cannot jump there by itself.
+- **Open the chat**, or the state on its card, shows the chat in Orca. That works for a bot on another computer too, while Orca is connected to it.
 - To take it back, press × beside its name. One that has not started yet does not start. One at work may carry on in its chat: **Open the chat** and stop it there.
 - It works the way its own personality says, with its own agent and that agent's plan. [Captain Bots](https://github.com/AIShipCaptains/captain-bots) helps you write that personality.
 - Bots that are not paused are listed, those on computers this Orca is paired with too, with the computer's name.

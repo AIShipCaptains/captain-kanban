@@ -10,7 +10,10 @@ pace.bots = 0
 let asked: string[][] = []
 let answers: Record<string, unknown> = {}
 let worker: TestWorker | undefined
+let links: string[] = []
+let opens = true
 tools.run = async (tool, args) => {
+  if (/open$|rundll32/.test(tool)) return links.push(String(args.at(-1))), { ok: opens, missing: false, out: '', err: '' }
   if (tool !== 'orca') return { ok: true, missing: false, out: '', err: '' }
   asked.push([...args])
   const key = Object.keys(answers).find((k) => args.join(' ').startsWith(k))
@@ -86,7 +89,11 @@ test('a bot on a paired computer is asked there, and its computer is found again
   await until('it works', () => runOf(w, id)?.state === 'working')
   const about = asked.filter((a) => a[0] === 'automations' || a.includes('b2'))
   assert.ok(about.length >= 4 && about.every((a) => a[a.indexOf('--environment') + 1] === 'Studio'))
+  assert.deepEqual(await w.request('agents.open', { id }), { ok: true, note: null })
+  assert.deepEqual(links, ['orca://bot/b2'])
+  opens = false
   assert.match(((await w.request('agents.open', { id })) as { note: string }).note, /Click Far in the sidebar/)
+  opens = true
   const run = tools.run
   tools.run = async (tool, args, ...rest) => (args.includes('b2') && args.includes('local') ? { ok: false, missing: false, out: JSON.stringify({ ok: false, error: { message: 'No bot named b2' } }), err: '' } : run(tool, args, ...rest))
   try {

@@ -71,8 +71,20 @@ export async function startBot(bot: BotRef, todo: Todo): Promise<string> {
 /** Takes back a start that Orca has not made yet. */
 export const dropStart = (bot: BotRef, task: string): Promise<unknown> => askOn(bot.server, 'automations', 'remove', task)
 
-/** Shows the bot's chat in the Orca of its computer, where a question is answered and its work can be stopped. */
-export const openChat = (bot: BotRef, chat: string): Promise<unknown> => askOn(bot.server, 'bot', 'chats', 'open', chat, '--bot', bot.id, '--focus')
+/** How each system opens a link; never through a shell. */
+const OPENERS: Record<string, [string, ...string[]]> = { darwin: ['/usr/bin/open'], win32: ['rundll32.exe', 'url.dll,FileProtocolHandler'] }
+
+/**
+ * Shows the bot's chat in this computer's Orca; false when only the bot's own computer shows it.
+ * Orca's commands cannot show a bot of a paired computer here, but its own `orca://bot/` link can, on the tab that is open there.
+ */
+export async function openChat(bot: BotRef, chat: string): Promise<boolean> {
+  await askOn(bot.server, 'bot', 'chats', 'open', chat, '--bot', bot.id, '--focus')
+  if (!bot.server) return true
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(bot.id)) return false
+  const [opener, ...before] = OPENERS[process.platform] ?? ['xdg-open']
+  return (await tools.run(opener, [...before, `orca://bot/${bot.id}`])).ok
+}
 
 /** Our other plugin in this Orca, whether it came from the store or from a folder. */
 export async function findCaptainBots(): Promise<{ key: string; on: boolean } | null> {
