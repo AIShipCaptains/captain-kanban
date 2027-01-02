@@ -73,9 +73,10 @@ const leftBy = (todo: Todo): { text: string; on: boolean }[] => {
   const run = runs[todo.id]
   return run && !run.asks && run.state === 'done' ? followUps(run.report).map((f) => ({ text: f.text, on: isFollowed(board, todo, f, run.added) })) : []
 }
-/** Orca's bots on this computer, which a to-do can be given to. */
-let bots: readonly { id: string; name: string }[] = []
-export const setBots = (next: readonly { id: string; name: string }[]): void => void (bots = next)
+/** Orca's bots, which a to-do can be given to; `server`: the paired computer one lives on. */
+type Bot = { id: string; name: string; server?: string }
+let bots: readonly Bot[] = []
+export const setBots = (next: readonly Bot[]): void => void (bots = next)
 const shownStatuses = (): Status[] => STATUSES.filter((s) => isShown(columns, s))
 
 /** Lower-case project → its logo, for every view. */
@@ -359,12 +360,12 @@ export function agentPersonHtml(todo: Todo): { chip: string; give: string } {
 
 /** The menu on a card that gives it to an agent or a bot: its name carries the to-do. */
 export const giveMenu = (id: string): string => `give:${id}`
-/** What the menu offers: the agent set for the board first, then the others, then the bots of this computer. */
+/** What the menu offers: the agent set for the board first, then the others, then the bots. */
 export function giveItems(): MenuItem[] {
   const agents = agentItems().sort((a, b) => Number(b.value === pilot.agent) - Number(a.value === pilot.agent))
   return [
     ...agents.map((a) => ({ value: `agent:${a.value}`, label: a.label, group: 'Agents', mark: agentIcon(a.value), title: 'Starts when an agent is free, in its own copy of the project' })),
-    ...bots.map((b) => ({ value: `bot:${b.id}`, label: b.name, group: 'Your bots', mark: BOT_ICON, title: 'Starts within about a minute, in a new chat' })),
+    ...bots.map((b) => ({ value: `bot:${b.id}`, label: b.name, group: 'Your bots', mark: BOT_ICON, ...(b.server ? { hint: b.server } : {}), title: `Starts within about a minute, in a new chat${b.server ? ` on ${b.server}` : ''}` })),
     ...(captainBots?.there === false ? [{ value: 'get-bots', label: 'Make a bot with Captain Bots', group: bots.length ? 'Your bots' : 'Bots', mark: OPEN_ICON }] : [])
   ]
 }

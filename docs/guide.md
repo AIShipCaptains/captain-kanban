@@ -91,7 +91,7 @@ If you have bots in Orca, they show under **People** in a to-do's details, besid
 - The card follows the bot: In progress while it works, **Needs you** with its question, then In review with its answer. **Answer** opens its chat in Orca, on the computer the bot is on.
 - To take it back, press × beside its name. One that has not started yet does not start. One at work may carry on in its chat: **Open its chat** and stop it there.
 - It works the way its own personality says, with its own agent and that agent's plan. [Captain Bots](https://github.com/AIShipCaptains/captain-bots) helps you write that personality.
-- Only bots on this computer that are not paused are listed.
+- Bots that are not paused are listed, those on computers this Orca is paired with too, with the computer's name. Their chat opens in the Orca of their own computer.
 
 ### Starting one by hand
 

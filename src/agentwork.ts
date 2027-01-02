@@ -16,6 +16,7 @@ const NOTIFY_KEY = 'agents.notify'
 const LOOK_MS = 5000
 /** How often the bots' work is read; each look runs Orca's command line. */
 export const pace = { bots: 4500 }
+const AWAY_MS = 60_000
 const SOON_MS = 300
 /** How often agents are looked up by name; their state comes as events. */
 const ALIVE_MS = 20_000
@@ -149,7 +150,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
       try {
         const task = await startBot(run.bot, todo)
         // Taken back while Orca was making it.
-        if ((await loadRuns())[todo.id]?.bot?.id !== run.bot.id) return void (await dropStart(task))
+        if ((await loadRuns())[todo.id]?.bot?.id !== run.bot.id) return void (await dropStart(run.bot, task))
         await setRun(todo.id, { task, note: null })
       } catch (error) {
         orca.log(`Could not give a to-do to a bot: ${why(error)}`)
@@ -241,13 +242,18 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     })
     if (!lost.length || Date.now() - lastLost < LOST_MS) return runs
     lastLost = Date.now()
+    const found = new Set<string>()
     try {
       for (const bot of await listBots()) {
-        const work = await readBot(bot.id)
+        // One computer out of reach must not hide the others.
+        const work = await readBot(bot).catch((error: unknown) => (bot.server ? null : Promise.reject(error)))
+        if (!work) continue
         for (const { id, todo } of lost) {
-          const chat = chatFor(todo, work, 0)
+          const chat = found.has(id) ? null : chatFor(todo, work, 0)
           // Without the automation's id a to-do is followed by its chat alone.
-          if (chat) await setRun(id, { bot, chat, task: chat })
+          if (!chat) continue
+          found.add(id)
+          await setRun(id, { bot, chat, task: chat, ...(bot.server ? { computerName: bot.server } : {}) })
         }
       }
     } catch (error) {
@@ -257,7 +263,9 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
   }
 
   let lastBots = 0
-  /** The to-dos bots of this computer have, from Orca's own account of each; a to-do follows its bot to the matching column. */
+  /** Paired computers that did not answer, left alone until then. */
+  const away = new Map<string, number>()
+  /** The to-dos given to bots from this computer, from Orca's own account of each; a to-do follows its bot to the matching column. */
   const lookAtBots = async (): Promise<void> => {
     const [todos, self] = [await load(), await me()]
     const runs = await findLostBots(await loadRuns(), todos, self?.id ?? '')
@@ -267,15 +275,20 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     })
     if (!live.length || Date.now() - lastBots < pace.bots) return
     lastBots = Date.now()
-    for (const botId of new Set(live.map((l) => l.bot.id))) {
+    for (const [botId, bot] of new Map(live.map((l) => [l.bot.id, l.bot]))) {
+      if ((away.get(bot.server ?? '') ?? 0) > Date.now()) continue
       let gone = false
-      const work = await readBot(botId).catch((error: unknown) => {
+      const work = await readBot(bot).catch((error: unknown) => {
         gone = /^No bot named /.test(why(error))
+        if (!gone && bot.server) away.set(bot.server, Date.now() + AWAY_MS)
         orca.log(`Could not read a bot's work: ${why(error)}`)
       })
       const its = live.filter((l) => l.bot.id === botId)
+      // An older version passes a run on without its bot's computer.
+      const moved = gone ? (await listBots().catch(() => [])).find((b) => b.id === botId && b.server !== bot.server) : undefined
+      if (moved) for (const { id } of its) await setRun(id, { bot: moved, computerName: moved.server ?? self?.name ?? '' })
       // Deleted in Orca: said once on the card, and not asked about again.
-      if (gone) for (const { id, bot } of its) await setRun(id, { state: 'stopped', asks: false, note: `${bot.name} is no longer in Orca.` })
+      else if (gone) for (const { id, bot } of its) await setRun(id, { state: 'stopped', asks: false, note: `${bot.name} is no longer in Orca.` })
       if (!work) continue
       for (const { id, run, todo } of its) {
         const patch = judgeBot(run, todo, work, Date.now())
@@ -305,7 +318,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
         runs = { ...runs, [key]: { ...runs[key], ...patch, at: now } }
       }
       const begin = (todo: Todo): void => {
-        set(todo.id, { state: 'starting', computer: id, computerName: self?.name ?? '', note: null })
+        set(todo.id, { state: 'starting', computer: id, computerName: runs[todo.id].bot?.server ?? self?.name ?? '', note: null })
         launching.add(todo.id)
         starts.push({ todo, run: runs[todo.id] })
       }
@@ -441,15 +454,16 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     }
   })
 
-  // Gives a to-do to a bot of this computer, which starts at once: a bot looks after its own line.
+  // Gives a to-do to a bot, here or on a paired computer, which starts at once: a bot looks after its own line.
   handle('bots.give', async (input) => {
     const id = idIn(input)
     const todo = (await load()).find((t) => t.id === id)
     if (!todo || isDone(todo)) throw invalid('id must be a to-do that is not done')
     const bot = (await listBots()).find((b) => b.id === fields(input).bot)
-    if (!bot) throw invalid('That bot is not on this computer any more, or it is paused.')
+    if (!bot) throw invalid('That bot is not in Orca any more, or it is paused.')
     const self = await me()
-    await ask(id, { computer: self?.id ?? '', computerName: self?.name ?? '', workspaceId: null, workspace: '', branch: null, agent: 'bot', auto: false, bot })
+    // This computer follows it, wherever the bot is.
+    await ask(id, { computer: self?.id ?? '', computerName: bot.server ?? self?.name ?? '', workspaceId: null, workspace: '', branch: null, agent: 'bot', auto: false, bot })
     return { ok: true }
   })
 
@@ -464,8 +478,8 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
         await saveRuns(rest)
       })
       if (todo && given.bot && given.task && !given.chat && given.computer === ((await me())?.id ?? '')) {
-        const begun = await readBot(given.bot.id).then((work) => judgeBot(given, todo, work, given.at).chat, () => given.task)
-        if (!begun) await dropStart(given.task).catch((error: unknown) => orca.log(`Could not undo a bot's start: ${why(error)}`))
+        const begun = await readBot(given.bot).then((work) => judgeBot(given, todo, work, given.at).chat, () => given.task)
+        if (!begun) await dropStart(given.bot, given.task).catch((error: unknown) => orca.log(`Could not undo a bot's start: ${why(error)}`))
       }
       return { ok: true }
     }
@@ -486,7 +500,8 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     if (run.computer !== ((await me())?.id ?? '')) throw invalid(`It works on ${run.computerName || 'another computer'}. Open Orca there to answer it.`)
     if (isBotRun(run)) {
       if (!run.bot || !run.chat) throw invalid('Its chat is not there yet. Try again in a minute.')
-      await openChat(run.bot.id, run.chat)
+      await openChat(run.bot, run.chat)
+      if (run.bot.server) throw invalid(`Its chat is open in Orca on ${run.bot.server}. From here, find ${run.bot.name} in Orca’s sidebar.`)
       return { ok: true }
     }
     const session = todo.sessions.find((s) => s.workspaceId === run.workspaceId)

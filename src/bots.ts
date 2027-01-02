@@ -1,9 +1,10 @@
-// Orca's bots, worker side: lists those of this computer, gives one a to-do and reads how it goes. Plugins have no call for bots, so Orca's own command line does it.
+// Orca's bots, worker side: lists them, here and on the computers this Orca is paired with, gives one a to-do and reads how it goes. Plugins have no call for bots, so Orca's own command line does it.
 import { tools } from './issuetools'
 import { agentPrompt, type Todo } from './model'
 import type { Run } from './agentqueue'
 
-export type BotRef = { id: string; name: string }
+/** `server`: the paired computer it lives on, by the name Orca has for it; none for this computer. */
+export type BotRef = { id: string; name: string; server?: string }
 
 type Row = Record<string, unknown>
 const row = (v: unknown): Row => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Row) : {})
@@ -13,9 +14,10 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ?
 const START_MS = 10 * 60_000
 const REPORT_MAX = 6000
 
-/** One command's `result`, or Orca's own words as an error. */
-async function ask(...args: string[]): Promise<Row> {
-  const ran = await tools.run('orca', [...args, '--environment', 'local', '--json'])
+/** One command's `result` from this computer's Orca, or Orca's own words as an error. */
+const ask = (...args: string[]): Promise<Row> => askOn(undefined, ...args)
+async function askOn(server: string | undefined, ...args: string[]): Promise<Row> {
+  const ran = await tools.run('orca', [...args, '--environment', server ?? 'local', '--json'])
   let answer: Row = {}
   try {
     answer = row(JSON.parse(ran.out))
@@ -26,9 +28,19 @@ async function ask(...args: string[]): Promise<Row> {
   throw new Error(ran.missing ? 'Orca’s command line was not found on this computer.' : (text(row(answer.error).message) ?? (ran.err.trim().split('\n')[0] || 'Orca did not answer.')))
 }
 
-/** The bots that live on this computer and are not paused. */
+/** The bots that are not paused, on this computer and on paired ones. */
 export async function listBots(): Promise<BotRef[]> {
-  return rows((await ask('bot', 'list')).bots).flatMap((b) => (typeof b.id === 'string' && typeof b.name === 'string' && b.server === undefined && b.paused !== true ? [{ id: b.id, name: b.name }] : []))
+  return rows((await ask('bot', 'list')).bots).flatMap((b): BotRef[] => {
+    if (typeof b.id !== 'string' || typeof b.name !== 'string' || b.paused === true) return []
+    if (b.server === undefined) return [{ id: b.id, name: b.name }]
+    const server = serverName(row(b.server).name)
+    return server ? [{ id: b.id, name: b.name, server }] : []
+  })
+}
+/** A paired computer's name as it may stand in a command; one like an option is no name. */
+export const serverName = (v: unknown): string | null => {
+  const name = text(v)
+  return name && !name.startsWith('-') && name.length <= 200 ? name : null
 }
 
 /** What a bot given a to-do is told: its own personality says how it works. */
@@ -50,17 +62,17 @@ function stamp(at: Date): string {
 
 /** Starts a chat of its own with the bot; the automation's id. */
 export async function startBot(bot: BotRef, todo: Todo): Promise<string> {
-  const made = row((await ask('automations', 'create', '--name', nameOf(todo), '--bot', bot.id, '--once', '--by', stamp(new Date(Date.now() + 3000)), '--runs-in', 'new', '--results-to', 'chat', '--prompt', botPrompt(todo))).automation)
+  const made = row((await askOn(bot.server, 'automations', 'create', '--name', nameOf(todo), '--bot', bot.id, '--once', '--by', stamp(new Date(Date.now() + 3000)), '--runs-in', 'new', '--results-to', 'chat', '--prompt', botPrompt(todo))).automation)
   const id = text(made.id)
   if (!id) throw new Error('Orca did not say whether the bot took it. Look in its chats before you try again.')
   return id
 }
 
 /** Takes back a start that Orca has not made yet. */
-export const dropStart = (task: string): Promise<unknown> => ask('automations', 'remove', task)
+export const dropStart = (bot: BotRef, task: string): Promise<unknown> => askOn(bot.server, 'automations', 'remove', task)
 
-/** Shows the bot's chat in Orca, where a question is answered and its work can be stopped. */
-export const openChat = (botId: string, chat: string): Promise<unknown> => ask('bot', 'chats', 'open', chat, '--bot', botId, '--focus')
+/** Shows the bot's chat in the Orca of its computer, where a question is answered and its work can be stopped. */
+export const openChat = (bot: BotRef, chat: string): Promise<unknown> => askOn(bot.server, 'bot', 'chats', 'open', chat, '--bot', bot.id, '--focus')
 
 /** Our other plugin in this Orca, whether it came from the store or from a folder. */
 export async function findCaptainBots(): Promise<{ key: string; on: boolean } | null> {
@@ -74,8 +86,9 @@ export const chatFor = (todo: Pick<Todo, 'ref' | 'title'>, work: BotWork, since:
   text(work.chats.find((c) => typeof c.title === 'string' && c.title.startsWith(`${nameOf(todo)} run `) && typeof c.lastActivityAt === 'number' && c.lastActivityAt >= since)?.id)
 
 export type BotWork = { runs: Row[]; chats: Row[]; items: Row[] }
-export async function readBot(botId: string): Promise<BotWork> {
-  const [runs, chats, items] = await Promise.all([ask('automations', 'runs', '--limit', '100'), ask('bot', 'chats', '--bot', botId, '--all'), ask('bot', 'item', 'list', '--bot', botId, '--limit', '100')])
+export async function readBot(bot: BotRef): Promise<BotWork> {
+  const on = (...args: string[]): Promise<Row> => askOn(bot.server, ...args)
+  const [runs, chats, items] = await Promise.all([on('automations', 'runs', '--limit', '100'), on('bot', 'chats', '--bot', bot.id, '--all'), on('bot', 'item', 'list', '--bot', bot.id, '--limit', '100')])
   return { runs: rows(runs.runs), chats: rows(chats.chats), items: rows(items.items) }
 }
 

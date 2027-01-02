@@ -31,7 +31,7 @@ export type Run = {
   report: string | null
   asks: boolean
   /** The Orca bot it was given to instead of an agent, the automation that started it and the chat it works in. */
-  bot: { id: string; name: string } | null
+  bot: { id: string; name: string; server?: string } | null
   task: string | null
   chat: string | null
   /** Titles of the follow-ups that became to-dos, so one renamed or deleted since is not offered again. */
@@ -165,7 +165,7 @@ export function parseRun(value: unknown): Run | null {
     auto: r.auto === true,
     report: text(r.report, REPORT_MAX) || null,
     asks: r.asks === true,
-    bot: text(record(r.bot).id) && text(record(r.bot).name) ? { id: text(record(r.bot).id), name: text(record(r.bot).name) } : null,
+    bot: text(record(r.bot).id) && text(record(r.bot).name) ? { id: text(record(r.bot).id), name: text(record(r.bot).name), ...(text(record(r.bot).server) ? { server: text(record(r.bot).server) } : {}) } : null,
     task: text(r.task) || null,
     chat: text(r.chat) || null,
     added: Array.isArray(r.added) ? r.added.filter((t): t is string => typeof t === 'string').slice(-ADDED_MAX) : []

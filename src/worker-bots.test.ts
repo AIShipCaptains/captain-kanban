@@ -23,7 +23,7 @@ afterEach(async () => {
 const start = async (storage: Record<string, unknown> = {}): Promise<TestWorker> => {
   asked = []
   answers = {
-    'bot list': { bots: [{ id: 'b1', name: 'Ada', paused: false }, { id: 'b2', name: 'Far', paused: false, server: { name: 'Studio' } }, { id: 'b3', name: 'Off', paused: true }] },
+    'bot list': { bots: [{ id: 'b1', name: 'Ada', paused: false }, { id: 'b2', name: 'Far', paused: false, server: { name: 'Studio' } }, { id: 'b4', name: 'Odd', paused: false, server: { name: '--json' } }, { id: 'b3', name: 'Off', paused: true }] },
     'automations create': { automation: { id: 'auto-1' } },
     'automations runs': { runs: [] },
     'bot chats': { chats: [] },
@@ -44,8 +44,8 @@ const until = async (what: string, ok: () => boolean | Promise<boolean>): Promis
 const RAN = { automationId: 'auto-1', chatSessionId: 'c1', status: 'dispatched' }
 const chat = (state: string, lastSaid: string | null = null) => ({ chats: [{ id: 'c1', lastSaid, lastTurn: { state, outcome: 'success' } }] })
 
-test('only bots of this computer that are not paused are offered', async () => {
-  assert.deepEqual(await (await start()).request('bots.list'), { bots: [{ id: 'b1', name: 'Ada' }] })
+test('bots that are not paused are offered, those of paired computers too', async () => {
+  assert.deepEqual(await (await start()).request('bots.list'), { bots: [{ id: 'b1', name: 'Ada' }, { id: 'b2', name: 'Far', server: 'Studio' }] })
 })
 
 test('without bots in Orca the board still answers', async () => {
@@ -57,7 +57,7 @@ test('without bots in Orca the board still answers', async () => {
 test('a to-do given to a bot follows it: in progress, its question, its answer', async () => {
   const w = await start()
   const { id } = (await w.request('todos.add', { text: 'Write the notes' })) as Todo
-  await assert.rejects(w.request('bots.give', { id, bot: 'b2' }), /not on this computer/)
+  await assert.rejects(w.request('bots.give', { id, bot: 'b3' }), /or it is paused/)
   await w.request('bots.give', { id, bot: 'b1' })
   await until('the automation was made', () => runOf(w, id)?.task === 'auto-1')
   assert.ok(asked.find((a) => a[1] === 'create')?.includes('--once'))
@@ -73,6 +73,30 @@ test('a to-do given to a bot follows it: in progress, its question, its answer',
   await until('it is done', () => runOf(w, id)?.state === 'done')
   assert.equal(runOf(w, id)?.report, 'Written.')
   await until('the card is in review', async () => (await statusOf(w, id)) === 'review')
+})
+
+test('a bot on a paired computer is asked there, and its computer is found again when an older version dropped it', async () => {
+  const w = await start()
+  const { id } = (await w.request('todos.add', { text: 'Draw the logo' })) as Todo
+  await w.request('bots.give', { id, bot: 'b2' })
+  await until('the automation was made', () => runOf(w, id)?.task === 'auto-1')
+  assert.equal(runOf(w, id)?.computerName, 'Studio')
+  Object.assign(answers, { 'automations runs': { runs: [RAN] }, 'bot chats': chat('open') })
+  await until('it works', () => runOf(w, id)?.state === 'working')
+  const about = asked.filter((a) => a[0] === 'automations' || a.includes('b2'))
+  assert.ok(about.length >= 4 && about.every((a) => a[a.indexOf('--environment') + 1] === 'Studio'))
+  await assert.rejects(w.request('agents.open', { id }), /open in Orca on Studio/)
+  const run = tools.run
+  tools.run = async (tool, args, ...rest) => (args.includes('b2') && args.includes('local') ? { ok: false, missing: false, out: JSON.stringify({ ok: false, error: { message: 'No bot named b2' } }), err: '' } : run(tool, args, ...rest))
+  try {
+    const runs = w.host.data().storage[RUNS_KEY] as Runs
+    await w.request('bots.list')
+    runs[id] = { ...runs[id], bot: { id: 'b2', name: 'Far' } }
+    await until('its computer is back', () => runOf(w, id)?.bot?.server === 'Studio')
+    assert.equal(runOf(w, id)?.state, 'working')
+  } finally {
+    tools.run = run
+  }
 })
 
 test('a bot deleted in Orca: its card says so once, and is not asked about again', async () => {

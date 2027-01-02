@@ -795,7 +795,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     request('bots.list').then(
       (answer) => {
         const list = fieldsOf(answer).bots
-        setBots((Array.isArray(list) ? list : []).flatMap((v) => { const b = fieldsOf(v); return typeof b.id === 'string' && typeof b.name === 'string' ? [{ id: b.id, name: b.name }] : [] }))
+        setBots((Array.isArray(list) ? list : []).flatMap((v) => { const b = fieldsOf(v); return typeof b.id === 'string' && typeof b.name === 'string' ? [{ id: b.id, name: b.name, ...(typeof b.server === 'string' ? { server: b.server } : {}) }] : [] }))
         render()
       },
       () => undefined
