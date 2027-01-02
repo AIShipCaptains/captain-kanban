@@ -150,6 +150,9 @@ import {
   scopePickerHtml,
   FOLLOW_WORKSPACE,
   parseUi,
+  parseFilters,
+  parsePriority,
+  type Filters,
   pickScope,
   recentItems,
   refChipHtml,
@@ -164,8 +167,16 @@ import {
   type CrewFilter,
   crewItems,
   crewMenuHtml,
+  setFaces,
+  answerActionsHtml,
+  answerPicksHtml,
+  canAnswer,
+  runHtml,
   giveItems,
   givenItems,
+  HAND_MENU,
+  handItems,
+  personItems,
   givenMenuHtml,
   whoItems,
   matchesCrew,
@@ -190,6 +201,7 @@ import {
   type VersionView,
   type WorkspaceOption
 } from './view'
+import { parseFaces } from '../projects'
 import { firstLine, parsePilot, parseRuns, PILOT_KEY, RUNS_KEY, type Runs } from '../agentqueue'
 import { back, canBack, canForward, current, currentId, forward, LIST, previous, prune, push, startHistory, type Entry, type History, type Page } from './history'
 import type { LinkPane } from './linkpane'
@@ -209,7 +221,10 @@ function linksFrom(text: string): { urls: string[]; bad: string | null } {
 export type Mode = 'panel' | 'board'
 
 /** Menus that float under a typed field, which keeps focus and handles its own keys. */
-const fieldMenu = (name: string | undefined): boolean => name === 'project' || name === 'parent' || name === 'who'
+const fieldMenu = (name: string | undefined): boolean => name === 'project' || name === 'parent' || name === 'who' || name === 'person'
+const FACES_MS = 30_000
+/** The details' fields with such a menu, by their id. */
+const FIELD_MENU: Record<string, string> = { 'd-project': 'project', 'd-parent-find': 'parent', 'd-person-add': 'person' }
 const UI_KEY = 'ui'
 /** How often an open to-do's comments are read again. */
 const COMMENTS_MS = 30_000
@@ -311,8 +326,6 @@ function parseRunning(value: unknown): RunningAgent[] {
   })
 }
 
-const parsePriority = (v: unknown): PriorityFilter =>
-  v === 'high' || v === 'med' || v === 'low' || v === 'none' ? v : 'any'
 
 function element<T extends HTMLElement>(selector: string, root: ParentNode = document): T {
   const found = root.querySelector<T>(selector)
@@ -367,7 +380,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   let colors: Record<string, TagColor> = {}
   let ui: Ui = parseUi(null)
   let query = ''
-  /** Not persisted; resets on a new focus. */
+  /** The four filters are kept for each view (`keepFilters`); all but People reset on a new focus. */
   let priority: PriorityFilter = 'any'
   let size: SizeFilter = 'any'
   /** Columns opened with Load more; resets on a new focus. */
@@ -377,7 +390,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   let settingsTab: SettingsTab = 'general'
   /** The open menu and its keyboard-highlighted item. */
   let menu: { name: string; active: number } | null = null
-  /** Whose to-dos show; not persisted. */
+  /** Whose to-dos show. */
   let given: GivenFilter = 'any'
   let people: People = parsePeople(null)
   /** The connected repositories and what each one's to-dos stand for. */
@@ -401,6 +414,9 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   let issueAsk: { id: string; what: IssueAction | 'create'; source?: string; busy: boolean } | null = null
   /** Comments being written, by to-do id, until they are posted. */
   const drafts = new Map<string, string>()
+  /** Answers to bots being written, by to-do, and the one being sent. */
+  const answers = new Map<string, string>()
+  let sendingAnswer: string | null = null
   /** What became of each to-do given to an agent. */
   let reports: Runs = {}
   let searching = false
@@ -544,6 +560,12 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     if (name === 'send-session') return { items: runningItems(running ?? []), current: '' }
     if (name === 'pilot-runner') return { items: runnerItems(computers), current: pilot.runner }
     if (name.startsWith('give:')) return { items: giveItems(), current: '' }
+    if (name === HAND_MENU) return { items: handItems(), current: '' }
+    if (name === 'person') {
+      const todo = selected()
+      const typed = detailsView.querySelector<HTMLInputElement>('#d-person-add')?.value ?? ''
+      return { items: todo ? personItems(typed, people, todos, todo) : [], current: '' }
+    }
     if (name === 'who') return { items: whoItems(typingWho()?.typed ?? '', people, todos), current: '' }
     if (name === 'given') return { items: givenItems(scoped(scopeNow(), crew, 'any'), people, given), current: given }
     if (name === 'crew') return { items: crewItems(scoped(scopeNow(), 'any'), crew), current: crew }
@@ -581,6 +603,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     setPeople(people)
     setLogos(projects)
     setBoard(todos)
+    keepFilters()
     setGiving(menu?.name.startsWith('give:') ? { id: menu.name.slice('give:'.length), active: menu.active } : null)
     // Deleted to-dos leave the history; an open one goes back to the view before it.
     const live = prune(history, (id) => Boolean(findTodo(id)))
@@ -787,9 +810,24 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       })
   }
 
+  /** The bots' pictures, for the cards too: those of another computer come with its next sync. */
+  let facesAt = -FACES_MS
+  function loadFaces(): void {
+    if (Date.now() - facesAt < FACES_MS) return
+    facesAt = Date.now()
+    request('bots.faces').then(
+      (answer) => {
+        setFaces(parseFaces(fieldsOf(answer).faces))
+        render()
+      },
+      () => undefined
+    )
+  }
+
   /** The bots a to-do can be given to, looked up again when its details open. */
   let botsAt = 0
   function loadBots(): void {
+    loadFaces()
     if (Date.now() - botsAt < 15_000) return
     botsAt = Date.now()
     request('bots.list').then(
@@ -1106,8 +1144,14 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       setAsking(null)
       loadBots()
     }
-    const agent = agentPersonHtml(todo)
-    paint(element('#d-people', detailsView), agent.chip + detailsPeopleHtml(todo, people, todos) + agent.give)
+    paint(element('#d-people', detailsView), detailsPeopleHtml(todo, people))
+    const adding = menu?.name === 'person' ? menu.active : null
+    const addable = adding === null ? [] : menuOf('person').items
+    paint(element('#d-person-menu', detailsView), addable.length ? menuListHtml('person', addable, '', adding ?? -1) : '')
+    element('#d-person-add', detailsView).setAttribute('aria-expanded', String(addable.length > 0))
+    const agent = agentPersonHtml(todo, menu?.name === HAND_MENU, menu?.name === HAND_MENU ? menu.active : -1)
+    paint(element('#d-bots', detailsView), agent.chip + agent.give)
+    element('#d-bots-row', detailsView).hidden = agent.chip + agent.give === ''
     const view = issueOf(todo)
     const asked = issueAsk?.id === todo.id && issueAsk.what === 'create' ? issueAsk : null
     const issue = view ? detailsIssueHtml(todo, view) : newIssueHtml(issueHomes(todo, sources), asked?.source ?? null, asked?.busy ?? false)
@@ -1137,6 +1181,17 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     project.setAttribute('aria-expanded', String(suggestions.length > 0))
     paint(element('#d-palette', detailsView), paletteTag ? paletteHtml(paletteTag, tagColor(paletteTag, colors)) : '')
     paint(element('#d-dates', detailsView), detailsDatesHtml(todo, Date.now()))
+    paint(element('#d-run', detailsView), runHtml(todo, view ? { site: PROVIDER_NAME[view.source.provider], posted: wasPosted(todo) } : null))
+    const answering = canAnswer(todo)
+    const draft = answers.get(todo.id) ?? ''
+    const sending = sendingAnswer === todo.id
+    const words = element<HTMLTextAreaElement>('#d-answer-text', detailsView)
+    element('#d-answer', detailsView).hidden = !answering
+    if (fresh || (!draft && document.activeElement !== words)) words.value = draft
+    words.readOnly = sending
+    paint(element('#d-answer-picks', detailsView), answering ? answerPicksHtml(todo, draft) : '')
+    paint(element('#d-answer-actions', detailsView), answering ? answerActionsHtml(todo, draft, sending) : '')
+    if (fresh && draft) autosize(words)
     paint(
       element('#d-agent', detailsView),
       detailsAgentHtml(
@@ -1152,7 +1207,6 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
           sending: sendingId === todo.id,
           note: sendNote,
           copied: copied?.what === 'handoff' ? copied.result : null,
-          report: view ? { site: PROVIDER_NAME[view.source.provider], posted: wasPosted(todo) } : null
         },
         Date.now()
       )
@@ -1898,8 +1952,10 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     )
   }
 
-  function showError(message: string | null): void {
+  /** `calm`: a word of help, not a failure. */
+  function showError(message: string | null, calm = false): void {
     errorBar.textContent = message ?? ''
+    errorBar.classList.toggle('is-calm', calm)
     errorBar.hidden = message === null
   }
 
@@ -2025,6 +2081,40 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     Promise.all(folds.map((a) => a.finished)).then(finish, finish)
   }
 
+  /** The focus the stored filters were for, until this view knows its own. */
+  let keptFor: string | null = null
+  let keptFilters = ''
+  const FILTERS_KEY = `filters.${mode}`
+  function keepFilters(): void {
+    // A following view does not know its focus until the workspace is looked up.
+    if (keptFor !== null || (ui.follow && !followed)) return
+    const now: Filters = { scope: scopeNow(), priority, size, crew, given }
+    const text = JSON.stringify(now)
+    if (text === keptFilters) return
+    keptFilters = text
+    void storage.set(FILTERS_KEY, now)
+  }
+
+  function sendAnswer(): void {
+    const todo = selected()
+    const text = todo ? (answers.get(todo.id) ?? '').trim() : ''
+    if (!todo || !text || sendingAnswer) return
+    sendingAnswer = todo.id
+    render()
+    run(
+      request('agents.answer', { id: todo.id, text }, { timeoutMs: 60_000 })
+        .then(() => {
+          answers.delete(todo.id)
+          if (selectedId === todo.id) element<HTMLTextAreaElement>('#d-answer-text', detailsView).value = ''
+        })
+        .finally(() => {
+          sendingAnswer = null
+          render()
+        })
+        .then(() => reloadAll())
+    )
+  }
+
   function saveUi(next: Partial<Ui>): void {
     ui = { ...ui, ...next }
     render()
@@ -2051,6 +2141,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     pilot = parsePilot(flown)
     reports = parseRuns(ran)
     setAgents(pilot, reports)
+    if (Object.values(reports).some((r) => r.bot)) loadFaces()
     const next = parseSources(from)
     const held = await Promise.all(next.map(async (s) => [s.id, parseItems(await stored.get(itemsKey(s.id)))] as const))
     sources = next
@@ -2261,7 +2352,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       const { items, current } = menuOf(name)
       menu = { name, active: items.findIndex((i) => i.value === current) }
       if (name === 'link-session') loadRecent()
-      if (name.startsWith('give:')) {
+      if (name.startsWith('give:') || name === HAND_MENU) {
         loadBots()
         loadCaptainBots()
       }
@@ -2302,11 +2393,21 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     if (name === CONVERT_MENU) return sendConvert(value)
     if (name === CONNECT_PROJECT || name === CONNECT_REPO || name === CONNECT_FOLDER || name === CONNECT_AGENT) return pickConnect(name, value)
     if (name === 'scope' && value === MANAGE_PROJECTS) return openPage('projects')
-    if (name.startsWith('give:')) {
-      const id = name.slice('give:'.length)
+    if (name.startsWith('give:') || name === HAND_MENU) {
+      const id = name === HAND_MENU ? (selected()?.id ?? '') : name.slice('give:'.length)
       if (value === 'get-bots') void orca.shell?.openExternal(CAPTAIN_BOTS_URL)
       else if (value.startsWith('bot:')) run(request('bots.give', { id, bot: value.slice('bot:'.length) }).then(() => reloadAll()))
       else run(request('agents.give', { id, agent: value.slice('agent:'.length) }).then(() => reloadAll()))
+      return render()
+    }
+    if (name === 'person') {
+      const field = detailsView.querySelector<HTMLInputElement>('#d-person-add')
+      if (field) {
+        field.value = ''
+        field.blur()
+      }
+      const todo = selected()
+      if (todo) givePeople(todo, [...(todo.assignees ?? []), value.slice(value.indexOf(':') + 1)])
       return render()
     }
     if (name === 'parent') {
@@ -2334,6 +2435,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       size = 'any'
       crew = 'any'
       more = {}
+      keptFor = null
       saveUi(pickScope(value))
       loadFollow()
       loadOffers()
@@ -2705,7 +2807,28 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
         render()
         break
       case 'run-open':
-        if (todo) run(request('agents.open', { id: todo.id }))
+        if (todo) {
+          let note: unknown
+          run(request('agents.open', { id: todo.id }).then((answer) => (note = fieldsOf(answer).note)), () => showError(typeof note === 'string' ? note : null, true))
+        }
+        break
+      case 'answer':
+        if (!todo) break
+        openDetails(todo.id)
+        detailsView.querySelector<HTMLTextAreaElement>('#d-answer-text')?.focus()
+        break
+      case 'answer-pick':
+        if (current && value && sendingAnswer !== current.id) {
+          answers.set(current.id, value)
+          const field = element<HTMLTextAreaElement>('#d-answer-text', detailsView)
+          field.value = value
+          render()
+          autosize(field)
+          field.focus()
+        }
+        break
+      case 'answer-send':
+        sendAnswer()
         break
       case 'captain-bots':
         run(request('captainBots.open'))
@@ -2779,9 +2902,6 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
             render()
           })
         }
-        break
-      case 'person-add':
-        if (current && value) givePeople(current, [...(current.assignees ?? []), value])
         break
       case 'person-remove':
         if (current && value) givePeople(current, (current.assignees ?? []).filter((a) => a !== value))
@@ -3046,8 +3166,8 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     if (event.target instanceof HTMLInputElement && event.target.classList.contains('proj-prefix-input')) savePrefix(event.target)
   })
   detailsView.addEventListener('focusin', (event) => {
-    if (event.target instanceof HTMLInputElement && (event.target.id === 'd-project' || event.target.id === 'd-parent-find')) {
-      menu = { name: event.target.id === 'd-project' ? 'project' : 'parent', active: -1 }
+    if (event.target instanceof HTMLInputElement && FIELD_MENU[event.target.id]) {
+      menu = { name: FIELD_MENU[event.target.id], active: -1 }
       render()
     }
   })
@@ -3198,6 +3318,12 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       return
     }
     if (!(field instanceof HTMLInputElement) || (field.id !== 'd-tag-add' && field.id !== 'd-link-add' && field.id !== 'd-person-add')) return
+    if (field.id === 'd-person-add' && menu?.name === 'person' && menuKey(event)) return
+    if (field.id === 'd-person-add' && event.key === 'ArrowDown') {
+      event.preventDefault()
+      menu = { name: 'person', active: 0 }
+      return render()
+    }
     if (event.key === 'Escape') {
       field.value = ''
       field.blur()
@@ -3240,8 +3366,10 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       }
       return
     }
-    if (field instanceof HTMLInputElement && (field.id === 'd-project' || field.id === 'd-parent-find')) {
-      menu = { name: field.id === 'd-project' ? 'project' : 'parent', active: -1 }
+    if (field instanceof HTMLInputElement && FIELD_MENU[field.id]) {
+      menu = { name: FIELD_MENU[field.id], active: -1 }
+      // Enter takes the first person that fits; someone new as typed.
+      if (menu.name === 'person' && field.value.trim() && menuOf('person').items[0]?.value.startsWith('person:')) menu.active = 0
       render()
       return
     }
@@ -3256,6 +3384,12 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     }
     if (!(field instanceof HTMLTextAreaElement)) return
     autosize(field)
+    if (field.id === 'd-answer-text') {
+      if (selectedId) answers.set(selectedId, field.value)
+      autosize(field)
+      render()
+      return
+    }
     if (field.id === 'd-reply-text') {
       if (!selectedId) return
       drafts.set(selectedId, field.value)
@@ -3296,7 +3430,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       }
       return
     }
-    if (field instanceof HTMLInputElement && (field.id === 'd-project' || field.id === 'd-parent-find') && (menu?.name === 'project' || menu?.name === 'parent')) {
+    if (field instanceof HTMLInputElement && FIELD_MENU[field.id] && menu?.name === FIELD_MENU[field.id]) {
       menu = null
       render()
       return
@@ -3589,13 +3723,15 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       .catch(() => null)
       .then((result) => {
         if (key !== focusKey) return
-        const before = scopeNow()
+        const before = keptFor ?? scopeNow()
+        keptFor = null
         here = parseHere(result)
         followed = { key, row: here }
         // A new focus starts unfiltered.
         if (scopeNow() !== before) {
           priority = 'any'
           size = 'any'
+          crew = 'any'
           more = {}
           confirmingClear = false
           confirmingDeleteAll = false
@@ -3615,6 +3751,11 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
 
   async function start(): Promise<void> {
     ui = parseUi(await storage.get(UI_KEY))
+    const left = parseFilters(await storage.get(FILTERS_KEY))
+    if (left.scope && (ui.follow || left.scope === scopeNow())) {
+      ;({ priority, size, crew, given } = left)
+      keptFor = ui.follow ? left.scope : null
+    }
     loadFollow()
     colors = parseTagColors(await storage.get(TAG_COLORS_KEY))
     notesEnabled = (await orca.settings.get(NOTES_SETTING)) !== false

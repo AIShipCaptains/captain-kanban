@@ -3,8 +3,8 @@ import { readdir, readFile, rm } from 'node:fs/promises'
 import type { HostResult } from 'orca/host'
 import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { ASK_MS, columnPrompt, firstLine, followUps, isAgentId, isBotRun, isBusy, isFollowed, MAX_CHOICES, needsYou, nextUp, noteFollowed, parsePilot, parseReport, parseRuns, PILOT_KEY, REPORT_FILE, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type FollowUp, type Pilot, type Run, type Runs } from './agentqueue'
-import { chatFor, dropStart, findCaptainBots, judgeBot, listBots, openChat, openPlugin, readBot, startBot, type BotRef } from './bots'
+import { ANSWER_MAX, ASK_MS, columnPrompt, firstLine, followUps, isAgentId, isBotRun, isBusy, isFollowed, MAX_CHOICES, needsYou, nextUp, noteFollowed, parsePilot, parseReport, parseRuns, PILOT_KEY, REPORT_FILE, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type FollowUp, type Pilot, type Run, type Runs } from './agentqueue'
+import { chatFor, dropStart, findCaptainBots, judgeBot, listBots, openChat, openPlugin, readBot, startBot, type BotRef, saidAt, tellBot } from './bots'
 import { COLUMNS_KEY, landing, type Columns } from './columns'
 import { agentPrompt, isDone, sessionKey, type AgentEvent, type Session, type Status, type Todo } from './model'
 import { tools } from './issuetools'
@@ -395,7 +395,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     serial(async () => {
       const runs = await loadRuns()
       if (runs[id] && (isBusy(runs[id]) || launching.has(id))) throw invalid('An agent is already on it.')
-      const next: Run = { ...run, bot: run.bot ?? null, state: 'asked', note: null, at: Date.now(), report: null, asks: false, task: null, chat: null, added: runs[id]?.added ?? [] }
+      const next: Run = { ...run, bot: run.bot ?? null, state: 'asked', note: null, at: Date.now(), report: null, asks: false, task: null, chat: null, choices: [], answered: 0, added: runs[id]?.added ?? [] }
       await saveRuns({ ...runs, [id]: next })
       wake()
       return next
@@ -492,18 +492,50 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
   })
 
   // Shows where its agent or bot works, to answer it or to stop it.
+  /** A bot's chat and how this computer reaches it, whichever computer follows it. */
+  const chatOf = async (run: Run): Promise<{ bot: BotRef; chat: string }> => {
+    if (!run.bot || !run.chat) throw invalid('Its chat is not there yet. Try again in a minute.')
+    const bot = run.computer === ((await me())?.id ?? '') ? run.bot : (await listBots()).find((b) => b.id === run.bot?.id)
+    if (!bot) throw invalid(`It works on ${run.computerName || 'another computer'}. Open Orca there to answer it.`)
+    return { bot, chat: run.chat }
+  }
+
+  const answering = new Set<string>()
+  // Sends what a person wrote on the to-do into its bot's chat, and the bot goes on from there.
+  handle('agents.answer', async (input) => {
+    const id = idIn(input)
+    const words = String(fields(input).text ?? '').trim()
+    if (!words || words.length > ANSWER_MAX) throw invalid(`text must be an answer of at most ${ANSWER_MAX} characters`)
+    const run = (await loadRuns())[id]
+    if (!run || !isBotRun(run)) throw invalid('id must be a to-do that was given to a bot')
+    if (answering.has(id)) throw invalid('An answer is on its way already.')
+    answering.add(id)
+    try {
+      const { bot, chat } = await chatOf(run)
+      const answered = saidAt(await readBot(bot), chat)
+      await tellBot(bot, chat, words)
+      await setRun(id, { state: 'working', asks: false, report: null, note: null, choices: [], answered })
+      const todo = (await load()).find((t) => t.id === id)
+      const to = landing(await loadColumns(), 'doing')
+      if (to && todo && !isDone(todo) && todo.status !== to) await setStatus(id, to)
+      return { ok: true }
+    } finally {
+      answering.delete(id)
+    }
+  })
+
   handle('agents.open', async (input) => {
     const id = idIn(input)
     const run = (await loadRuns())[id]
     const todo = (await load()).find((t) => t.id === id)
     if (!run || !todo) throw invalid('id must be a to-do that was given to an agent or a bot')
-    if (run.computer !== ((await me())?.id ?? '')) throw invalid(`It works on ${run.computerName || 'another computer'}. Open Orca there to answer it.`)
     if (isBotRun(run)) {
-      if (!run.bot || !run.chat) throw invalid('Its chat is not there yet. Try again in a minute.')
-      await openChat(run.bot, run.chat)
-      if (run.bot.server) throw invalid(`Its chat is open in Orca on ${run.bot.server}. From here, find ${run.bot.name} in Orca’s sidebar.`)
-      return { ok: true }
+      const { bot, chat } = await chatOf(run)
+      await openChat(bot, chat)
+      // Orca opens it on the bot's own computer, and shows the same tab wherever its bot is opened.
+      return { ok: true, note: bot.server ? `The chat is ready in Orca. Click ${bot.name} in the sidebar to see it here.` : null }
     }
+    if (run.computer !== ((await me())?.id ?? '')) throw invalid(`It works on ${run.computerName || 'another computer'}. Open Orca there to answer it.`)
     const session = todo.sessions.find((s) => s.workspaceId === run.workspaceId)
     if (!session) throw invalid('Its window is not linked to this to-do any more. Look in Orca’s sidebar.')
     await openSession(id, sessionKey(session))

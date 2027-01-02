@@ -6,6 +6,21 @@ Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Ka
 
 ## [Unreleased]
 
+### Added
+
+- **Answer a bot on its card's details**: pick one of its choices or write your own, and it goes on in its chat. It works for a bot on another computer too, and for one that has finished, to ask for more.
+- **A link to a bot's chat** on its card, while it works too. For a bot on another computer, click the bot in Orca's sidebar after it.
+
+### Changed
+
+- A bot's question shows all it wrote, not only the choices.
+- A to-do's details have **People** and **Bots** apart. Each has one menu in place of a button per name, and who you pick shows as a chip.
+- A bot shows **its own picture** from Orca on cards, in menus and in the details. Those of bots on another computer come along when your boards sync, once that computer has this version too.
+
+### Fixed
+
+- **Filters stay** when you leave the sidebar or the board tab and come back. They still start fresh when you go to another project.
+
 ## [0.18.0] - 2027-01-02
 
 ### Added

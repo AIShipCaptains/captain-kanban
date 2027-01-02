@@ -1,7 +1,7 @@
 // HTML for the first-run setup, the Issues page, people and the look settings; app.ts wires the events.
 import { issuesUrl, PROVIDER_NAME, signInCommand, type IssueComment, type IssueItem, type IssueRepo, type IssueSource } from '../issues'
 import type { Todo } from '../model'
-import { initials, isMe, peopleToAdd, personName, type People } from '../people'
+import { initials, isMe, personName, type People } from '../people'
 import type { ShareState } from '../share'
 import { siteIcon } from './links'
 import { esc } from './markdown'
@@ -231,22 +231,14 @@ export function whoHtml(todo: Todo, people: People): string {
   return `<span class="whos" title="Given to ${esc(names.join(', '))}">${marks}${names.length > 3 ? `<span class="who">+${names.length - 3}</span>` : ''}</span>`
 }
 
-/** The people on a to-do, and who can be added with one click. */
-export function detailsPeopleHtml(todo: Todo, people: People, todos: readonly Todo[]): string {
-  const given = (todo.assignees ?? [])
+/** The people on a to-do. */
+export function detailsPeopleHtml(todo: Todo, people: People): string {
+  return (todo.assignees ?? [])
     .map((a) => {
       const name = personName(people, a)
       return `<span class="person"><span class="who${isMe(people, a) ? ' is-me' : ''}">${esc(initials(name))}</span><span title="${esc(a)}">${esc(name)}</span><button class="label-x" type="button" data-action="person-remove" data-value="${esc(a)}" aria-label="Take ${esc(name)} off">${X}</button></span>`
     })
     .join('')
-  const add = peopleToAdd(people, todos, todo)
-    .slice(0, 5)
-    .map((p) => {
-      const me = isMe(people, p.login)
-      return `<button class="person-add" type="button" data-action="person-add" data-value="${esc(p.login)}" title="Give it to ${esc(p.name)}">+ ${me ? 'Me' : esc(p.name)}</button>`
-    })
-    .join('')
-  return `${given}${add}`
 }
 
 // ── A to-do's issue ──

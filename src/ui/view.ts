@@ -1,4 +1,5 @@
 // Pure HTML builders for the panel and the board; app.ts wires the events.
+import type { Faces } from '../projects'
 import { firstLine, followUps, isBotRun, isBusy, isFollowed, MAX_CHOICES, needsYou, parsePilot, reportBody, type Pilot, type Run, type Runs } from '../agentqueue'
 import { COLUMN_NAME_MAX, isShown, landing, parseColumns, type Columns } from '../columns'
 import {
@@ -28,6 +29,7 @@ import {
   type Priority,
   type Size,
   type SizeFilter,
+  isSize,
   type PriorityFilter,
   type Session,
   type Status,
@@ -41,7 +43,7 @@ import { CONFIG_FILE } from '../offers'
 import { folderOwner, isConnected, projectColors, type Project, type ProjectInfo } from '../projects'
 import { TODO_DIR, type FileTodo, type FolderStatus, type RefreshSummary } from '../todofile'
 import type { CheckFailure, UpdateCheck } from '../version'
-import { atKey, everyone, initials, isMe, matchesGiven, type GivenFilter, type People } from '../people'
+import { atKey, everyone, initials, isMe, matchesGiven, peopleToAdd, type GivenFilter, type People, type Person } from '../people'
 import { cardText, describeLink, issueLink, linkIcon, linkChip } from './links'
 import { ICONS, iconChoicesHtml, ISSUES_ICON, lookChoicesHtml, LOOKS, PERSON_ICON, whoHtml, type Icons, type Look } from './setup'
 import { esc, renderMarkdown } from './markdown'
@@ -284,8 +286,21 @@ export function runChip(todo: Todo): string {
   const run = runs[todo.id]
   if (!run) return ''
   if (isDone(todo) || (todo.sessions.length && (run.state === 'working' || run.state === 'waiting' || (run.state === 'done' && todo.status !== 'doing')))) return ''
-  return `<span class="run-chip" title="${esc([runWhere(run), run.note].filter(Boolean).join(': '))}"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span>${esc(runText(run))}</span>`
+  const chat = isBotRun(run) && run.chat
+  return `<span class="run-chip${chat ? ' is-link' : ''}"${chat ? ` data-action="run-open" data-id="${esc(todo.id)}"` : ''} title="${esc(chat ? `Open the chat with ${runWhere(run)}` : [runWhere(run), run.note].filter(Boolean).join(': '))}"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span>${esc(runText(run))}${chat ? OPEN_ICON : ''}</span>`
 }
+
+/** Its bot can be told something from here: it asks, or its turn is over. */
+export const canAnswer = (todo: Todo): boolean => {
+  const run = runs[todo.id]
+  return Boolean(run && !isDone(todo) && isBotRun(run) && run.chat && (run.state === 'waiting' || run.state === 'done' || run.state === 'stopped'))
+}
+const chatButton = (todo: Todo): string => `<button class="link-btn chat-btn" type="button" data-action="run-open" data-id="${esc(todo.id)}">Open the chat${OPEN_ICON}</button>`
+/** Around the answer field in the details, which is never redrawn while written in. */
+export const answerPicksHtml = (todo: Todo, draft: string): string =>
+  runs[todo.id]?.choices.map((c) => `<button class="answer-pick" type="button" data-action="answer-pick" data-value="${esc(c)}" aria-pressed="${draft.trim() === c}">${esc(c)}</button>`).join('') ?? ''
+export const answerActionsHtml = (todo: Todo, draft: string, busy: boolean): string =>
+  `<button class="answer-btn" type="button" data-action="answer-send" data-id="${esc(todo.id)}"${draft.trim() && !busy ? '' : ' disabled'}>${busy ? 'Sending…' : `Send to ${esc(runs[todo.id] ? runName(runs[todo.id]) : 'the bot')}`}</button>${chatButton(todo)}`
 
 /** Opens the chat or window its agent waits in. */
 const answerButton = (todo: Todo, run: Run): string =>
@@ -297,7 +312,7 @@ function runSays(todo: Todo): string {
   if (!run || isDone(todo) || !(needsYou(run) || (run.state === 'done' && run.report))) return ''
   const words = firstLine(run.report ?? run.note ?? '') || (run.state === 'waiting' ? `Waiting for an answer in its window${run.computerName ? ` on ${run.computerName}` : ''}` : '')
   const left = leftBy(todo).filter((f) => !f.on).length
-  return words ? `<p class="card-says"><b>${esc(runText(run))}${left ? ` · ${left} left to do` : ''}</b> ${esc(words.slice(0, 240))}</p>${run.state === 'waiting' ? answerButton(todo, run) : ''}` : ''
+  return words ? `<p class="card-says"><b>${esc(runText(run))}${left ? ` · ${left} left to do` : ''}</b> ${esc(words.slice(0, 240))}</p>${canAnswer(todo) ? `<div class="card-answer">${run.state === 'waiting' ? `<button class="answer-btn" type="button" data-action="answer" data-id="${esc(todo.id)}">Answer ${esc(runName(run))}</button>` : ''}${chatButton(todo)}</div>` : run.state === 'waiting' ? answerButton(todo, run) : ''}` : ''
 }
 const needsClass = (todo: Todo): string => (!isDone(todo) && runs[todo.id] && needsYou(runs[todo.id]) ? ' needs-you' : '')
 
@@ -322,7 +337,7 @@ export function runHtml(todo: Todo, to: ReportTo = null): string {
   const button = (text: string): string => `<button class="link-btn" type="button" data-action="agents-retry" data-id="${esc(todo.id)}">${text}</button>`
   if (!run) return ''
   const place = [run.workspace, run.branch].filter(Boolean).join(' · ')
-  return `<div class="run-line"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span><span><b>${esc(runText(run))}</b> · ${esc(runWhere(run))}${place ? `<br>${esc(place)}` : ''}${run.note ? `<br>${esc(run.note)}` : ''}${run.state === 'waiting' && !run.asks ? `<br>It waits for an answer${run.computerName ? ` on ${esc(run.computerName)}` : ''}.<br>${answerButton(todo, run)}` : ''}${isBotRun(run) && run.chat && run.state !== 'waiting' ? `<br><button class="link-btn" type="button" data-action="run-open" data-id="${esc(todo.id)}">Open its chat</button>` : ''}${run.state === 'failed' ? `<br>${button('Try again')}` : ''}</span></div>${run.report ? `<div class="run-report${run.asks ? ' is-ask' : ''}"><b>${run.asks ? 'Its question' : 'What it did'}</b><div class="md">${renderMarkdown(run.asks ? run.report : reportBody(run.report), 'comment')}</div>${run.asks ? `${answerButton(todo, run)}<p class="run-hint">Opens its ${isBotRun(run) ? 'chat' : 'window'}${run.computerName ? ` on ${esc(run.computerName)}` : ''}; it carries on from there.</p>` : postHtml(todo, to)}${leftHtml(todo)}</div>` : ''}`
+  return `<div class="run-line"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span><span><b>${esc(runText(run))}</b> · ${esc(runWhere(run))}${place ? `<br>${esc(place)}` : ''}${run.note ? `<br>${esc(run.note)}` : ''}${run.state === 'waiting' && !run.asks && !canAnswer(todo) ? `<br>It waits for an answer${run.computerName ? ` on ${esc(run.computerName)}` : ''}.<br>${answerButton(todo, run)}` : ''}${isBotRun(run) && run.chat && !canAnswer(todo) ? `<br>${chatButton(todo)}` : ''}${run.state === 'failed' ? `<br>${button('Try again')}` : ''}</span></div>${run.report ? `<div class="run-report${run.asks ? ' is-ask' : ''}"><b>${run.asks ? 'Its question' : 'What it did'}</b><div class="md">${renderMarkdown(run.asks ? run.report : reportBody(run.report), 'comment')}</div>${run.asks ? canAnswer(todo) ? '' : `${answerButton(todo, run)}<p class="run-hint">Opens its ${isBotRun(run) ? 'chat' : 'window'}${run.computerName ? ` on ${esc(run.computerName)}` : ''}; it carries on from there.</p>` : postHtml(todo, to)}${leftHtml(todo)}</div>` : ''}`
 }
 
 const BOT_ICON = icon16('<rect x="2.5" y="5.5" width="11" height="8" rx="2.2"/><path d="M8 5.5V3M6 9v1M10 9v1"/><circle cx="8" cy="2.4" r=".7"/>')
@@ -332,18 +347,24 @@ const AGENT_MARK: Partial<Record<string, string>> = {
   cursor: 'M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23'
 }
 const agentIcon = (agent: string): string => (Object.hasOwn(AGENT_MARK, agent) ? `<svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="${AGENT_MARK[agent]}"/></svg>` : BOT_ICON)
-const agentFace = (agent: string, title = ''): string => `<span class="who is-agent" data-agent="${esc(agent)}"${title ? ` title="${esc(title)}"` : ''}>${agentIcon(agent)}</span>`
+/** The bots' own pictures, by the bot's id. */
+let faces: Faces = {}
+export const setFaces = (next: Faces): void => void (faces = next)
+const botIcon = (id: string | undefined): string => (id && Object.hasOwn(faces, id) ? `<img class="bot-face" src="${esc(faces[id])}" alt="" />` : BOT_ICON)
+const runIcon = (run: Run): string => (run.bot ? botIcon(run.bot.id) : agentIcon(run.agent))
+const runFace = (run: Run, title = ''): string => agentFace(run.agent, title, runIcon(run))
+const agentFace = (agent: string, title = '', icon = agentIcon(agent)): string => `<span class="who is-agent" data-agent="${esc(agent)}"${title ? ` title="${esc(title)}"` : ''}>${icon}</span>`
 /** The agent a to-do was given to, when its turn came or is still to come. */
 const givenTo = (todo: Todo): Run | null => (!isDone(todo) && (runs[todo.id]?.auto || (runs[todo.id] && isBotRun(runs[todo.id]))) ? runs[todo.id] : null)
 
 /** The agent among the people on a card or row. */
 function agentMark(todo: Todo): string {
   const run = givenTo(todo)
-  return run ? agentFace(run.agent, `Given to ${runWhere(run)}: ${runText(run)}`) : ''
+  return run ? runFace(run, `Given to ${runWhere(run)}: ${runText(run)}`) : ''
 }
 
-/** Beside the people in the details: the agent it was given to, or a button that gives it to one. */
-export function agentPersonHtml(todo: Todo): { chip: string; give: string } {
+/** The Bots row of the details: the bot or agent it was given to, and a menu that gives it to one. */
+export function agentPersonHtml(todo: Todo, open = false, active = -1): { chip: string; give: string } {
   if (isDone(todo)) return { chip: '', give: '' }
   const run = givenTo(todo)
   const name = esc(run ? runName(run) : agentName(pilot.agent))
@@ -352,39 +373,55 @@ export function agentPersonHtml(todo: Todo): { chip: string; give: string } {
   // A bot may be at work, so letting go asks first; an agent's start is undone in Orca.
   const take = run && (!busy || isBotRun(run)) ? `<button class="label-x" type="button" data-action="${busy ? 'take-ask' : 'agents-take'}" data-id="${esc(todo.id)}" aria-label="Take it back from ${name}" title="Take it back from ${name}">${X_ICON}</button>` : ''
   const sure = run && busy && asking === todo.id ? `<span class="take-ask"><span>Take it back from ${name}? ${run.state === 'asked' || run.state === 'starting' ? 'It may not have started yet.' : 'It may carry on in its chat: open it to stop it there.'}</span><button class="text-btn danger" type="button" data-action="agents-take" data-id="${esc(todo.id)}">Take it back</button>${run.chat ? `<button class="text-btn" type="button" data-action="run-open" data-id="${esc(todo.id)}">Open its chat</button>` : ''}<button class="text-btn" type="button" data-action="take-keep">Keep</button></span>` : ''
-  const chip = run ? `<span class="person">${agentFace(run.agent)}<span title="${esc(runWhere(run))}">${name}</span>${take}</span>` : ''
-  const give = !run || again ? `<button class="person-add" type="button" ${run?.bot ? `data-action="bots-give" data-value="${esc(run.bot.id)}"` : 'data-action="agents-give"'} data-id="${esc(todo.id)}" title="${run?.bot ? 'It starts on it again, in a new chat' : 'An agent starts on it when one is free, in its own copy of the project'}">+ ${name}${again ? ' again' : ''}</button>` : ''
-  const toBots = !run || again ? bots.filter((b) => b.id !== run?.bot?.id).map((b) => `<button class="person-add" type="button" data-action="bots-give" data-id="${esc(todo.id)}" data-value="${esc(b.id)}" title="Your bot ${esc(b.name)} starts on it within about a minute">+ ${esc(b.name)}</button>`).join('') : ''
-  return { chip, give: give + toBots + sure }
+  const chip = run ? `<span class="person">${runFace(run)}<span title="${esc(runWhere(run))}">${name}</span>${take}</span>` : ''
+  const give = again ? `<button class="person-add" type="button" ${run.bot ? `data-action="bots-give" data-value="${esc(run.bot.id)}"` : 'data-action="agents-give"'} data-id="${esc(todo.id)}" title="${run.bot ? 'It starts on it again, in a new chat' : 'An agent starts on it when one is free, in its own copy of the project'}">+ ${name} again</button>` : ''
+  const pick = !run || again ? menuHtml(HAND_MENU, 'Give to a bot or agent', open ? handItems() : [], '', open, active, 'person-pick', 'Give to a bot or agent', '', 'Bots start within about a minute; agents when one is free') : ''
+  return { chip, give: give + pick + sure }
 }
 
 /** The menu on a card that gives it to an agent or a bot: its name carries the to-do. */
 export const giveMenu = (id: string): string => `give:${id}`
+/** The same menu in the details. */
+export const HAND_MENU = 'hand'
+export const handItems = (): MenuItem[] => botsFirst(giveItems())
+const botsFirst = (items: MenuItem[]): MenuItem[] => items.sort((a, b) => Number(a.value.startsWith('agent:')) - Number(b.value.startsWith('agent:')))
 /** What the menu offers: the agent set for the board first, then the others, then the bots. */
 export function giveItems(): MenuItem[] {
   const agents = agentItems().sort((a, b) => Number(b.value === pilot.agent) - Number(a.value === pilot.agent))
   return [
     ...agents.map((a) => ({ value: `agent:${a.value}`, label: a.label, group: 'Agents', mark: agentIcon(a.value), title: 'Starts when an agent is free, in its own copy of the project' })),
-    ...bots.map((b) => ({ value: `bot:${b.id}`, label: b.name, group: 'Your bots', mark: BOT_ICON, ...(b.server ? { hint: b.server } : {}), title: `Starts within about a minute, in a new chat${b.server ? ` on ${b.server}` : ''}` })),
+    ...bots.map((b) => ({ value: `bot:${b.id}`, label: b.name, group: 'Your bots', mark: botIcon(b.id), ...(b.server ? { hint: b.server } : {}), title: `Starts within about a minute, in a new chat${b.server ? ` on ${b.server}` : ''}` })),
     ...(captainBots?.there === false ? [{ value: 'get-bots', label: 'Make a bot with Captain Bots', group: bots.length ? 'Your bots' : 'Bots', mark: OPEN_ICON }] : [])
   ]
 }
+/** People as menu rows; `value` leads with `person:`. */
+const personRows = (list: readonly Person[], people: People, key: string): MenuItem[] =>
+  list
+    .filter((p) => atKey(p.login).includes(key) || atKey(p.name).includes(key) || (isMe(people, p.login) && 'me'.startsWith(key)))
+    .map((p) => ({ value: `person:${p.login}`, label: p.name, group: 'People', mark: `<span class="who${isMe(people, p.login) ? ' is-me' : ''}">${esc(initials(p.name))}</span>`, ...(isMe(people, p.login) ? { hint: 'You' } : p.login === p.name ? {} : { hint: p.login }) }))
+const someoneNew = (typed: string, divider: boolean): MenuItem => ({ value: `new:${typed}`, label: `Someone new: ${typed}`, divider, mark: `<span class="who">${esc(initials(typed))}</span>` })
+
+/** The People field's menu in the details: who is not on the to-do yet. */
+export function personItems(typed: string, people: People, todos: readonly Todo[], todo: Todo): MenuItem[] {
+  const key = atKey(typed)
+  const items = personRows(peopleToAdd(people, todos, todo), people, key).map(({ group: _, ...i }) => i)
+  const known = key === 'me' || everyone(people, todos).some((p) => atKey(p.login) === key || atKey(p.name) === key)
+  return key && !known && !typed.includes(',') ? [...items, someoneNew(typed.trim(), items.length > 0)] : items
+}
+
 /** The menu of Add a to-do after an `@`: people, then the agents and bots, which start on it once it is added. */
 export function whoItems(typed: string, people: People, todos: readonly Todo[]): MenuItem[] {
   const key = atKey(typed)
-  const fits = (...names: string[]): boolean => names.some((n) => atKey(n).includes(key))
   const all = everyone(people, todos)
-  const workers = giveItems().filter((i) => i.value !== 'get-bots').sort((a, b) => Number(b.value.startsWith('bot:')) - Number(a.value.startsWith('bot:')))
+  const workers = handItems().filter((i) => i.value !== 'get-bots')
   const items: MenuItem[] = [
-    ...all
-      .filter((p) => fits(p.login, p.name) || (isMe(people, p.login) && 'me'.startsWith(key)))
-      .map((p) => ({ value: `person:${p.login}`, label: p.name, group: 'People', mark: `<span class="who${isMe(people, p.login) ? ' is-me' : ''}">${esc(initials(p.name))}</span>`, ...(isMe(people, p.login) ? { hint: 'You' } : p.login === p.name ? {} : { hint: p.login }) })),
+    ...personRows(all, people, key),
     ...workers
-      .filter((i) => fits(i.label))
+      .filter((i) => atKey(i.label).includes(key))
       .map((i) => ({ ...i, group: i.value.startsWith('bot:') ? 'Your bots: start once it is added' : 'Agents: start once it is added' }))
   ]
   const known = key === 'me' || [...all.flatMap((p) => [p.login, p.name]), ...workers.map((i) => i.label)].some((n) => atKey(n) === key)
-  return key && !known ? [...items, { value: `new:${typed}`, label: `Someone new: ${typed}`, divider: items.length > 0, mark: `<span class="who">${esc(initials(typed))}</span>` }] : items
+  return key && !known ? [...items, someoneNew(typed, items.length > 0)] : items
 }
 
 /** On a card: the menu that gives it to someone, or a button that takes it back while it waits. */
@@ -392,7 +429,7 @@ function giveButton(todo: Todo): string {
   const run = givenTo(todo)
   if (isDone(todo) || (run && isBusy(run))) return ''
   const id = esc(todo.id)
-  if (run?.state === 'asked') return `<button class="card-tool is-given" type="button" data-action="agents-take" data-id="${id}" aria-label="Take it back from ${esc(runName(run))}" title="Take it back from ${esc(runName(run))}">${agentIcon(run.agent)}</button>`
+  if (run?.state === 'asked') return `<button class="card-tool is-given" type="button" data-action="agents-take" data-id="${id}" aria-label="Take it back from ${esc(runName(run))}" title="Take it back from ${esc(runName(run))}">${runIcon(run)}</button>`
   const open = giving?.id === todo.id
   return menuHtml(giveMenu(todo.id), BOT_ICON, open ? giveItems() : [], '', open, open && giving ? giving.active : -1, 'card-give', 'Give it to an agent or a bot', '', 'Give it to an agent or a bot')
 }
@@ -459,7 +496,7 @@ export function crewItems(todos: readonly Todo[], current: CrewFilter): MenuItem
     { value: 'all', label: 'Any agent or bot' },
     { value: 'needs', label: 'Needs you' },
     { value: 'bots', label: 'Any bot', group: 'Bots', mark: BOT_ICON },
-    ...[...named].map(([id, name]) => ({ value: `bot:${id}`, label: name, group: 'Bots', mark: BOT_ICON })),
+    ...[...named].map(([id, name]) => ({ value: `bot:${id}`, label: name, group: 'Bots', mark: botIcon(id) })),
     ...agents.map((a) => ({ value: `agent:${a}`, label: agentName(a), group: 'Agents', mark: agentIcon(a) }))
   ]
   return [{ value: 'any', label: 'All to-dos' }, ...rows.map((r) => ({ ...r, hint: String(count(r.value)) })).filter((r) => r.hint !== '0' || r.value === current)]
@@ -889,6 +926,15 @@ export function scopePickerHtml(todos: readonly Todo[], scope: Scope, open = fal
   return menuHtml('scope', labelHtml, items, FOLLOW_WORKSPACE, open, active, 'scope is-following', ariaLabel, '', 'Follows the open workspace')
 }
 
+export const parsePriority = (v: unknown): PriorityFilter => (v === 'high' || v === 'med' || v === 'low' || v === 'none' ? v : 'any')
+/** The filters a view was left with, and the focus they were for: a new focus starts unfiltered. */
+export type Filters = { scope: string; priority: PriorityFilter; size: SizeFilter; crew: CrewFilter; given: GivenFilter }
+export function parseFilters(value: unknown): Filters {
+  const r = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  const word = (v: unknown): string => (typeof v === 'string' && v ? v : 'any')
+  return { scope: typeof r.scope === 'string' ? r.scope : '', priority: parsePriority(r.priority), size: r.size === 'none' || isSize(r.size) ? r.size : 'any', crew: word(r.crew), given: word(r.given) }
+}
+
 /** Persisted view preferences; `tabLayout` is the large view's own, so switching it leaves the panel alone; `follow`: the focus follows the open workspace over `scope`. */
 export type Ui = { filter: Filter; appearance: 'light' | 'auto'; scope: Scope; follow: boolean; layout: Layout; tabLayout: Layout; agent: Agent; subs: SubsMode; look: Look; icons: Icons; picked: true }
 
@@ -1000,13 +1046,14 @@ export function detailsHtml(todo: Todo, mode: 'panel' | 'board'): string {
   <div class="prop"><span class="prop-name">Priority</span><span class="prop-value chips" id="d-priority" role="radiogroup" aria-label="Priority"></span></div>
   <div class="prop"><span class="prop-name">Size</span><span class="prop-value chips" id="d-size" role="radiogroup" aria-label="Size"></span></div>
   <div class="prop"><span class="prop-name">Project</span><span class="prop-value project-edit"><span id="d-project-dot"></span><input id="d-project" class="tag-add project-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-label="Project" placeholder="Add to a project" maxlength="60" /><span id="d-project-menu" class="project-menu"></span></span></div>
-  <div class="prop prop-top"><span class="prop-name">People</span><span class="prop-value people-edit"><span id="d-people" class="people"></span><input id="d-person-add" class="tag-add" aria-label="Give it to someone" placeholder="Add a name or login" maxlength="60" autocomplete="off" spellcheck="false" /></span></div>
+  <div class="prop prop-top"><span class="prop-name">People</span><span class="prop-value people-edit"><span id="d-people" class="people"></span><label class="person-pick"><input id="d-person-add" class="tag-add" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="Add a person" placeholder="Add a person" maxlength="60" autocomplete="off" spellcheck="false" />${CHEVRON_ICON}<span id="d-person-menu" class="pick-menu"></span></label></span></div>
+  <div class="prop prop-top" id="d-bots-row"><span class="prop-name">Bots</span><span class="prop-value people-edit" id="d-bots"></span></div>
   <div class="prop prop-top" id="d-issue-row" hidden><span class="prop-name">Issue</span><span class="prop-value issue-edit" id="d-issue"></span></div>
   <div class="prop" id="d-parent-row"><span class="prop-name">Parent</span><span class="prop-value parent-edit"><span id="d-parent" class="parent-value"></span><input id="d-parent-find" class="tag-add parent-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-label="Make sub-issue of" placeholder="Make sub-issue of…" maxlength="60" /><span id="d-parent-menu" class="project-menu"></span></span></div>
   <div class="prop prop-top"><span class="prop-name">Labels</span><span class="prop-value labels-edit"><span id="d-labels" class="labels"></span><input id="d-tag-add" class="tag-add" aria-label="Add a label" placeholder="Add label" maxlength="40" /></span></div>
   <div id="d-palette"></div>
   <div class="prop prop-top"><span class="prop-name">Links</span><span class="prop-value links-edit"><span id="d-links" class="links"></span><input id="d-link-add" class="tag-add link-add" aria-label="Add a link" placeholder="Paste a link or owner/repo#123" /></span></div>
-  <div class="prop prop-top"><span class="prop-name">Agent</span><div class="prop-value agent-edit" id="d-agent"></div></div>
+  <div class="prop prop-top"><span class="prop-name">Agent</span><div class="prop-value run-edit"><div class="agent-edit" id="d-run"></div><div id="d-answer" class="d-answer" hidden><div id="d-answer-picks" class="answer-picks"></div><textarea id="d-answer-text" class="field reply-text" rows="2" maxlength="8000" placeholder="Write an answer" aria-label="Write an answer to the bot"></textarea><div id="d-answer-actions" class="reply-actions"></div></div><div class="agent-edit" id="d-agent"></div></div></div>
   <div class="prop" id="d-file-row" hidden><span class="prop-name">File</span><span class="prop-value file-edit" id="d-file"></span></div>
   <div id="d-dates"></div>
 </div>
@@ -1219,7 +1266,7 @@ export function agentSettingsHtml(c: Computers, menu: { name: string; active: nu
     menuHtml(name, esc(items.find((i) => i.value === current)?.label ?? label), items, current, menu?.name === name, menu?.name === name ? menu.active : -1, 'pilot-pick', label)
   const row = (name: string, hint: string, control: string): string =>
     `<div class="setting"><span class="setting-text"><span class="setting-name">${name}</span><span class="setting-hint">${hint}</span></span>${control}</div>`
-  return `<p class="info-text">Give a to-do to an agent or a bot with ${BOT_ICON} on its card, or under People in its details. For an agent it waits in Ready until one is free, then the agent works in its own copy of the project. It is told not to merge or publish. A bot starts within about a minute, in a chat of its own.</p>
+  return `<p class="info-text">Give a to-do to an agent or a bot with ${BOT_ICON} on its card, or under Bots in its details. For an agent it waits in Ready until one is free, then the agent works in its own copy of the project. It is told not to merge or publish. A bot starts within about a minute, in a chat of its own.</p>
   <div class="setting"><span class="setting-text"><span class="setting-name" id="s-agents">Start agents</span><span class="setting-hint">${esc(pilot.paused ? (pilot.why ?? 'Paused. To-dos wait in line.') : 'Off pauses the line; those at work carry on.')}</span></span><button class="switch" type="button" role="switch" aria-checked="${!pilot.paused}" aria-labelledby="s-agents" data-action="agents-pause" data-value="${pilot.paused ? 'off' : 'on'}"><span class="switch-knob"></span></button></div>
   ${row('Start on', 'It has to be awake, with Orca open.', pick('pilot-runner', 'Choose a computer', runnerItems(c), pilot.runner))}
   ${row('Agent', 'The one each to-do gets.', pick('pilot-agent', agentName(pilot.agent), agentItems(), pilot.agent))}
@@ -1877,7 +1924,6 @@ export type AgentPanel = {
   sending: boolean
   note: SendNote | null
   copied: Copied
-  report?: ReportTo
 }
 
 export const workspaceItems = (workspaces: readonly WorkspaceOption[]): MenuItem[] =>
@@ -1958,5 +2004,5 @@ export function detailsAgentHtml(todo: Todo, p: AgentPanel, now: number): string
     ? `<p class="send-note${p.note.error ? ' is-error' : ''}${p.note.leaving ? ' is-leaving' : ''}" role="status">${esc(p.note.text)}</p>`
     : ''
   const unavailable = p.workspaces?.length === 0 ? '<p class="agent-empty">Start and Send need a workspace Orca can list. You can still copy the to-do.</p>' : ''
-  return `${runHtml(todo, p.report)}${sessions}${start}<div class="agent-actions">${startButton}${link}</div>${unavailable}<div class="agent-handoff">${send}${copy}</div>${note}`
+  return `${sessions}${start}<div class="agent-actions">${startButton}${link}</div>${unavailable}<div class="agent-handoff">${send}${copy}</div>${note}`
 }

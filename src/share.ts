@@ -1,6 +1,7 @@
 // The board on more than one computer, pure side. Each computer writes one file in a shared folder and reads the
 // others', so two never write the same file. The newest change of each thing wins, and a deletion is a change.
 import type { JsonValue } from 'orca'
+import { parseFaces, type Faces } from './projects'
 
 /** Storage key of `Share`; absent while off. */
 export const SHARE_KEY = 'share'
@@ -20,7 +21,8 @@ export type SharedWorkspace = { id: string; name: string; branch: string | null;
 /** `at`: when it changed; `value` null: deleted. */
 export type Rec = { at: number; value: JsonValue }
 export type Records = Map<string, Rec>
-export type ShareFile = Peer & { workspaces: SharedWorkspace[]; records: Records }
+/** `faces`: the pictures of its bots. */
+export type ShareFile = Peer & { workspaces: SharedWorkspace[]; faces?: Faces; records: Records }
 /** `hash` is empty for a deleted thing. */
 export type Seen = Map<string, { at: number; hash: string }>
 
@@ -114,7 +116,7 @@ export function parseShareFile(text: string): ShareFile | null {
   const workspaces = (Array.isArray(r.workspaces) ? r.workspaces : []).flatMap((w: unknown): SharedWorkspace[] =>
     isRecord(w) && str(w.id) && str(w.name) ? [{ id: str(w.id), name: str(w.name), branch: str(w.branch) || null, project: str(w.project) || null }] : []
   )
-  return { id: str(r.id), name: str(r.name) || 'Another computer', at: num(r.at), workspaces, records }
+  return { id: str(r.id), name: str(r.name) || 'Another computer', at: num(r.at), workspaces, faces: parseFaces(r.faces), records }
 }
 
 export function parseShare(value: unknown): Share | null {

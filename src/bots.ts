@@ -92,6 +92,14 @@ export async function readBot(bot: BotRef): Promise<BotWork> {
   return { runs: rows(runs.runs), chats: rows(chats.chats), items: rows(items.items) }
 }
 
+/** Says something in the bot's chat, as its owner's answer; a busy chat reads it next. */
+export const tellBot = (bot: BotRef, chat: string, words: string): Promise<unknown> => askOn(bot.server, 'agent', 'send', `orca_session_id:${chat}`, `Your owner answered from the Captain Kanban board:\n\n${words}`)
+
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+/** When the chat last asked something or ended a turn: an answer covers all up to then. */
+export const saidAt = (work: BotWork, chat: string): number =>
+  Math.max(0, ...work.chats.filter((c) => c.id === chat).map((c) => num(row(c.lastTurn).at)), ...work.items.filter((i) => row(i.chat).id === chat).map((i) => num(row(row(i.question).asked).at)))
+
 /** What changed about a run given to a bot; `now` and `run.at` tell a slow start from none. */
 export function judgeBot(run: Run, todo: Pick<Todo, 'ref' | 'title'>, work: BotWork, now: number): Partial<Run> {
   const ran = work.runs.find((r) => r.automationId === run.task)
@@ -99,24 +107,32 @@ export function judgeBot(run: Run, todo: Pick<Todo, 'ref' | 'title'>, work: BotW
   const chat = run.chat ?? text(ran?.chatSessionId) ?? chatFor(todo, work, run.at)
   const found = work.chats.find((c) => c.id === chat)
   const turn = row(found?.lastTurn)
-  const item = chat ? work.items.find((i) => i.status === 'needs_you' && row(i.chat).id === chat) : undefined
+  // What was answered from the board stands answered, also before the bot has noted it.
+  const old = (at: unknown): boolean => run.answered > 0 && num(at) <= run.answered
+  const item = chat ? work.items.find((i) => i.status === 'needs_you' && row(i.chat).id === chat && !old(row(row(i.question).asked).at)) : undefined
   if (item) {
     const question = row(item.question)
-    const decision = rows(question.decisions)[0]
-    const options = rows(decision?.replies).flatMap((r) => text(r.label) ?? [])
-    return { chat, state: 'waiting', asks: true, note: null, report: [text(decision?.question) ?? text(question.text) ?? 'It has a question for you.', options.map((o) => `- ${o}`).join('\n')].filter(Boolean).join('\n\n').slice(0, REPORT_MAX) }
+    const decisions = rows(question.decisions)
+    const choices = decisions.length === 1 ? rows(decisions[0].replies).flatMap((r) => text(r.label) ?? []) : []
+    const pictures = rows(question.images).length
+    // Led by what it asks, then all it wrote; the answers it offers are added when its own words leave them out.
+    const full = text(question.text)
+    const first = text(decisions[0]?.question)
+    const offers = decisions.map((d, i) => [i ? text(d.question) : null, rows(d.replies).map((r) => `- ${[text(r.label), text(r.detail)].filter(Boolean).join(': ')}`).join('\n')].filter(Boolean).join('\n\n'))
+    const report = [first && !full?.startsWith(first) ? `**${first}**` : null, full ?? (first ? null : 'It has a question for you.'), first && full?.includes(first) ? null : offers.join('\n\n'), pictures ? `${pictures === 1 ? 'A picture is' : `${pictures} pictures are`} in its chat.` : null]
+    return { chat, state: 'waiting', asks: true, note: null, choices, report: report.filter(Boolean).join('\n\n').slice(0, REPORT_MAX) }
   }
   // It ended its turn, but a worker it started is still at it.
   const helped = chat !== null && work.items.some((i) => row(i.chat).id === chat && rows(i.links).some((l) => l.kind === 'dispatch' && l.state === 'working'))
-  if (found && turn.state === 'settled' && !helped) {
+  if (found && turn.state === 'settled' && !helped && !old(turn.at)) {
     const full = text(row(ran?.outputSnapshot).content)
     const last = text(found.lastSaid)
     const flat = (s: string): string => s.replace(/\s+/g, ' ')
     // The chat's text is shortened; the run has all of it, but only for the first answer.
     const said = full && (!last || flat(full).startsWith(flat(last).replace(/…$/, '').slice(0, 60))) ? full : (last ?? full)
     const ok = turn.outcome === 'success'
-    return { chat, state: ok ? 'done' : 'stopped', asks: false, report: said?.slice(0, REPORT_MAX) ?? null, note: ok ? null : 'It stopped before it finished.' }
+    return { chat, state: ok ? 'done' : 'stopped', asks: false, report: said?.slice(0, REPORT_MAX) ?? null, note: ok ? null : 'It stopped before it finished.', choices: [] }
   }
-  if (found || chat || ran) return { chat, state: 'working', asks: false, report: null, note: null }
+  if (found || chat || ran) return { chat, state: 'working', asks: false, report: null, note: null, choices: [] }
   return now - run.at > START_MS ? { state: 'failed', note: 'Orca did not start it within 10 minutes. Is the bot paused?' } : {}
 }

@@ -3,7 +3,8 @@ declare module 'node:fs/promises' {
   export const constants: { R_OK: number; W_OK: number; X_OK: number }
   export function access(path: string, mode: number): Promise<void>
   export function readFile(path: string | URL, encoding: 'utf8'): Promise<string>
-  export function writeFile(path: string, data: string): Promise<void>
+  export function readFile(path: string): Promise<Buffer>
+  export function writeFile(path: string, data: string | Uint8Array): Promise<void>
   export function appendFile(path: string, data: string): Promise<void>
   export function mkdir(path: string, options: { recursive: true }): Promise<string | undefined>
   export function mkdir(path: string): Promise<undefined>
@@ -15,6 +16,23 @@ declare module 'node:fs/promises' {
   export function rename(from: string, to: string): Promise<void>
   export function rm(path: string, options?: { force?: boolean; recursive?: boolean }): Promise<void>
   export function stat(path: string): Promise<{ isDirectory(): boolean; isFile(): boolean; size: number; mtimeMs: number }>
+}
+
+declare module 'node:zlib' {
+  export function inflateSync(data: Uint8Array, options: { maxOutputLength: number }): Buffer
+  export function deflateSync(data: Uint8Array, options: { level: number }): Buffer
+}
+
+interface Buffer extends Uint8Array {
+  readUInt32BE(at: number): number
+  writeUInt32BE(value: number, at: number): number
+  subarray(from?: number, to?: number): Buffer
+  toString(encoding?: 'hex' | 'latin1' | 'base64', from?: number, to?: number): string
+}
+declare const Buffer: {
+  alloc(size: number): Buffer
+  concat(parts: readonly Uint8Array[]): Buffer
+  from(text: string, encoding?: 'hex' | 'latin1' | 'base64'): Buffer
 }
 
 declare module 'node:child_process' {

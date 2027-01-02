@@ -279,6 +279,12 @@ svg {
   font-size: 12px;
 }
 
+/* Help, not a failure. */
+.error.is-calm {
+  background: var(--hover);
+  color: var(--text);
+}
+
 /* Inputs */
 
 .composer,
@@ -2435,6 +2441,23 @@ p.run-line {
 .card-end .who.is-agent svg {
   width: 11px;
   height: 11px;
+}
+
+.bot-face {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.who.is-agent:has(.bot-face) {
+  width: 20px;
+  min-width: 0;
+  height: 20px;
+  padding: 0;
+  overflow: hidden;
+  background: none;
 }
 
 svg.brand-mark,
@@ -5179,8 +5202,59 @@ html[data-icons='filled'] .icon-sample:not([data-icons='filled']) .can-fill {
   display: contents;
 }
 
-.people-edit .tag-add {
-  flex: 1 1 130px;
+/* A dashed pill that opens a menu: Add a person, Give to a bot or agent. */
+.person-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+label.person-pick,
+.person-pick > .menu-button {
+  height: 24px;
+  padding: 0 7px 0 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.person-pick > .menu-button {
+  max-width: none;
+}
+
+label.person-pick:is(:hover, :focus-within) {
+  border-style: solid;
+  background: var(--hover);
+}
+
+.person-pick .tag-add {
+  width: 96px;
+  padding: 0;
+}
+
+.person-pick .tag-add:focus {
+  width: 150px;
+}
+
+.person-pick .tag-add::placeholder {
+  color: var(--text-2);
+}
+
+.pick-menu {
+  display: contents;
+}
+
+.person-pick .menu-list {
+  left: -1px;
+  width: max-content;
+  min-width: min(220px, calc(100vw - 118px));
+  max-width: min(280px, calc(100vw - 118px));
+}
+
+.person-pick .menu-mark {
+  width: 20px;
+  margin-right: 6px;
 }
 
 .person,
@@ -6321,6 +6395,88 @@ html[data-look] .card.needs-you {
 .left-on {
   color: var(--text-2);
   font-size: 12px;
+}
+
+.prop-value.run-edit {
+  display: block;
+}
+
+.run-edit > .agent-edit {
+  display: flex;
+}
+
+.d-answer {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.d-answer[hidden],
+.answer-picks:empty {
+  display: none;
+}
+
+.answer-picks,
+.card-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.card-answer {
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.reply-actions .answer-btn,
+.card-answer .answer-btn {
+  margin-top: 0;
+}
+
+.answer-btn:disabled {
+  opacity: 0.45;
+}
+
+.reply-actions:has(.answer-btn) {
+  align-items: center;
+  gap: 12px;
+}
+
+.answer-pick {
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.answer-pick:hover,
+.answer-pick[aria-pressed='true'] {
+  border-color: var(--needs);
+  background: var(--hover);
+}
+
+.chat-btn,
+.run-chip.is-link {
+  cursor: pointer;
+}
+
+.chat-btn svg,
+.run-chip.is-link svg {
+  display: inline-block;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-left: 4px;
+  vertical-align: -1px;
+}
+
+.run-chip.is-link:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .run-hint {

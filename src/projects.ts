@@ -9,6 +9,13 @@ export const LOGO_MAX = 16_000
 export const isLogo = (v: unknown): v is string =>
   typeof v === 'string' && v.length <= LOGO_MAX && /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)
 
+/** The bots' pictures: by the bot's id, a small PNG as a data URL. */
+export type Faces = Record<string, string>
+export function parseFaces(value: unknown): Faces {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  return Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => isLogo(e[1])))
+}
+
 /** `folder`: relative to the linked Orca `repo`, absolute when connected by path without a repo, null for Kanso only. */
 export type Project = { name: string; color: TagColor; repo: string | null; folder: string | null; createdAt: number; logo?: string }
 /** `sync`: the connected folder's last status, null when not connected. */

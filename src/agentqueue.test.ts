@@ -4,7 +4,7 @@ import { landing, parseColumns } from './columns'
 import { parseTodos, type Session, type Status, type Todo } from './model'
 
 const card = (id: string, status: Status = 'ready', order = 0): Todo => ({ id, ref: id.toUpperCase(), title: id, status, order, sessions: [], links: [], description: '', notes: '', tags: [], project: 'Web' }) as unknown as Todo
-const run = (state: Run['state'], more: Partial<Run> = {}): Run => ({ computer: 'studio', computerName: 'Studio', workspaceId: null, workspace: '', branch: null, agent: 'claude', state, note: null, at: 1, auto: true, report: null, asks: false, bot: null, task: null, chat: null, added: [], ...more })
+const run = (state: Run['state'], more: Partial<Run> = {}): Run => ({ computer: 'studio', computerName: 'Studio', workspaceId: null, workspace: '', branch: null, agent: 'claude', state, note: null, at: 1, auto: true, report: null, asks: false, bot: null, task: null, chat: null, choices: [], answered: 0, added: [], ...more })
 
 test('to-dos start in their order, only once asked, and never more than the limit', () => {
   const todos = [card('b', 'ready', 2), card('a', 'ready', 1), card('file', 'ready', 0), card('c', 'ready', 3), card('w', 'doing')]

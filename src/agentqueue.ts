@@ -34,6 +34,9 @@ export type Run = {
   bot: { id: string; name: string; server?: string } | null
   task: string | null
   chat: string | null
+  /** The answers a bot's question offers, and when it asked what was answered from here last, by its computer's clock. */
+  choices: string[]
+  answered: number
   /** Titles of the follow-ups that became to-dos, so one renamed or deleted since is not offered again. */
   added: string[]
 }
@@ -48,6 +51,9 @@ const text = (v: unknown, max = 200): string => (typeof v === 'string' ? v.slice
 export const REPORT_FILE = '.captain-report.md'
 export const REPORT_MAX = 6000
 const ADDED_MAX = 50
+const CHOICES_MAX = 12
+/** The longest answer sent to a bot. */
+export const ANSWER_MAX = 8000
 
 /** What the file says: its first line tells a question from finished work. */
 export function parseReport(file: string): { report: string; asks: boolean } | null {
@@ -168,6 +174,8 @@ export function parseRun(value: unknown): Run | null {
     bot: text(record(r.bot).id) && text(record(r.bot).name) ? { id: text(record(r.bot).id), name: text(record(r.bot).name), ...(text(record(r.bot).server) ? { server: text(record(r.bot).server) } : {}) } : null,
     task: text(r.task) || null,
     chat: text(r.chat) || null,
+    choices: Array.isArray(r.choices) ? r.choices.flatMap((c) => text(c) || []).slice(0, CHOICES_MAX) : [],
+    answered: typeof r.answered === 'number' && Number.isFinite(r.answered) ? r.answered : 0,
     added: Array.isArray(r.added) ? r.added.filter((t): t is string => typeof t === 'string').slice(-ADDED_MAX) : []
   }
 }

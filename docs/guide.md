@@ -24,7 +24,7 @@ A to-do that has no issue yet can become one: in a project with a connected repo
 
 ## People
 
-In a to-do's details, **People** takes a name or a login, and offers the people who can be given that repository's issues. **+ Me** gives it to you. Rows and cards show round marks with initials; yours are filled in. The **People** filter, beside **Priority**, shows what is yours (by name or by the login you are signed in with), what is not yours, what nobody has yet, or one person's.
+In a to-do's details, **Add a person** under **People** lists you and the people who can be given that repository's issues, narrows as you type, and takes a name or login it doesn't know. Rows and cards show round marks with initials; yours are filled in. The **People** filter, beside **Priority**, shows what is yours (by name or by the login you are signed in with), what is not yours, what nobody has yet, or one person's.
 
 ## Your computers
 
@@ -65,7 +65,7 @@ Give a to-do to an agent the way you give it to a person.
 
 1. In **Settings › Agents**, choose the computer where agents start, the agent, and how many work at the same time. The choice holds for every computer that shares the board, and exactly one starts agents.
 2. Give the to-do a project linked to a Git repository in Orca on that computer.
-3. Press the robot on its card and choose the agent; or press **+ Claude** under **People** in its details. It waits in Ready, marked **In line**, in the order of the column.
+3. Press the robot on its card and choose the agent; or open **Give to a bot or agent** under **Bots** in its details. It waits in Ready, marked **In line**, in the order of the column.
 4. When an agent is free it starts in a new workspace with its own branch, and the to-do moves to In progress.
 5. When the agent finishes, the to-do moves to In review and the next one starts. With In review hidden it stays in In progress, marked **Finished**; Settings › Agents can show the column. Agents are told not to push or merge; you look at the branch and decide.
 
@@ -85,13 +85,15 @@ Give a to-do to an agent the way you give it to a person.
 
 ### Giving work to a bot
 
-If you have bots in Orca, they show under **People** in a to-do's details, beside your agent. Press **+** and the bot's name to give it the to-do, or choose it from the robot's menu on the card.
+If you have bots in Orca, they are in **Give to a bot or agent**, under **Bots** in a to-do's details, and in the robot's menu on the card.
 
 - It starts within about a minute, in a new chat of that bot. It does not wait in line, and it does not count towards how many agents work at the same time.
-- The card follows the bot: In progress while it works, **Needs you** with its question, then In review with its answer. **Answer** opens its chat in Orca, on the computer the bot is on.
-- To take it back, press × beside its name. One that has not started yet does not start. One at work may carry on in its chat: **Open its chat** and stop it there.
+- The card follows the bot: In progress while it works, **Needs you** with its question, then In review with its answer. **Answer** opens the to-do: pick one of the bot's choices or write your own, press **Send**, and it goes on in its chat. Once it has finished you can ask for more the same way.
+- **Open the chat**, or the state on its card, shows the chat in Orca. For a bot on another computer, click the bot in Orca's sidebar after it: Orca cannot jump there by itself.
+- To take it back, press × beside its name. One that has not started yet does not start. One at work may carry on in its chat: **Open the chat** and stop it there.
 - It works the way its own personality says, with its own agent and that agent's plan. [Captain Bots](https://github.com/AIShipCaptains/captain-bots) helps you write that personality.
-- Bots that are not paused are listed, those on computers this Orca is paired with too, with the computer's name. Their chat opens in the Orca of their own computer.
+- Bots that are not paused are listed, those on computers this Orca is paired with too, with the computer's name.
+- A bot shows its picture from Orca. For one on another computer, that needs syncing between the two; without it you see a robot.
 
 ### Starting one by hand
 

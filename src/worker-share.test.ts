@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import type { JsonValue } from 'orca'
 import { afterEach, assert, mockHost, mountWorker, test, type MockHost, type TestWorker } from 'orca/testing'
+import { place } from './faces'
 import { tools, type Ran } from './issuetools'
 import type { Todo } from './model'
 import type { Project } from './projects'
@@ -201,4 +202,28 @@ test('a computer that stops sharing and starts again is still one computer', asy
   })
   assert.equal((await readdir(`${root}/shared`)).length, 1)
   assert.equal((await todosOf(studio)).length, 1)
+})
+
+test('a bot’s picture goes along to the other computer, and goes away with the bot', async () => {
+  await make()
+  const was = place.root
+  const [studio, laptop] = [computer(), computer()]
+  const seen = async (): Promise<unknown> => {
+    let out: unknown
+    await at(laptop, async (w) => (out = await w.request('bots.faces')))
+    return Object.keys((out as { faces: Record<string, string> }).faces)
+  }
+  try {
+    place.root = `${root}/bots`
+    await mkdir(`${root}/bots/ada`, { recursive: true })
+    await writeFile(`${root}/bots/ada/bot.json`, JSON.stringify({ id: 'b1', avatar: 'upload:1' }))
+    await writeFile(`${root}/bots/ada/avatar.png`, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAE0lEQVR4nGP4z8DwH4QZwAQQAABCzwX7egQgQwAAAABJRU5ErkJggg==', 'base64'))
+    await at(studio)
+    place.root = `${root}/none`
+    assert.deepEqual(await seen(), ['b1'])
+    await at(studio)
+    assert.deepEqual(await seen(), [])
+  } finally {
+    place.root = was
+  }
 })

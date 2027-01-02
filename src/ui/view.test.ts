@@ -6,6 +6,7 @@ import { TAG_COLORS, tagColor, type Session, type Status, type Todo } from '../m
 import type { FileTodo } from '../todofile'
 import { linkIcon } from './links'
 import { matchesGiven } from '../people'
+import { detailsPeopleHtml } from './setup'
 import {
   ago,
   boardHtml,
@@ -40,6 +41,10 @@ import {
   scopePickerHtml,
   FOLLOW_WORKSPACE,
   parseUi,
+  parseFilters,
+  answerActionsHtml,
+  answerPicksHtml,
+  canAnswer,
   pickScope,
   projectActions,
   connectAgentItems,
@@ -81,6 +86,7 @@ import {
   setBots,
   agentsBarHtml,
   givenItems,
+  personItems,
   givenMenuHtml,
   peek,
   runHtml,
@@ -520,7 +526,7 @@ test('the newest session shows as a chip that opens it, inside the row title and
 
 test('details: the Agent section lists sessions with Open and unlink, then Start and Link menus', () => {
   const t = todo({ id: 'a', sessions: [session({ at: 0 }), session({ terminalId: null, sessionId: 's2', state: 'waiting', agent: 'codex', branch: null })] })
-  assert.match(detailsHtml(t, 'panel'), /<span class="prop-name">Agent<\/span><div class="prop-value agent-edit" id="d-agent"><\/div>/)
+  assert.match(detailsHtml(t, 'panel'), /<span class="prop-name">Agent<\/span><div class="prop-value run-edit"><div class="agent-edit" id="d-run"><\/div>[^]*<div class="agent-edit" id="d-agent"><\/div>/)
   const html = detailsAgentHtml(t, panel({}), 5 * 60_000)
   assert.deepEqual(actions(html), ['session-open', 'session-unlink', 'session-open', 'session-unlink', 'menu', 'menu', 'session-start', 'menu', 'menu', 'copy-handoff'])
   assert.match(html, /agent-dot is-working.*Claude<\/span><span class="session-state">Working<\/span><\/span><span class="session-sub">web · feat\/login · 5m ago</)
@@ -1349,8 +1355,9 @@ test('bots: offered beside the agent in the details, and named on what they were
   try {
     setBots([{ id: 'b1', name: 'Ada <b>' }, { id: 'b2', name: 'Mo' }])
     setAgents(pilot, {})
-    const { give } = agentPersonHtml(todo({ id: 'a' }))
-    assert.match(give, /data-action="agents-give"[^]*\+ Claude<[^]*data-action="bots-give" data-id="a" data-value="b1"[^]*\+ Ada &lt;b&gt;</)
+    const { give } = agentPersonHtml(todo({ id: 'a' }), true)
+    assert.match(give, /data-value="hand"[^]*Your bots<[^]*data-value="bot:b1"[^]*Ada &lt;b&gt;<[^]*Agents<[^]*data-value="agent:claude"/)
+    assert.ok(!agentPersonHtml(todo({ id: 'a' })).give.includes('menu-pick'))
     assert.ok(!give.includes('<b>'))
     setAgents(pilot, given('working'))
     assert.match(agentPersonHtml(todo({ id: 'a' })).chip, /Ada &lt;b&gt;/)
@@ -1358,11 +1365,46 @@ test('bots: offered beside the agent in the details, and named on what they were
     setAgents(pilot, given('waiting', { asks: true, report: 'Which one?' }))
     assert.match(runHtml(todo({ id: 'a' })), /Which one\?[^]*data-action="run-open" data-id="a"[^>]*>Answer Ada &lt;b&gt;</)
     setAgents(pilot, given('done', { report: 'Done.' }))
-    assert.match(agentPersonHtml(todo({ id: 'a' })).give, /data-action="bots-give" data-value="b1" data-id="a"[^>]*>\+ Ada &lt;b&gt; again<[^]*\+ Mo</)
+    assert.match(agentPersonHtml(todo({ id: 'a' })).give, /data-action="bots-give" data-value="b1" data-id="a"[^>]*>\+ Ada &lt;b&gt; again<[^]*data-value="hand"/)
   } finally {
     setBots([])
     setAgents(parsePilot(null), {})
   }
+})
+
+test('filters: stored ones come back, and anything odd means no filter', () => {
+  const left = { scope: 'project:Web', priority: 'high' as const, size: 'm' as const, crew: 'bots', given: 'others' }
+  assert.deepEqual(parseFilters(JSON.parse(JSON.stringify(left))), left)
+  assert.deepEqual(parseFilters({ priority: 'huge', size: 9, crew: '', given: null }), { scope: '', priority: 'any', size: 'any', crew: 'any', given: 'any' })
+})
+
+test('a bot with a chat is answered in the details, with a link to the chat on the card', () => {
+  const run = (state: string, more = {}) => parseRuns({ a: { state, agent: 'bot', auto: false, chat: 'c1', bot: { id: 'b1', name: 'Ada' }, ...more } })
+  const card = () => boardHtml([todo({ id: 'a' })], '', 'any', {})
+  try {
+    setAgents(parsePilot(null), run('working'))
+    assert.match(card(), /class="run-chip is-link" data-action="run-open" data-id="a"/)
+    assert.equal(canAnswer(todo({ id: 'a' })), false)
+    setAgents(parsePilot(null), run('waiting', { asks: true, report: 'Which?', choices: ['A <b>', 'B'] }))
+    assert.match(card(), /data-action="answer" data-id="a">Answer Ada<[^]*data-action="run-open"/)
+    assert.equal(canAnswer(todo({ id: 'a' })), true)
+    assert.equal(canAnswer(todo({ id: 'a', status: 'done' })), false)
+    assert.match(answerPicksHtml(todo({ id: 'a' }), 'B'), /data-value="A &lt;b&gt;" aria-pressed="false"[^]*data-value="B" aria-pressed="true"/)
+    assert.match(answerActionsHtml(todo({ id: 'a' }), ' ', false), /answer-send" data-id="a" disabled>Send to Ada/)
+  } finally {
+    setAgents(parsePilot(null), {})
+  }
+})
+
+test('people menu: who is not on it yet, narrowed by what is typed, or someone new', () => {
+  const people = { me: 'Ana Silva', logins: ['ana'], list: [{ login: 'bea', name: 'Bea <b>' }, { login: 'cy', name: 'Cy' }] }
+  const rows = (typed: string, assignees: string[] = []) => personItems(typed, people, [], todo({ id: 'a', assignees })).map((i) => i.value)
+  assert.deepEqual(rows(''), ['person:ana', 'person:bea', 'person:cy'])
+  assert.deepEqual(rows('', ['bea', 'ana']), ['person:cy'])
+  assert.deepEqual(rows('me'), ['person:ana'])
+  assert.deepEqual(rows('Dora'), ['new:Dora'])
+  assert.deepEqual(rows('bea', ['bea']), [], 'already on it')
+  assert.ok(!detailsPeopleHtml(todo({ id: 'a', assignees: ['bea'] }), people).includes('<b>'))
 })
 
 test('bots: one at work can be taken back after a question, also when its name was lost', () => {

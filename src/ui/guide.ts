@@ -120,7 +120,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
       'The issues button in the header connects a GitHub or GitLab repository. Its open issues become to-dos, and changes there show here within about half a minute.',
       'What you change here stays; what you leave alone follows the issue. An issue closed there is ticked here. Its comments show in the details.',
       'Nothing changes on GitHub or GitLab until you click in the details and confirm: close or reopen the issue, send its people, post a comment, or make a to-do an issue.',
-      'Under **People** in the details, give a to-do to yourself or anyone else. The **People** filter shows yours, everyone else’s, what nobody has yet, or one person’s.'
+      'Under **People** in the details, **Add a person** gives a to-do to yourself or anyone else. The **People** filter shows yours, everyone else’s, what nobody has yet, or one person’s.'
     ]
   },
   {
@@ -150,8 +150,8 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     items: [
       '**Start** opens an agent in a workspace with the to-do as its prompt.',
       'It can also start on another computer that shares your board; that one’s workspaces are in the same list.',
-      'The robot on a card, or **+ Claude** under People, gives the to-do to an agent. It waits in Ready until one is free, a few at a time; **Settings › Agents** says where and how many. They are told not to push or merge.',
-      'Your Orca bots are under People too. One you give a to-do starts at once, and its question or answer shows on the card.',
+      'The robot on a card, or **Bots** in its details, gives the to-do to an agent. It waits in Ready until one is free, a few at a time; **Settings › Agents** says where and how many. They are told not to push or merge.',
+      'Your Orca bots are in the same menus. One you give a to-do starts at once, and its question or answer shows on the card.',
       '**Link a past session** ties in one you already ran.',
       '**Send to session** pastes the to-do into a running agent’s prompt. An agent in another workspace is shown first.',
       '**Copy for agent** copies the same hand-off for anywhere else.',

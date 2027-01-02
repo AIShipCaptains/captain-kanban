@@ -5,12 +5,13 @@ import { mkdir, readdir, stat } from 'node:fs/promises'
 import { homedir, hostname, platform } from 'node:os'
 import { parsePilot, parseRun, parseRuns, PILOT_KEY, RUNS_KEY } from './agentqueue'
 import { COLUMNS_KEY, parseColumns } from './columns'
+import { ownFaces } from './faces'
 import { fileStamp, readText, writeAtomic } from './filesync'
 import { itemsKey, parseItems, parseSources, remoteKey, SOURCES_KEY, type IssueItems, type IssueSource } from './issues'
 import { parseTagColors, parseTodos, TAG_COLORS_KEY, type Todo } from './model'
 import { LINKS_KEY, parseLinks, readLinks } from './linkbook'
 import { NOTES_KEY, parseNotes, readNotes } from './notes'
-import { absoluteFolder, isConnected, parseProjects, PROJECTS_KEY, type Project } from './projects'
+import { absoluteFolder, isConnected, parseProjects, PROJECTS_KEY, type Faces, type Project } from './projects'
 import { parseRefState, REFS_KEY, type RefState } from './refs'
 import {
   collect,
@@ -40,6 +41,7 @@ import { readChunked, writeChunked } from './store'
 
 const LOOK_MS = 3000
 const SOON_MS = 400
+const FACES_MS = 30_000
 
 type Context = {
   orca: OrcaWorkerApi
@@ -261,6 +263,8 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
   let fresh = true
   let dirty = true
   let rows: SharedWorkspace[] = []
+  let faces: Faces = {}
+  let facesAt = -FACES_MS
 
   const listWorkspaces = async (): Promise<SharedWorkspace[]> => {
     const list = await orca.host.call('workspace.list').catch(() => null)
@@ -292,8 +296,11 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
     const changed = others.filter((n) => stamps.get(n) !== now.get(n))
     const left = [...stamps.keys()].some((n) => n !== own && !now.has(n))
     const list = await listWorkspaces()
-    const moved = stable(list) !== stable(rows)
+    const pictures = Date.now() - facesAt < FACES_MS ? faces : await ownFaces()
+    if (pictures !== faces) facesAt = Date.now()
+    const moved = stable(list) !== stable(rows) || stable(pictures) !== stable(faces)
     rows = list
+    faces = pictures
     if (!fresh && !dirty && !changed.length && !left && !moved && now.has(own)) return
 
     const read = new Map(peers.map((p) => [fileName(p.id), p]))
@@ -325,7 +332,7 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
       seen = collect(local, seen, Date.now())
     }
     if (!seenBefore || stable(seenToList(seen)) !== stable(seenToList(seenBefore))) await writeChunked(orca.storage, SEEN_KEY, seenToList(seen))
-    const content = { id: share.id, name: share.name, workspaces: rows, records: recordsOf(local, seen) }
+    const content = { id: share.id, name: share.name, workspaces: rows, faces, records: recordsOf(local, seen) }
     const text = fileText({ ...content, at: 0 })
     if (text !== written || !now.has(own)) {
       await writeAtomic(`${share.folder}/${own}`, fileText({ ...content, at: Date.now() }))
@@ -417,6 +424,7 @@ export function shareWork({ orca, handle, serial, load, save, loadProjects, flus
   }
   const computerName = (): string => hostname().replace(/\.(local|lan|home)$/i, '').replace(/-/g, ' ') || 'This computer'
 
+  handle('bots.faces', async () => ({ faces: Object.assign({}, ...peers.map((p) => p.faces), await ownFaces()) as Faces }))
   handle('share.status', async () => {
     const share = await loadShare()
     return { share: share && { name: share.name, folder: share.folder }, state: await orca.storage.get(SHARE_STATE_KEY), places: share ? [] : await places(), name: share?.name ?? computerName() }

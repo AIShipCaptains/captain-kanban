@@ -67,7 +67,8 @@ test('a to-do given to a bot follows it: in progress, its question, its answer',
   await until('the card moved', async () => (await statusOf(w, id)) === 'doing')
   Object.assign(answers, { 'bot chats': chat('settled', 'I asked you.'), 'bot item list': { items: [{ status: 'needs_you', chat: { id: 'c1' }, question: { text: 'x', decisions: [{ question: 'Long or short?', replies: [{ label: 'Long' }, { label: 'Short' }] }] } }] } })
   await until('it needs you', () => runOf(w, id)?.state === 'waiting')
-  assert.equal(runOf(w, id)?.report, 'Long or short?\n\n- Long\n- Short')
+  assert.equal(runOf(w, id)?.report, '**Long or short?**\n\nx\n\n- Long\n- Short')
+  assert.deepEqual(runOf(w, id)?.choices, ['Long', 'Short'])
   assert.equal(await statusOf(w, id), 'doing')
   Object.assign(answers, { 'automations runs': { runs: [] }, 'bot chats': chat('settled', 'Written.'), 'bot item list': { items: [] } })
   await until('it is done', () => runOf(w, id)?.state === 'done')
@@ -85,7 +86,7 @@ test('a bot on a paired computer is asked there, and its computer is found again
   await until('it works', () => runOf(w, id)?.state === 'working')
   const about = asked.filter((a) => a[0] === 'automations' || a.includes('b2'))
   assert.ok(about.length >= 4 && about.every((a) => a[a.indexOf('--environment') + 1] === 'Studio'))
-  await assert.rejects(w.request('agents.open', { id }), /open in Orca on Studio/)
+  assert.match(((await w.request('agents.open', { id })) as { note: string }).note, /Click Far in the sidebar/)
   const run = tools.run
   tools.run = async (tool, args, ...rest) => (args.includes('b2') && args.includes('local') ? { ok: false, missing: false, out: JSON.stringify({ ok: false, error: { message: 'No bot named b2' } }), err: '' } : run(tool, args, ...rest))
   try {
@@ -117,6 +118,35 @@ test('a bot deleted in Orca: its card says so once, and is not asked about again
   } finally {
     tools.run = run
   }
+})
+
+test('an answer from the board goes into the bot’s chat, and its old question does not come back', async () => {
+  const w = await start()
+  const { id } = (await w.request('todos.add', { text: 'Draw the logo' })) as Todo
+  await w.request('bots.give', { id, bot: 'b2' })
+  await until('the automation was made', () => runOf(w, id)?.task === 'auto-1')
+  await assert.rejects(w.request('agents.answer', { id, text: 'A' }), /not there yet/)
+  const turn = (at: number, lastSaid: string) => ({ chats: [{ id: 'c1', lastSaid, lastTurn: { state: 'settled', outcome: 'success', at } }] })
+  const item = (at: number, question: string) => ({ items: [{ status: 'needs_you', chat: { id: 'c1' }, question: { asked: { at }, text: `${question}\n- A\n- B`, images: [{}], decisions: [{ question, replies: [{ label: 'A' }, { label: 'B' }] }] } }] })
+  Object.assign(answers, { 'automations runs': { runs: [RAN] }, 'bot chats': turn(120, 'I asked.'), 'bot item list': item(100, 'A or B?'), 'agent send': { accepted: true } })
+  await until('it asks', () => runOf(w, id)?.state === 'waiting')
+  assert.equal(runOf(w, id)?.report, 'A or B?\n- A\n- B\n\nA picture is in its chat.')
+  await assert.rejects(w.request('agents.answer', { id, text: '  ' }), /must be an answer/)
+  await w.request('agents.answer', { id, text: '--json B' })
+  const sent = asked.filter((a) => a[1] === 'send')
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0][2], 'orca_session_id:c1')
+  assert.match(sent[0][3], /^Your owner answered[^]*\n\n--json B$/)
+  assert.deepEqual(sent[0].slice(4, 6), ['--environment', 'Studio'])
+  await new Promise((r) => setTimeout(r, 1200))
+  assert.equal(runOf(w, id)?.state, 'working', 'the old question and turn are answered')
+  answers['bot item list'] = item(200, 'Dark or light?')
+  await until('it asks again', () => runOf(w, id)?.state === 'waiting')
+  Object.assign(answers, { 'bot chats': turn(300, 'Drawn.'), 'bot item list': { items: [] } })
+  await until('it is done', () => runOf(w, id)?.state === 'done')
+  delete answers['agent send']
+  await assert.rejects(w.request('agents.answer', { id, text: 'More' }), /unknown command/)
+  assert.equal(runOf(w, id)?.state, 'done', 'not sent, not said to be')
 })
 
 test('a bot that cannot be started says why, and can be tried again', async () => {
@@ -168,7 +198,7 @@ test('taken back before it started, its start is undone; once at work, its chat 
   assert.ok(!asked.some((a) => a[1] === 'remove'))
 })
 
-test('its chat opens in Orca, only on the computer it is on', async () => {
+test('its chat opens in Orca, from any computer that reaches the bot', async () => {
   const w = await start()
   const id = await given(w)
   await assert.rejects(w.request('agents.open', { id }), /not there yet/)
@@ -178,7 +208,10 @@ test('its chat opens in Orca, only on the computer it is on', async () => {
   assert.deepEqual(asked.find((a) => a[2] === 'open')?.slice(0, 7), ['bot', 'chats', 'open', 'c1', '--bot', 'b1', '--focus'])
   const far = { ...w.host.data().storage, [RUNS_KEY]: { [id]: { ...runOf(w, id), computer: 'far', computerName: 'Studio' } } }
   await w.deactivate()
-  await assert.rejects((await start(far)).request('agents.open', { id }), /works on Studio/)
+  const other = await start(far)
+  await other.request('agents.open', { id })
+  answers['bot list'] = { bots: [] }
+  await assert.rejects(other.request('agents.open', { id }), /works on Studio/)
 })
 
 test('a bot and chat an older version dropped are found again by the chat’s name', async () => {
