@@ -293,9 +293,24 @@ test('what an agent left to do becomes to-dos on a click, or by itself when that
   const read = (await all()).find((t) => t.title === 'Read it #now +API')
   assert.deepEqual([read?.status, read?.project, read?.tags], ['backlog', 'Web', []])
   assert.match(read?.description ?? '', /^Read it #now \+API\. It must be right\.\n\nLeft over from WEB-1 Job 1\.$/)
+  const shipped = (await all()).find((t) => t.title === 'Ship it')!
+  await w.request('todos.update', { id: read!.id, title: 'Have Ana check it' })
+  await w.request('todos.remove', { id: shipped.id })
+  assert.deepEqual(await w.request('agents.followUp', { id: first }), { added: 0 }, 'renamed or deleted, neither comes back')
   await w.request('agents.set', { follow: true })
   await finish(2, '- Ship it\n- Tell people')
   await until('it was added', async () => (await all()).some((t) => t.title === 'Tell people'))
   assert.equal((await all()).filter((t) => t.title === 'Ship it').length, 1)
   await assert.rejects(w.request('agents.followUp', { id: first, index: -1 }), /index/)
+})
+
+test('a follow-up added by an older version is noted at the start, so it can be renamed', async () => {
+  const run = { computer: '', state: 'done', agent: 'claude', auto: true, at: 5, report: 'Done.\n\n## Left\n- Ship it' }
+  const before = await mount(computer())
+  const [job, ship] = [await add(before, 'Job +Web'), await add(before, 'Ship it +Web')]
+  const w = await mount(computer({ storage: { ...before.host.data().storage, [RUNS_KEY]: { [job]: run } } }))
+  await until('it is noted', () => runsOf(w)[job]?.added?.[0] === 'Ship it')
+  assert.equal(runsOf(w)[job].at, 5)
+  await w.request('todos.update', { id: ship, title: 'Release on Friday' })
+  assert.deepEqual(await w.request('agents.followUp', { id: job }), { added: 0 })
 })

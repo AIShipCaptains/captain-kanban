@@ -71,7 +71,7 @@ export const setBoard = (todos: readonly Todo[]): void => void (board = todos)
 /** What the to-do's agent left to do, and whether each is on the board. */
 const leftBy = (todo: Todo): { text: string; on: boolean }[] => {
   const run = runs[todo.id]
-  return run && !run.asks && run.state === 'done' ? followUps(run.report).map((f) => ({ text: f.text, on: isFollowed(board, todo, f) })) : []
+  return run && !run.asks && run.state === 'done' ? followUps(run.report).map((f) => ({ text: f.text, on: isFollowed(board, todo, f, run.added) })) : []
 }
 const shownStatuses = (): Status[] => STATUSES.filter((s) => isShown(columns, s))
 
@@ -298,7 +298,7 @@ function leftHtml(todo: Todo): string {
   if (!left.length) return ''
   const open = left.filter((f) => !f.on).length
   const add = (label: string, more: string, text: string): string => `<button class="link-btn" type="button" data-action="follow-add" data-id="${esc(todo.id)}"${more} aria-label="${esc(label)}">${text}</button>`
-  const rows = left.map((f, i) => `<li><span>${esc(f.text)}</span>${f.on ? '<span class="left-on">On the board</span>' : add(`Add to the board: ${f.text}`, ` data-value="${i}"`, 'Add')}</li>`).join('')
+  const rows = left.map((f, i) => `<li><span>${esc(f.text)}</span>${f.on ? '<span class="left-on">Added</span>' : add(`Add to the board: ${f.text}`, ` data-value="${i}"`, 'Add')}</li>`).join('')
   return `<div class="run-left"><div class="left-head"><b>Left to do</b>${open > 1 ? add(`Add all ${open} to the board`, '', `Add all ${open}`) : ''}</div><ul>${rows}</ul></div>`
 }
 

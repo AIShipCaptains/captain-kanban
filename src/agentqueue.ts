@@ -30,6 +30,8 @@ export type Run = {
   /** What the agent wrote when it last stopped, and whether that is a question. */
   report: string | null
   asks: boolean
+  /** Titles of the follow-ups that became to-dos, so one renamed or deleted since is not offered again. */
+  added: string[]
 }
 export type Runs = Record<string, Run>
 
@@ -41,6 +43,7 @@ const text = (v: unknown, max = 200): string => (typeof v === 'string' ? v.slice
 /** The file an agent leaves its report in, at the top of its own copy of the project. */
 export const REPORT_FILE = '.captain-report.md'
 export const REPORT_MAX = 6000
+const ADDED_MAX = 50
 
 /** What the file says: its first line tells a question from finished work. */
 export function parseReport(file: string): { report: string; asks: boolean } | null {
@@ -112,9 +115,22 @@ export function followUps(report: string | null): FollowUp[] {
     })
 }
 
-/** Whether the board has it already, by its title in the same project. */
-export const isFollowed = (todos: readonly Pick<Todo, 'title' | 'project'>[], from: Pick<Todo, 'project'>, item: FollowUp): boolean =>
+/** Whether it became a to-do already: it was noted in `added`, or the project has one with its title. */
+export const isFollowed = (todos: readonly Pick<Todo, 'title' | 'project'>[], from: Pick<Todo, 'project'>, item: FollowUp, added: readonly string[]): boolean =>
+  added.includes(item.title) ||
   todos.some((t) => t.title.toLowerCase() === item.title.toLowerCase() && (t.project ?? '').toLowerCase() === (from.project ?? '').toLowerCase())
+
+/** `runs` with each follow-up that is on the board noted, while its title still tells; the same object when nothing is new. */
+export function noteFollowed(runs: Runs, todos: readonly Todo[]): Runs {
+  let next = runs
+  for (const [id, run] of Object.entries(runs)) {
+    const from = todos.find((t) => t.id === id)
+    if (!from || !run.report || run.asks) continue
+    const found = followUps(run.report).filter((f) => !run.added.includes(f.title) && isFollowed(todos, from, f, [])).map((f) => f.title)
+    if (found.length) next = { ...next, [id]: { ...run, added: [...run.added, ...new Set(found)].slice(-ADDED_MAX) } }
+  }
+  return next
+}
 
 /** An agent id as Orca names them. */
 export const isAgentId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(v)
@@ -141,7 +157,8 @@ export function parseRun(value: unknown): Run | null {
     at: typeof r.at === 'number' && Number.isFinite(r.at) ? r.at : 0,
     auto: r.auto === true,
     report: text(r.report, REPORT_MAX) || null,
-    asks: r.asks === true
+    asks: r.asks === true,
+    added: Array.isArray(r.added) ? r.added.filter((t): t is string => typeof t === 'string').slice(-ADDED_MAX) : []
   }
 }
 

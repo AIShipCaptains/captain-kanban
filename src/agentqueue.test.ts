@@ -1,10 +1,10 @@
 import { assert, test } from 'orca/testing'
-import { columnPrompt, firstLine, followUps, isFollowed, nextUp, parsePilot, parseReport, parseRuns, reportBody, stateFrom, tidyRuns, workspaceName, type Run } from './agentqueue'
+import { columnPrompt, firstLine, followUps, isFollowed, noteFollowed, nextUp, parsePilot, parseReport, parseRuns, reportBody, stateFrom, tidyRuns, workspaceName, type Run } from './agentqueue'
 import { landing, parseColumns } from './columns'
 import { parseTodos, type Session, type Status, type Todo } from './model'
 
 const card = (id: string, status: Status = 'ready', order = 0): Todo => ({ id, ref: id.toUpperCase(), title: id, status, order, sessions: [], links: [], description: '', notes: '', tags: [], project: 'Web' }) as unknown as Todo
-const run = (state: Run['state'], more: Partial<Run> = {}): Run => ({ computer: 'studio', computerName: 'Studio', workspaceId: null, workspace: '', branch: null, agent: 'claude', state, note: null, at: 1, auto: true, report: null, asks: false, ...more })
+const run = (state: Run['state'], more: Partial<Run> = {}): Run => ({ computer: 'studio', computerName: 'Studio', workspaceId: null, workspace: '', branch: null, agent: 'claude', state, note: null, at: 1, auto: true, report: null, asks: false, added: [], ...more })
 
 test('to-dos start in their order, only once asked, and never more than the limit', () => {
   const todos = [card('b', 'ready', 2), card('a', 'ready', 1), card('file', 'ready', 0), card('c', 'ready', 3), card('w', 'doing')]
@@ -86,6 +86,18 @@ test('what a report left to do is read from its list, under any of the usual hea
 
 test('a follow-up is on the board when its project has that title', () => {
   const item = { title: 'Ship it', text: 'Ship it' }
-  assert.ok(isFollowed([{ title: 'ship it', project: 'web' }], { project: 'Web' }, item))
-  assert.ok(!isFollowed([{ title: 'Ship it', project: 'API' }], { project: 'Web' }, item))
+  assert.ok(isFollowed([{ title: 'ship it', project: 'web' }], { project: 'Web' }, item, []))
+  assert.ok(!isFollowed([{ title: 'Ship it', project: 'API' }], { project: 'Web' }, item, []))
+})
+
+test('a follow-up noted as added stays so once its to-do is renamed or gone', () => {
+  const at = (id: string, title: string): Todo => ({ id, title, project: 'Web' }) as Todo
+  const runs = parseRuns({ a: { state: 'done', agent: 'claude', report: 'Done.\n\n## Left\n- Ship it\n- Tell people' } })
+  const noted = noteFollowed(runs, [at('a', 'Job'), at('b', 'Ship it')])
+  assert.deepEqual(noted.a.added, ['Ship it'])
+  assert.equal(noted.a.at, runs.a.at)
+  assert.equal(noteFollowed(noted, [at('a', 'Job'), at('b', 'Release on Friday')]), noted)
+  assert.ok(isFollowed([], { project: 'Web' }, { title: 'Ship it', text: 'Ship it' }, noted.a.added))
+  assert.deepEqual(parseRuns(JSON.parse(JSON.stringify(noted))).a.added, ['Ship it'])
+  assert.deepEqual(parseRuns({ a: { ...runs.a, added: 'x' } }).a.added, [])
 })

@@ -3,7 +3,7 @@ import { readdir, readFile, rm } from 'node:fs/promises'
 import type { HostResult } from 'orca/host'
 import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { ASK_MS, columnPrompt, firstLine, followUps, isAgentId, isBusy, isFollowed, MAX_CHOICES, needsYou, nextUp, parsePilot, parseReport, parseRuns, PILOT_KEY, REPORT_FILE, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type FollowUp, type Pilot, type Run, type Runs } from './agentqueue'
+import { ASK_MS, columnPrompt, firstLine, followUps, isAgentId, isBusy, isFollowed, MAX_CHOICES, needsYou, nextUp, noteFollowed, parsePilot, parseReport, parseRuns, PILOT_KEY, REPORT_FILE, RUNS_KEY, stateFrom, tidyRuns, workspaceName, type FollowUp, type Pilot, type Run, type Runs } from './agentqueue'
 import { COLUMNS_KEY, landing, type Columns } from './columns'
 import { agentPrompt, isDone, type AgentEvent, type Session, type Status, type Todo } from './model'
 import { tools } from './issuetools'
@@ -195,12 +195,24 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     }
   }
 
+  /** Notes which follow-ups are to-dos, before anyone renames one. The run's own time stays: its agent did nothing. */
+  const noteAdded = (): Promise<void> =>
+    serial(async () => {
+      const runs = await loadRuns()
+      const next = noteFollowed(runs, await load())
+      if (next !== runs) await saveRuns(next)
+    })
+
   /** Makes to-dos of what the agent of `id` left to do: all of it, or the one at `index`. What the board has already is not made twice. */
   const follow = async (id: string, index?: number): Promise<number> => {
     const from = (await load()).find((t) => t.id === id)
-    const all = followUps((await loadRuns())[id]?.report ?? null)
+    const run = (await loadRuns())[id]
+    const all = followUps(run?.report ?? null)
     const wanted = index === undefined ? all : all.slice(index, index + 1)
-    return from && wanted.length ? addAfter(from, (todos) => wanted.filter((item, i) => !isFollowed(todos, from, item) && wanted.findIndex((w) => w.title === item.title) === i)) : 0
+    if (!from || !run || !wanted.length) return 0
+    const made = await addAfter(from, (todos) => wanted.filter((item, i) => !isFollowed(todos, from, item, run.added) && wanted.findIndex((w) => w.title === item.title) === i))
+    await noteAdded()
+    return made
   }
 
   const look = async (): Promise<boolean> => {
@@ -293,7 +305,7 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     serial(async () => {
       const runs = await loadRuns()
       if (runs[id] && (isBusy(runs[id]) || launching.has(id))) throw invalid('An agent is already on it.')
-      const next: Run = { ...run, state: 'asked', note: null, at: Date.now(), report: null, asks: false }
+      const next: Run = { ...run, state: 'asked', note: null, at: Date.now(), report: null, asks: false, added: runs[id]?.added ?? [] }
       await saveRuns({ ...runs, [id]: next })
       wake()
       return next
@@ -324,6 +336,9 @@ export function agentWork({ orca, handle, serial, load, loadProjects, loadColumn
     if (typeof id !== 'string') throw invalid('id must be a to-do')
     return id
   }
+
+  // Those added by a version that did not note them yet.
+  void noteAdded().catch((error: unknown) => orca.log(why(error)))
 
   handle('agents.give', async (input) => {
     const { agent } = fields(input)
