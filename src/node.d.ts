@@ -6,6 +6,7 @@ declare module 'node:fs/promises' {
   export function writeFile(path: string, data: string): Promise<void>
   export function appendFile(path: string, data: string): Promise<void>
   export function mkdir(path: string, options: { recursive: true }): Promise<string | undefined>
+  export function mkdir(path: string): Promise<undefined>
   export function mkdtemp(prefix: string): Promise<string>
   export function readdir(path: string): Promise<string[]>
   export type Dirent = { name: string; isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean }

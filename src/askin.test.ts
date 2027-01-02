@@ -41,6 +41,9 @@ test('each request is answered once, and other files are left alone', async () =
   assert.deepEqual(JSON.parse(await readFile(`${dir}/one.answer`, 'utf8')), { ok: true, project: 'web', open: 2 })
   assert.match(await readFile(`${dir}/bad.answer`, 'utf8'), /"ok":false/)
   assert.equal(await answerAsks(connect, `${dir}/missing`), 0)
+  await writeFile(`${dir}/held.json`, '{"url":"acme/web"}')
+  await mkdir(`${dir}/held.taken`, { recursive: true })
+  assert.equal(await answerAsks(connect, dir), 0, 'another one is reading it')
 })
 
 test('a request left in the home folder connects the repository and brings its issues in, without writing to GitHub', async () => {
