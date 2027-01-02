@@ -41,7 +41,7 @@ import { CONFIG_FILE } from '../offers'
 import { folderOwner, isConnected, projectColors, type Project, type ProjectInfo } from '../projects'
 import { TODO_DIR, type FileTodo, type FolderStatus, type RefreshSummary } from '../todofile'
 import type { CheckFailure, UpdateCheck } from '../version'
-import type { People } from '../people'
+import { atKey, everyone, initials, isMe, type People } from '../people'
 import { cardText, describeLink, issueLink, linkIcon, linkChip } from './links'
 import { ICONS, iconChoicesHtml, ISSUES_ICON, lookChoicesHtml, LOOKS, whoHtml, type Icons, type Look } from './setup'
 import { esc, renderMarkdown } from './markdown'
@@ -368,6 +368,24 @@ export function giveItems(): MenuItem[] {
     ...(captainBots?.there === false ? [{ value: 'get-bots', label: 'Make a bot with Captain Bots', group: bots.length ? 'Your bots' : 'Bots', mark: OPEN_ICON }] : [])
   ]
 }
+/** The menu of Add a to-do after an `@`: people, then the agents and bots, which start on it once it is added. */
+export function whoItems(typed: string, people: People, todos: readonly Todo[]): MenuItem[] {
+  const key = atKey(typed)
+  const fits = (...names: string[]): boolean => names.some((n) => atKey(n).includes(key))
+  const all = everyone(people, todos)
+  const workers = giveItems().filter((i) => i.value !== 'get-bots').sort((a, b) => Number(b.value.startsWith('bot:')) - Number(a.value.startsWith('bot:')))
+  const items: MenuItem[] = [
+    ...all
+      .filter((p) => fits(p.login, p.name) || (isMe(people, p.login) && 'me'.startsWith(key)))
+      .map((p) => ({ value: `person:${p.login}`, label: p.name, group: 'People', mark: `<span class="who${isMe(people, p.login) ? ' is-me' : ''}">${esc(initials(p.name))}</span>`, ...(isMe(people, p.login) ? { hint: 'You' } : p.login === p.name ? {} : { hint: p.login }) })),
+    ...workers
+      .filter((i) => fits(i.label))
+      .map((i) => ({ ...i, group: i.value.startsWith('bot:') ? 'Your bots: start once it is added' : 'Agents: start once it is added' }))
+  ]
+  const known = key === 'me' || [...all.flatMap((p) => [p.login, p.name]), ...workers.map((i) => i.label)].some((n) => atKey(n) === key)
+  return key && !known ? [...items, { value: `new:${typed}`, label: `Someone new: ${typed}`, divider: items.length > 0, mark: `<span class="who">${esc(initials(typed))}</span>` }] : items
+}
+
 /** On a card: the menu that gives it to someone, or a button that takes it back while it waits. */
 function giveButton(todo: Todo): string {
   const run = givenTo(todo)

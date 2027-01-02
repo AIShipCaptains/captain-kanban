@@ -74,7 +74,7 @@ Optional, on development loads only: \`orca plugin dev request local.captain-kan
 `
 
 /** Quick add examples, as typed. */
-export const QUICK_ADD_EXAMPLES = ['Fix login on Safari #auth !high +web', 'Review acme/web#42 !low']
+export const QUICK_ADD_EXAMPLES = ['Fix login on Safari @me #auth !high +web', 'Review acme/web#42 !low']
 
 type Key = { keys: string[]; text: string }
 /** `items`: inline markdown; `{expand}` and `{board}` stand for the header's icons. */
@@ -104,6 +104,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
     lead: 'Type into Add a to-do and press Enter:',
     code: QUICK_ADD_EXAMPLES,
     items: [
+      '`@name` gives it to someone: type `@` and choose a person, an agent or one of your bots. Agents and bots start on it once it is added.',
       '`#label` adds a label.',
       '`!high` `!med` `!low` set the priority.',
       '`~XS` `~S` `~M` `~L` `~XL` set the size: how much work it is. Search for `~M` to see only those.',

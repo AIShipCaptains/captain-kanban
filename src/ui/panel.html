@@ -14,8 +14,9 @@
         <section id="list-view">
           <label class="composer">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
-            <input id="add" autocomplete="off" maxlength="300" placeholder="Add a to-do" aria-label="New to-do" />
-            <kbd class="hint">#tag&nbsp;!high&nbsp;+project</kbd>
+            <input id="add" autocomplete="off" maxlength="300" placeholder="Add a to-do" aria-label="New to-do" role="combobox" aria-autocomplete="list" aria-expanded="false" />
+            <kbd class="hint">@who&nbsp;#tag&nbsp;+project</kbd>
+            <span id="add-menu" class="add-menu"></span>
           </label>
 
           <label id="search-row" class="search" hidden>

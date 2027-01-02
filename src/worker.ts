@@ -1,6 +1,7 @@
 // The list's only writer: panels, the board and AI agents all go through these requests.
 import type { HostParams, HostResult } from 'orca/host'
 import type { HostCallError, OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
+import { cleanPeople, everyone, parsePeople, PEOPLE_KEY, personAt, pullNames } from './people'
 import {
   addTodo,
   agentPrompt,
@@ -732,20 +733,26 @@ export default function activate(orca: OrcaWorkerApi): void {
     return parent
   }
 
-  const add = (input: unknown) => {
-    const { text, project, status, parent } = fields(input)
-    if (typeof text !== 'string') throw invalid('text must be a string, such as "Fix login #auth !high +nova"')
+  const add = async (input: unknown): Promise<Todo> => {
+    const { text: typed, project, status, parent, assignees } = fields(input)
+    if (typeof typed !== 'string') throw invalid('text must be a string, such as "Fix login #auth !high +nova"')
     if (project !== undefined && project !== null && typeof project !== 'string') throw invalid('project must be a name or null')
     if (status !== undefined && !isStatus(status)) throw invalid(`status must be one of ${STATUSES.join(', ')}`)
     if (parent !== undefined && parent !== null && (typeof parent !== 'string' || !parent.trim())) {
       throw invalid('parent must be a to-do id or address, such as "WEB-12"')
     }
+    if (assignees !== undefined && !Array.isArray(assignees)) throw invalid('assignees must be a list of names')
+    const people = parsePeople(await orca.storage.get(PEOPLE_KEY))
     return change((todos) => {
+      const all = everyone(people, todos)
+      const { text, found } = pullNames(typed, (at) => personAt(all, people, at))
+      const given = cleanPeople([...(assignees ?? []), ...found])
       const id = newId()
       const key = (typeof parent === 'string' ? parent.trim() : null) ?? parseQuickAdd(text).parent
       const parentTodo = key ? parentFor(todos, id, key) : null
-      const todo = addTodo(todos, text, Date.now(), id, typeof project === 'string' ? project.trim() || null : null, status, parentTodo)
-      if (!todo) throw invalid('text needs a title besides #tags, !priority, ~size, +project, ^parent and links')
+      const added = addTodo(todos, text, Date.now(), id, typeof project === 'string' ? project.trim() || null : null, status, parentTodo)
+      if (!added) throw invalid('text needs a title besides @people, #tags, !priority, ~size, +project, ^parent and links')
+      const todo: Todo = given.length ? { ...added, assignees: given } : added
       return { todos: [...todos, todo], result: todo }
     })
   }

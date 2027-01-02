@@ -346,3 +346,13 @@ test('the Guide opens once, on a fresh install only; an upgrade just sets the fl
   }
   worker = undefined
 })
+
+test('a to-do can be given to people as it is added', async () => {
+  const people: JsonValue = { me: 'Sam', logins: [], list: [{ login: 'ana-s', name: 'Ana Silva' }] }
+  worker = await mountWorker(workerModule, { host: mockHost({ storage: { people } }) })
+  const added = (await worker.request('todos.add', { text: 'Fix login @ana #auth', assignees: ['Kim'] })) as Todo
+  assert.deepEqual([added.title, added.assignees, added.tags], ['Fix login', ['Kim', 'ana-s'], ['auth']])
+  const plain = (await worker.request('todos.add', { text: 'Tidy the @media rules' })) as Todo
+  assert.deepEqual([plain.title, plain.assignees], ['Tidy the @media rules', undefined])
+  await assert.rejects(worker.request('todos.add', { text: '@ana' }), /title/)
+})

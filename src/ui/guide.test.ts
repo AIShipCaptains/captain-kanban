@@ -85,7 +85,7 @@ test('the list files section shows a list file as Captain Kanban reads it; the f
 test('quick add examples parse as the Guide says', () => {
   assert.equal(QUICK_ADD_EXAMPLES.length, 2)
   const [first, second] = QUICK_ADD_EXAMPLES.map(parseQuickAdd)
-  assert.deepEqual(first, { title: 'Fix login on Safari', priority: 'high', size: null, tags: ['auth'], links: [], project: 'web', parent: null })
+  assert.deepEqual(first, { title: 'Fix login on Safari @me', priority: 'high', size: null, tags: ['auth'], links: [], project: 'web', parent: null })
   assert.deepEqual(second.links, ['https://github.com/acme/web/issues/42'])
   assert.equal(second.priority, 'low')
   const html = guideHtml('', null)

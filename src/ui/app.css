@@ -310,6 +310,26 @@ svg {
   background: var(--bg);
 }
 
+/* Who to give it to, under the field after an @ */
+.composer {
+  position: relative;
+}
+
+.add-menu {
+  display: contents;
+}
+
+.add-menu .menu-list {
+  left: -1px;
+  width: min(320px, calc(100% + 2px));
+  max-width: none;
+}
+
+.add-menu .menu-mark {
+  width: 20px;
+  margin-right: 6px;
+}
+
 .composer input,
 .search input {
   flex: 1;

@@ -67,7 +67,7 @@ import { CATALOG_URL, parseUpdateCheck, RELEASES_URL, type UpdateCheck } from '.
 import { COLUMNS_KEY, isShown, landing, landTodos, parseColumns, type Columns } from '../columns'
 import { parseShareState, SHARE_STATE_KEY } from '../share'
 import { issueHomes, itemsKey, parseIssueRepos, parseItems, parseSources, PROVIDER_NAME, SOURCES_KEY, type IssueComment, type IssueItems, type IssueRepo, type IssueSource } from '../issues'
-import { cleanPeople, isMe, isMine, parsePeople, PEOPLE_KEY, type People } from '../people'
+import { atKey, atWord, cleanPeople, everyone, isMe, isMine, parsePeople, PEOPLE_KEY, personAt, pullNames, typingAt, type People } from '../people'
 import { copyText } from './clipboard'
 import { cardText } from './links'
 import { commentsHtml, type CommentsView, detailsIssueHtml, detailsPeopleHtml, type IssueAction, newIssueHtml, replyActionsHtml, ICONS, issuesPageHtml, mineHtml, phonePageHtml, type PhoneView, SETUP_STEPS, setupHtml, sharePageHtml, type ShareView, type IssueView, type RepoView } from './setup'
@@ -165,6 +165,7 @@ import {
   crewItems,
   crewMenuHtml,
   giveItems,
+  whoItems,
   matchesCrew,
   setCaptainBots,
   setGiving,
@@ -206,7 +207,7 @@ function linksFrom(text: string): { urls: string[]; bad: string | null } {
 export type Mode = 'panel' | 'board'
 
 /** Menus that float under a typed field, which keeps focus and handles its own keys. */
-const fieldMenu = (name: string | undefined): boolean => name === 'project' || name === 'parent'
+const fieldMenu = (name: string | undefined): boolean => name === 'project' || name === 'parent' || name === 'who'
 const UI_KEY = 'ui'
 /** How often an open to-do's comments are read again. */
 const COMMENTS_MS = 30_000
@@ -344,6 +345,9 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
   const errorBar = element('#error')
   const detailsView = element('#details-view')
   const addInput = element<HTMLInputElement>('#add')
+  const addMenu = element('#add-menu')
+  /** Who was picked after an `@` in Add a to-do, by the name that stands there. */
+  const picked = new Map<string, string>()
   const searchRow = element('#search-row')
   const searchInput = element<HTMLInputElement>('#search')
   const priorityMenu = element('#priority-menu')
@@ -538,6 +542,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     if (name === 'send-session') return { items: runningItems(running ?? []), current: '' }
     if (name === 'pilot-runner') return { items: runnerItems(computers), current: pilot.runner }
     if (name.startsWith('give:')) return { items: giveItems(), current: '' }
+    if (name === 'who') return { items: whoItems(typingWho()?.typed ?? '', people, todos), current: '' }
     if (name === 'crew') return { items: crewItems(scoped(scopeNow(), 'any'), crew), current: crew }
     if (name === 'pilot-max') return { items: maxItems(), current: String(pilot.max) }
     if (name === 'parent') {
@@ -602,6 +607,9 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     const marks = projectColors(projects)
     const filter = listFilter()
     const priorityActive = menu?.name === 'priority' ? menu.active : null
+    const whoList = menu?.name === 'who' ? menuOf('who').items : []
+    paint(addMenu, whoList.length ? menuListHtml('who', whoList, '', menu?.active ?? -1) : '')
+    addInput.setAttribute('aria-expanded', String(whoList.length > 0))
     paint(priorityMenu, (asBoard ? agentsBarHtml() : '') + crewMenuHtml(scoped(scope, 'any'), crew, menu?.name === 'crew', menu?.name === 'crew' ? menu.active : -1) + mineHtml(mine, mine ? inScope : todos.filter((t) => matchesScope(t, scope, projectRepos(projects))), people) + sizeMenuHtml(inScope, filter, size, menu?.name === 'size', menu?.name === 'size' ? menu.active : -1) + priorityMenuHtml(inScope, filter, priority, priorityActive !== null, priorityActive ?? -1))
     const note = filterNoteHtml(
       visibleTodos(inScope, filter, query, priority, size).length,
@@ -2259,8 +2267,33 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     focusTrigger(name)
   }
 
+  const typingWho = (): ReturnType<typeof typingAt> => typingAt(addInput.value, addInput.selectionStart ?? addInput.value.length)
+
+  /** Puts the name picked in place of the one being typed. */
+  function pickWho(value: string): void {
+    const at = typingWho()
+    const label = value.startsWith('new:') ? value.slice('new:'.length) : whoItems('', people, todos).find((i) => i.value === value)?.label
+    const word = atWord(label ?? '')
+    if (at && atKey(word)) {
+      picked.set(atKey(word), value)
+      const rest = addInput.value.slice(at.from + 1 + at.typed.length)
+      addInput.setRangeText(`@${word}${rest.startsWith(' ') ? '' : ' '}`, at.from, at.from + 1 + at.typed.length, 'end')
+      if (rest.startsWith(' ')) addInput.setSelectionRange((addInput.selectionStart ?? 0) + 1, (addInput.selectionStart ?? 0) + 1)
+    }
+    render()
+  }
+
+  /** Who an `@name` stands for: the one picked, else a person, an agent or a bot of that name. */
+  function whoAt(key: string): string | null {
+    const chosen = picked.get(key)
+    if (chosen) return chosen
+    const person = personAt(everyone(people, todos), people, key)
+    return person ? `person:${person}` : (giveItems().find((i) => i.value !== 'get-bots' && atKey(i.label) === key)?.value ?? null)
+  }
+
   function pickMenu(name: string, value: string): void {
     menu = null
+    if (name === 'who') return pickWho(value)
     if (name.startsWith('proj:')) return pickProject(name, value)
     if (name === CONVERT_MENU) return sendConvert(value)
     if (name === CONNECT_PROJECT || name === CONNECT_REPO || name === CONNECT_FOLDER || name === CONNECT_AGENT) return pickConnect(name, value)
@@ -2923,11 +2956,56 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     }
   })
 
+  addInput.addEventListener('input', () => {
+    const at = typingWho()
+    if (!at) {
+      if (menu?.name !== 'who') return
+      menu = null
+      return render()
+    }
+    loadBots()
+    menu = { name: 'who', active: -1 }
+    // Enter takes the first match; someone new only when chosen, as an `@word` can be part of a title.
+    const first = menuOf('who').items[0]
+    if (first && !first.value.startsWith('new:')) menu.active = 0
+    render()
+  })
+  addInput.addEventListener('blur', () => {
+    if (menu?.name !== 'who') return
+    menu = null
+    render()
+  })
   addInput.addEventListener('keydown', (event) => {
+    if (menu?.name === 'who') {
+      if (event.key === 'Tab' && !event.shiftKey && menuOf('who').items[menu.active]) {
+        event.preventDefault()
+        return pickMenu('who', menuOf('who').items[menu.active].value)
+      }
+      if (menuKey(event)) return
+      // The cursor may leave the name.
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+        menu = null
+        render()
+      }
+    }
     if (event.key === 'Escape') addInput.value = ''
     if (event.key !== 'Enter' || event.isComposing) return
-    const text = addInput.value
-    if (!text.trim()) return
+    if (!addInput.value.trim()) return
+    let worker: string | null = null
+    const assignees: string[] = []
+    const { text } = pullNames(addInput.value, (key) => {
+      const who = whoAt(key)
+      const at = who?.indexOf(':') ?? -1
+      if (!who || at < 0) return null
+      if (who.startsWith('person:') || who.startsWith('new:')) assignees.push(who.slice(at + 1))
+      // One at a time does the work; the name of a second one stays in the title.
+      else if (worker && worker !== who) return null
+      else worker = who
+      return who
+    })
+    if (!text) return
+    picked.clear()
+    menu = null
     addInput.value = ''
     // A focused project applies unless the text has its own `+project`.
     const scope = scopeNow()
@@ -2936,7 +3014,15 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     const status = layoutNow() === 'list' && ui.filter === 'backlog' ? 'backlog' : 'ready'
     // It lands at the end, so the column opens to show it.
     more = { ...more, [status]: Infinity }
-    run(request('todos.add', { text, project, status }))
+    run(
+      request('todos.add', { text, project, status, ...(assignees.length ? { assignees: cleanPeople(assignees) } : {}) }).then(async (made) => {
+        const id = fieldsOf(made).id
+        if (!worker || typeof id !== 'string') return
+        const who = worker.slice(worker.indexOf(':') + 1)
+        await request(worker.startsWith('bot:') ? 'bots.give' : 'agents.give', worker.startsWith('bot:') ? { id, bot: who } : { id, agent: who })
+        reloadAll()
+      })
+    )
   })
 
   searchInput.addEventListener('input', () => {

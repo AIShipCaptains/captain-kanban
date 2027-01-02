@@ -75,3 +75,39 @@ export function peopleToAdd(people: People, todos: readonly Todo[], todo: Todo):
   out.sort((a, b) => a.name.localeCompare(b.name))
   return mine || !(people.me || people.logins[0]) ? out : [{ login: people.logins[0] ?? people.me, name: people.me || people.logins[0] }, ...out]
 }
+
+/** Everyone known, you first. */
+export const everyone = (people: People, todos: readonly Todo[]): Person[] => peopleToAdd(people, todos, { assignees: [] } as unknown as Todo)
+
+/** How names are compared after an `@`: `@ana-silva` is Ana Silva. */
+export const atKey = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+/** A name as one word, to stand after an `@`. */
+export const atWord = (name: string): string => name.trim().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_.-]+/gu, '')
+const AT = /^@([\p{L}\p{N}][\p{L}\p{N}_.-]*?)[.,;:!?]*$/u
+
+/** Takes each `@name` that `find` knows out of the text; the others stay, such as `@media` in a title. */
+export function pullNames(text: string, find: (key: string) => string | null): { text: string; found: string[] } {
+  const found: string[] = []
+  const words = text.split(/\s+/).filter((word) => {
+    const key = atKey(AT.exec(word)?.[1] ?? '')
+    const who = key ? find(key) : null
+    if (who && !found.includes(who)) found.push(who)
+    return !who
+  })
+  return { text: words.join(' ').trim(), found }
+}
+
+/** The login an `@name` stands for: a login or a name, `me`, or a first name only one person has. */
+export function personAt(all: readonly Person[], people: People, key: string): string | null {
+  const known = all.find((p) => atKey(p.login) === key || atKey(p.name) === key)
+  if (known) return known.login
+  if (key === 'me') return people.logins[0] ?? (people.me || null)
+  const first = all.filter((p) => atKey(p.name.split(/\s+/)[0]) === key)
+  return first.length === 1 ? first[0].login : null
+}
+
+/** The `@name` being typed just before the cursor, and where it starts; null when there is none. */
+export function typingAt(value: string, caret: number): { from: number; typed: string } | null {
+  const at = /(?:^|\s)@([^\s@]*)$/.exec(value.slice(0, caret))
+  return at ? { from: caret - at[1].length - 1, typed: at[1] } : null
+}

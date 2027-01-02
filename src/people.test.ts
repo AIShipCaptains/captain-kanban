@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { addTodo, parsePatch, parseTodos } from './model'
-import { addPeople, cleanPeople, initials, isMine, parsePeople, peopleToAdd, personName } from './people'
+import { addPeople, atWord, cleanPeople, everyone, personAt, pullNames, typingAt, initials, isMine, parsePeople, peopleToAdd, personName } from './people'
 
 const people = addPeople(parsePeople({ me: 'Sam Reed', logins: ['samr'] }), [{ login: 'ana', name: 'Ana Costa' }, { login: 'SamR', name: 'S' }])
 const todo = (assignees: string[]) => ({ ...addTodo([], 'Fix login', 1, 'a')!, assignees })
@@ -27,4 +27,20 @@ test('who can be added: you first, nobody twice', () => {
 test('assignees survive storage; a to-do without them stays as it was', () => {
   assert.deepEqual(parseTodos([todo(['ana'])])[0].assignees, ['ana'])
   assert.ok(!('assignees' in parseTodos([{ ...todo([]) }])[0]))
+})
+
+test('@name: who it stands for, and what stays in the title', () => {
+  const people = parsePeople({ me: 'Sam', logins: ['sam-dev'], list: [{ login: 'ana-s', name: 'Ana Silva' }, { login: 'kim1', name: 'Kim Lee' }, { login: 'kim2', name: 'Kim Park' }] })
+  const all = everyone(people, [])
+  const find = (key: string): string | null => personAt(all, people, key)
+  assert.deepEqual(pullNames('Ask @ana, and @me about @media @kim', find), { text: 'Ask and about @media @kim', found: ['ana-s', 'sam-dev'] })
+  assert.deepEqual(pullNames(`Call @${atWord('Ana Silva')} @ana-s`, find), { text: 'Call', found: ['ana-s'] })
+  assert.deepEqual(pullNames('Mail sam@example.com on @types/node', find), { text: 'Mail sam@example.com on @types/node', found: [] })
+})
+
+test('the @name being typed is the one before the cursor', () => {
+  assert.deepEqual(typingAt('Fix @an now', 7), { from: 4, typed: 'an' })
+  assert.deepEqual(typingAt('@', 1), { from: 0, typed: '' })
+  assert.equal(typingAt('Fix @an now', 11), null)
+  assert.equal(typingAt('sam@ex', 6), null)
 })
