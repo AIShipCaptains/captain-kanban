@@ -257,6 +257,7 @@ const replies: Record<string, (input: Record<string, unknown>) => unknown> = {
     without: ['scratch']
   }),
   'phone.status': () => ({ on: seed.phone === true, url: seed.phone ? 'http://100.64.0.7:8747/00112233445566778899aabbccddeeff/' : null, error: null }),
+  'bots.list': () => ({ bots: [{ id: 'ada', name: 'Ada' }] }),
   'agents.status': () => ({ me: { id: 'b', name: 'MacBook Pro' }, computers: [{ id: 'a', name: 'Mac Studio' }] }),
   'share.status': () => ({
     share: seed.share ? { name: 'MacBook Pro', folder: '/Users/demo/Dropbox/Captain Kanban' } : null,

@@ -73,6 +73,9 @@ const leftBy = (todo: Todo): { text: string; on: boolean }[] => {
   const run = runs[todo.id]
   return run && !run.asks && run.state === 'done' ? followUps(run.report).map((f) => ({ text: f.text, on: isFollowed(board, todo, f, run.added) })) : []
 }
+/** Orca's bots on this computer, which a to-do can be given to. */
+let bots: readonly { id: string; name: string }[] = []
+export const setBots = (next: readonly { id: string; name: string }[]): void => void (bots = next)
 const shownStatuses = (): Status[] => STATUSES.filter((s) => isShown(columns, s))
 
 /** Lower-case project → its logo, for every view. */
@@ -272,7 +275,8 @@ export function runText(run: Run): string {
   if (run.state === 'failed') return 'Did not start'
   return run.state === 'done' ? 'Finished' : 'Working'
 }
-const runWhere = (run: Run): string => [agentName(run.agent), run.computerName].filter(Boolean).join(' on ')
+const runName = (run: Run): string => run.bot?.name ?? agentName(run.agent)
+const runWhere = (run: Run): string => [runName(run), run.computerName].filter(Boolean).join(' on ')
 
 /** The agent's state from the computer it runs on. A session linked here says the same itself, unless the agent never got going or stopped. */
 export function runChip(todo: Todo): string {
@@ -313,7 +317,7 @@ export function runHtml(todo: Todo, to: ReportTo = null): string {
   const button = (text: string): string => `<button class="link-btn" type="button" data-action="agents-retry" data-id="${esc(todo.id)}">${text}</button>`
   if (!run) return ''
   const place = [run.workspace, run.branch].filter(Boolean).join(' · ')
-  return `<div class="run-line"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span><span><b>${esc(runText(run))}</b> · ${esc(runWhere(run))}${place ? `<br>${esc(place)}` : ''}${run.note ? `<br>${esc(run.note)}` : ''}${run.state === 'waiting' && !run.asks ? `<br>It waits for an answer in its window${run.computerName ? ` on ${esc(run.computerName)}` : ''}. Open it there in Orca.` : ''}${run.state === 'failed' ? `<br>${button('Try again')}` : ''}</span></div>${run.report ? `<div class="run-report${run.asks ? ' is-ask' : ''}"><b>${run.asks ? 'Its question' : 'What it did'}</b><div class="md">${renderMarkdown(run.asks ? run.report : reportBody(run.report), 'comment')}</div>${run.asks ? `<p class="run-hint">Answer in its window${run.computerName ? ` on ${esc(run.computerName)}` : ''}; it carries on from there.</p>` : postHtml(todo, to)}${leftHtml(todo)}</div>` : ''}`
+  return `<div class="run-line"><span class="agent-dot is-${RUN_DOT[run.state]}" aria-hidden="true"></span><span><b>${esc(runText(run))}</b> · ${esc(runWhere(run))}${place ? `<br>${esc(place)}` : ''}${run.note ? `<br>${esc(run.note)}` : ''}${run.state === 'waiting' && !run.asks && !run.bot ? `<br>It waits for an answer in its window${run.computerName ? ` on ${esc(run.computerName)}` : ''}. Open it there in Orca.` : ''}${run.state === 'failed' ? `<br>${button('Try again')}` : ''}</span></div>${run.report ? `<div class="run-report${run.asks ? ' is-ask' : ''}"><b>${run.asks ? 'Its question' : 'What it did'}</b><div class="md">${renderMarkdown(run.asks ? run.report : reportBody(run.report), 'comment')}</div>${run.asks ? `<p class="run-hint">${run.bot ? 'Answer in Orca, under Bots, in Needs you' : 'Answer in its window'}${run.computerName ? ` on ${esc(run.computerName)}` : ''}; it carries on from there.</p>` : postHtml(todo, to)}${leftHtml(todo)}</div>` : ''}`
 }
 
 const BOT_ICON = icon16('<rect x="2.5" y="5.5" width="11" height="8" rx="2.2"/><path d="M8 5.5V3M6 9v1M10 9v1"/><circle cx="8" cy="2.4" r=".7"/>')
@@ -325,7 +329,7 @@ const AGENT_MARK: Partial<Record<string, string>> = {
 const agentIcon = (agent: string): string => (Object.hasOwn(AGENT_MARK, agent) ? `<svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="${AGENT_MARK[agent]}"/></svg>` : BOT_ICON)
 const agentFace = (agent: string, title = ''): string => `<span class="who is-agent" data-agent="${esc(agent)}"${title ? ` title="${esc(title)}"` : ''}>${agentIcon(agent)}</span>`
 /** The agent a to-do was given to, when its turn came or is still to come. */
-const givenTo = (todo: Todo): Run | null => (!isDone(todo) && runs[todo.id]?.auto ? runs[todo.id] : null)
+const givenTo = (todo: Todo): Run | null => (!isDone(todo) && (runs[todo.id]?.auto || runs[todo.id]?.bot) ? runs[todo.id] : null)
 
 /** The agent among the people on a card or row. */
 function agentMark(todo: Todo): string {
@@ -337,19 +341,20 @@ function agentMark(todo: Todo): string {
 export function agentPersonHtml(todo: Todo): { chip: string; give: string } {
   if (isDone(todo)) return { chip: '', give: '' }
   const run = givenTo(todo)
-  const name = esc(agentName(run?.agent ?? pilot.agent))
+  const name = esc(run ? runName(run) : agentName(pilot.agent))
   const again = run?.state === 'done' || run?.state === 'stopped'
   const take = run && !isBusy(run) ? `<button class="label-x" type="button" data-action="agents-take" data-id="${esc(todo.id)}" aria-label="Take it back from ${name}">${X_ICON}</button>` : ''
   const chip = run ? `<span class="person">${agentFace(run.agent)}<span title="${esc(runWhere(run))}">${name}</span>${take}</span>` : ''
-  const give = !run || again ? `<button class="person-add" type="button" data-action="agents-give" data-id="${esc(todo.id)}" title="An agent starts on it when one is free, in its own copy of the project">+ ${name}${again ? ' again' : ''}</button>` : ''
-  return { chip, give }
+  const give = !run || again ? `<button class="person-add" type="button" ${run?.bot ? `data-action="bots-give" data-value="${esc(run.bot.id)}"` : 'data-action="agents-give"'} data-id="${esc(todo.id)}" title="${run?.bot ? 'It starts on it again, in a new chat' : 'An agent starts on it when one is free, in its own copy of the project'}">+ ${name}${again ? ' again' : ''}</button>` : ''
+  const toBots = !run || again ? bots.filter((b) => b.id !== run?.bot?.id).map((b) => `<button class="person-add" type="button" data-action="bots-give" data-id="${esc(todo.id)}" data-value="${esc(b.id)}" title="Your bot ${esc(b.name)} starts on it within about a minute">+ ${esc(b.name)}</button>`).join('') : ''
+  return { chip, give: give + toBots }
 }
 
 /** On a card: gives it to the agent, after a second click, or takes it back while it waits. */
 function giveButton(todo: Todo): string {
   const run = givenTo(todo)
   if (isDone(todo) || (run && isBusy(run))) return ''
-  const name = esc(agentName(run?.agent ?? pilot.agent))
+  const name = esc(agentName(run && !run.bot ? run.agent : pilot.agent))
   const id = esc(todo.id)
   if (run?.state === 'asked') return `<button class="card-tool is-given" type="button" data-action="agents-take" data-id="${id}" aria-label="Take it back from ${name}" title="Take it back from ${name}">${agentIcon(run.agent)}</button>`
   if (asking === todo.id) return `<button class="card-tool give-ask" type="button" data-action="agents-give" data-id="${id}">Give to ${name}?</button>`

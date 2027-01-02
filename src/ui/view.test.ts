@@ -72,6 +72,7 @@ import {
   setAgents,
   setAsking,
   agentPersonHtml,
+  setBots,
   agentsBarHtml,
   runHtml,
   setBoard,
@@ -1331,6 +1332,28 @@ test('load more: a long column and list group show ten, then as many as opened',
 test('load more: a list never splits a to-do from its nested sub-issues', () => {
   const list = [...Array.from({ length: 10 }, (_, i) => todo({ id: `t${i}`, order: i })), todo({ id: 'sub', parentId: 't9', order: 20 }), todo({ id: 'last', order: 30 })]
   assert.match(listHtml(list, 'active', '', 'any', {}, true, new Map(), {}, true), /data-drag-id="sub"[^]*data-next="last">Load more<span class="n">1</)
+})
+
+test('bots: offered beside the agent in the details, and named on what they were given', () => {
+  const pilot = parsePilot({ agent: 'claude' })
+  const given = (state: string, more = {}) => parseRuns({ a: { state, agent: 'bot', auto: false, bot: { id: 'b1', name: 'Ada <b>' }, ...more } })
+  try {
+    setBots([{ id: 'b1', name: 'Ada <b>' }, { id: 'b2', name: 'Mo' }])
+    setAgents(pilot, {})
+    const { give } = agentPersonHtml(todo({ id: 'a' }))
+    assert.match(give, /data-action="agents-give"[^]*\+ Claude<[^]*data-action="bots-give" data-id="a" data-value="b1"[^]*\+ Ada &lt;b&gt;</)
+    assert.ok(!give.includes('<b>'))
+    setAgents(pilot, given('working'))
+    assert.match(agentPersonHtml(todo({ id: 'a' })).chip, /Ada &lt;b&gt;/)
+    assert.equal(agentPersonHtml(todo({ id: 'a' })).give, '', 'one at a time')
+    setAgents(pilot, given('waiting', { asks: true, report: 'Which one?' }))
+    assert.match(runHtml(todo({ id: 'a' })), /Which one\?[^]*Answer in Orca, under Bots, in Needs you/)
+    setAgents(pilot, given('done', { report: 'Done.' }))
+    assert.match(agentPersonHtml(todo({ id: 'a' })).give, /data-action="bots-give" data-value="b1" data-id="a"[^>]*>\+ Ada &lt;b&gt; again<[^]*\+ Mo</)
+  } finally {
+    setBots([])
+    setAgents(parsePilot(null), {})
+  }
 })
 
 test('agents: given from a card with a second click, shown among the people, taken back while it waits', () => {

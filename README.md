@@ -33,6 +33,7 @@ glab auth login --hostname gitlab.com     # GitLab, or your own server's address
 - **You decide how many** work at once, which agent, and on which computer. **Pause** is at the top of the board.
 - **Each agent has its own copy** of the project and its own branch, and is told not to push or merge.
 - **See what happened**: each to-do shows its agent's report. One that has a question stands out, and you get a notification. Post a report on its issue, and turn what is left into new to-dos.
+- **Or give it to one of your Orca bots**: the card follows the bot, and its question or answer shows on it. [Captain Bots](https://github.com/AIShipCaptains/captain-bots) gives bots a role and limits.
 - **Or start one by hand**: pick the workspace, send a to-do to an agent that is already running, or come back to a past session.
 
 [More about agents](docs/guide.md#giving-work-to-agents)

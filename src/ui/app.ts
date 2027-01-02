@@ -160,6 +160,7 @@ import {
   settingsHtml,
   type SettingsTab,
   agentPersonHtml,
+  setBots,
   agentsBarHtml,
   setAsking,
   setBoard,
@@ -762,6 +763,21 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
       })
   }
 
+  /** The bots a to-do can be given to, looked up again when its details open. */
+  let botsAt = 0
+  function loadBots(): void {
+    if (Date.now() - botsAt < 15_000) return
+    botsAt = Date.now()
+    request('bots.list').then(
+      (answer) => {
+        const list = fieldsOf(answer).bots
+        setBots((Array.isArray(list) ? list : []).flatMap((v) => { const b = fieldsOf(v); return typeof b.id === 'string' && typeof b.name === 'string' ? [{ id: b.id, name: b.name }] : [] }))
+        render()
+      },
+      () => undefined
+    )
+  }
+
   /** Who shares the board, for choosing where agents start. */
   function loadComputers(): void {
     request('agents.status').then(
@@ -1047,6 +1063,7 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
     paint(element('#d-status', detailsView), detailsStatusHtml(todo))
     paint(element('#d-priority', detailsView), detailsPriorityHtml(todo))
     paint(element('#d-size', detailsView), detailsSizeHtml(todo))
+    if (fresh) loadBots()
     const agent = agentPersonHtml(todo)
     paint(element('#d-people', detailsView), agent.chip + detailsPeopleHtml(todo, people, todos) + agent.give)
     const view = issueOf(todo)
@@ -2608,6 +2625,9 @@ export function startApp(mode: Mode, links: LinkPane, notes?: NotesNav): void {
         setAsking(null)
         render()
         run(request(target.dataset.action === 'agents-give' ? 'agents.give' : 'agents.take', { id: todo.id }).then(() => reloadAll()))
+        break
+      case 'bots-give':
+        if (todo && value) run(request('bots.give', { id: todo.id, bot: value }).then(() => reloadAll()))
         break
       case 'agents-notify':
         run(request('agents.set', { notify: value === 'on' }).then(() => loadComputers()))

@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Kanso's own.
 
+## [Unreleased]
+
+## [0.15.0] - 2027-01-02
+
+### Added
+
+- **Give a to-do to one of your Orca bots**, under People in its details. The card follows the bot: in progress, its question, then its answer in In review. Works with bots on this computer, and with [Captain Bots](https://github.com/AIShipCaptains/captain-bots), which gives them a personality.
+
+### Changed
+
+- **A new icon:** our boat, with a sail of three columns, so it is easy to tell from Captain Bots.
+
 ## [0.14.1] - 2027-01-01
 
 ### Fixed

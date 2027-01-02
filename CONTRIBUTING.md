@@ -47,6 +47,7 @@ A second job, **Windows**, runs the unit tests on Windows against the same Orca 
 | `src/issues.ts` | Pure issue rules: remotes, both APIs' answers, what a read changes. |
 | `src/issuetools.ts` | Runs `git`, `gh` and `glab`. |
 | `src/issuework.ts` | The issue and people requests, and the 5-minute read. |
+| `src/bots.ts` | Orca's bots: lists them, gives one a to-do, reads how it goes. |
 | `src/people.ts` | Pure people rules: names, logins, who is you. |
 | `src/notes.ts` | Pure note rules: titles, limits, which files count as markdown. |
 | `src/version.ts` | The shipped version, SemVer order and the one update check (GitHub's latest stable release). |

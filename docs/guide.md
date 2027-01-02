@@ -80,6 +80,17 @@ Give a to-do to an agent the way you give it to a person.
 - Only you can give a to-do to an agent: a file, an issue or the phone page cannot.
 - New branches start from the project's default branch. For another, run `orca repo set-base-ref --repo name:<project> --ref <branch>` on that computer.
 
+### Giving work to a bot
+
+If you have bots in Orca, they show under **People** in a to-do's details, beside your agent. Press **+** and the bot's name to give it the to-do.
+
+- It starts within about a minute, in a new chat of that bot. It does not wait in line, and it does not count towards how many agents work at the same time.
+- The card follows the bot: In progress while it works, **Needs you** with its question, then In review with its answer. Answer its questions in Orca, under **Bots**.
+- It works the way its own personality says, with its own agent and that agent's plan. [Captain Bots](https://github.com/AIShipCaptains/captain-bots) helps you write that personality.
+- Only bots on this computer that are not paused are listed.
+
+### Starting one by hand
+
 To start one agent by hand, open a to-do and choose a workspace under **Agent**. Those open on your other computers are listed too. If that computer is off for more than an hour, it does not start any more.
 
 ## Quick add
@@ -117,7 +128,7 @@ orca plugin dev request $K todos.claim --data "{\"id\":\"<id>\",\"workspace\":\"
 | Area | Requests |
 | --- | --- |
 | To-dos | `todos.list` (`filter?`, `priority?`, `size?`, `query?`, `project?`, `repo?`), `todos.get` (`ref` or `id`), `todos.add` (`text`, `project?`, `status?`, `parent?`), `todos.update` (`id` plus any of `title`, `status`, `priority`, `size`, `tags`, `description`, `notes`, `project`, `links`, `parent`), `todos.move` (`id`, `status?`, `beforeId?`), `todos.remove` (`id`), `todos.clearDone` (`ids?`), `todos.projects`, `todos.refresh` (`project?`), `todos.moveToFile` (`id`), `todos.resolveConflict` (`id`, `use`: `mine` or `file`) |
-| Agents | `todos.start` (`id`, `workspaceId`, `agent`, `computer?`), `agents.status`, `agents.give` (`id`, `agent?`), `agents.take` (`id`), `agents.set` (any of `paused`, `runner`, `agent`, `max`, `follow`), `agents.followUp` (`id`, `index?`), `agents.retry` (`id`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
+| Agents | `todos.start` (`id`, `workspaceId`, `agent`, `computer?`), `agents.status`, `agents.give` (`id`, `agent?`), `agents.take` (`id`), `agents.set` (any of `paused`, `runner`, `agent`, `max`, `follow`), `agents.followUp` (`id`, `index?`), `agents.retry` (`id`), `bots.list`, `bots.give` (`id`, `bot`), `todos.claim` (`id`, `workspace`, `terminal`, `agent?`), `todos.send` (`id`, `terminalId`), `todos.linkSession` (`id`, `sessionId`), `todos.unlinkSession` (`id`, `key`), `sessions.open` (`id`, `key`), `sessions.recent` (`workspaceId?`), `agents.running`, `workspaces.list` |
 | Links | `links.list` (`project?`), `links.add` (`url`, `title?`, `project?`), `links.update` (`id`, `url?`, `title?`, `project?`), `links.remove` (`id`) |
 | Notes | `notes.list`, `notes.add` (`body`, `title?`, `source?`), `notes.update` (`id`, `title?`, `body?`), `notes.remove` (`id`) |
 | Labels | `tags.colors`, `tags.setColor` (`tag`, `color`) |
