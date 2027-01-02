@@ -388,7 +388,7 @@ export type CaptainBots = { there: boolean; on: boolean } | null
 let captainBots: CaptainBots = null
 export const setCaptainBots = (next: CaptainBots): void => void (captainBots = next)
 
-export const CAPTAIN_BOTS_URL = 'https://github.com/AIShipCaptains/captain-bots'
+export const CAPTAIN_BOTS_URL = 'https://orca.dev/plugins/aishipcaptains/captain-bots'
 /** Our other plugin, as a row of Settings: open it when it is here, else get it. */
 export function captainBotsHtml(): string {
   const here = captainBots?.there === true

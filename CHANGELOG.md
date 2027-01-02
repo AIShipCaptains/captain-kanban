@@ -6,6 +6,16 @@ Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Ka
 
 ## [Unreleased]
 
+## [0.17.0] - 2027-01-02
+
+### Added
+
+- **The `/captain-board` skill can connect a repository for you.** After you say yes, it leaves a request in `.captain-kanban/connect` in your home folder; Captain Kanban connects that repository, brings its issues in and answers. Connecting still only reads issues.
+
+### Changed
+
+- **Get Captain Bots** opens its page in the Orca store.
+
 ## [0.16.0] - 2027-01-02
 
 ### Added

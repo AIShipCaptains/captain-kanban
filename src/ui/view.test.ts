@@ -1309,7 +1309,7 @@ test('info: the version, help and AI Ship Captains, every link to a fixed https 
   assert.match(html, /data-action="settings-tab" data-value="general">General</)
   const hrefs = [...html.matchAll(/data-href="([^"]*)"/g)].map((m) => m[1])
   assert.ok(hrefs.length >= 7)
-  for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/AIShipCaptains\/captain-kanban|orca\.dev\/plugins\/aishipcaptains\/captain-kanban$|github\.com\/AIShipCaptains\/captain-bots$)[^?]*$/)
+  for (const href of hrefs) assert.match(href, /^https:\/\/(shipcaptains\.ai\/|github\.com\/AIShipCaptains\/captain-kanban|orca\.dev\/plugins\/aishipcaptains\/captain-(kanban|bots)$)[^?]*$/)
 })
 
 test('the size menu counts each size in the tab, and the note names both filters', () => {
@@ -1394,7 +1394,7 @@ test('the agent filter: by agent, by bot, by who needs you, each with its count'
 test('Captain Bots: offered when it is missing, opened when it is here', () => {
   try {
     setCaptainBots(null)
-    assert.match(captainBotsHtml(), /data-href="https:\/\/github\.com\/AIShipCaptains\/captain-bots"[^]*Get it/)
+    assert.match(captainBotsHtml(), /data-href="https:\/\/orca\.dev\/plugins\/aishipcaptains\/captain-bots"[^]*Get it/)
     setCaptainBots({ there: true, on: true })
     assert.match(captainBotsHtml(), /data-action="captain-bots"[^]*Installed/)
     setCaptainBots({ there: true, on: false })

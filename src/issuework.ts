@@ -1,6 +1,7 @@
 // The worker's side of issues and people: connects repositories, reads their issues on a timer and writes only on a click.
 import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { answerAsks, LOOK_IN_MS, type Ask } from './askin'
 import {
   applyIssues,
   issueHomes,
@@ -220,7 +221,7 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
   })
 
   // `repo`: a repository open in Orca; `url`: its address or `owner/repo` on GitHub. Reads its open issues at once.
-  handle('issues.connect', async (input) => {
+  const connect = async (input: unknown): Promise<IssueSummary & { project: string }> => {
     const { repo, url } = fields(input)
     let remote: Remote | null = null
     let name = ''
@@ -264,7 +265,30 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
     plan(LOOK_MS)
     void peopleOf(source).then((list) => meet(list)).catch(() => undefined)
     return { ...summary, project: source.project }
-  })
+  }
+  handle('issues.connect', connect)
+
+  /** Asked from outside Orca, by a file the person's own tool left: a repository open here keeps its name, so the board follows it. */
+  const connectAsked = async ({ url, folder }: Ask): Promise<{ project: string; open: number }> => {
+    const place = folder === null ? undefined : (await checkouts()).find((c) => folder === c.path || folder.startsWith(`${c.path}/`))
+    const wanted = parseRemote(/^[\w.-]+\/[\w.-]+$/.test(url) ? `https://github.com/${url}` : url)
+    const here = place && parseRemote((await remoteOf(place.path)) ?? '')
+    const { project, errors } = await connect(place && here && wanted && same(here, wanted) ? { repo: place.project } : { url })
+    if (errors.length) throw new Error(errors[0].error)
+    return { project, open: (await loadSources()).find((s) => wanted && same(s, wanted))?.open ?? 0 }
+  }
+  let askTimer: number | undefined
+  const planAsks = (): void => {
+    if (stopped) return
+    askTimer = setTimeout(() => {
+      void answerAsks(connectAsked)
+        .catch((error: unknown) => orca.log(`Could not answer a request to connect: ${why(error)}`))
+        .then(planAsks)
+    }, LOOK_IN_MS)
+    // Waiting for a request is no reason to keep the worker alive.
+    ;(askTimer as unknown as { unref?: () => void }).unref?.()
+  }
+  planAsks()
 
   // The to-dos stay; they only stop following their issues.
   handle('issues.disconnect', (input) =>
@@ -402,6 +426,7 @@ export function issueWork({ orca, handle, serial, load, save, loadProjects, chec
     stop: (): void => {
       stopped = true
       clearTimeout(timer)
+      clearTimeout(askTimer)
     }
   }
 }

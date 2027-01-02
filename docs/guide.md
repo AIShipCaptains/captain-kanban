@@ -6,6 +6,8 @@ The same in short, with instructions for your agent: the **?** in the panel's he
 
 Click the issues button in the header, or **Settings › Issues**. Each repository open in Orca that has a GitHub or GitLab address is listed; **Connect** reads its open issues into the project linked to that repository, or a new one. A repository that is not open in Orca can be added by its address.
 
+The free [`/captain-board`](https://shipcaptains.ai/skills/#captain-board) skill makes issues from a plan or a list, and can connect the repository for you: once you say yes, it leaves a small request on this computer and Captain Kanban does the rest.
+
 - One read takes the newest 500 entries. Pull requests are left out.
 - Labels become labels. A label such as `priority: high` sets the priority, `size: M` or `size/M` the size, and one such as `in progress`, `review` or `backlog` sets the column. When labels change on the issue, these follow.
 - A title, description or person changed on the issue follows, unless you changed that same field here: then yours stays.
