@@ -6,6 +6,8 @@ Captain Kanban starts from Todo Kanso 0.5.3. The entries below 0.1.0 are Todo Ka
 
 ## [Unreleased]
 
+## [0.18.0] - 2027-01-02
+
 ### Added
 
 - **`@` in Add a to-do** gives it to someone as you write it: a person, an agent or one of your bots, from a list that narrows as you type. Agents and bots start on it once it is added. In sub-issues, on the phone page and from `todos.add`, `@name` works for people you already have.
